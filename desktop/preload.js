@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('api', {
   getAnimatedCover: (track) => ipcRenderer.invoke('get-animated-cover', track),
   getTrackComments: (payload) => ipcRenderer.invoke('get-track-comments', payload),
   getMoreTrackComments: (videoId) => ipcRenderer.invoke('get-more-track-comments', videoId),
-  postTrackComment: (videoId, text) => ipcRenderer.invoke('post-track-comment', { videoId, text }),
+  postTrackComment: (videoId, text, meta = {}) => ipcRenderer.invoke('post-track-comment', { videoId, text, ...meta }),
 
   // Playback & Lyrics
   getStreamUrl: (videoId) => ipcRenderer.invoke('get-stream-url', videoId),

@@ -2348,14 +2348,14 @@ const commentsSessionCache = new Map();
 function formatCommentItems(contents = []) {
   const out = [];
   for (const item of (contents || [])) {
-    const c = item?.comment;
+    const c = item?.comment || item?.comment_view;
     if (!c) continue;
     out.push({
       id: c.comment_id || '',
-      author: c.author?.name || 'Anonymous',
+      author: c.author?.name || c.author_text || 'Anonymous',
       authorAvatar: c.author?.thumbnails?.[0]?.url || c.author?.avatar_thumbnail_url || 'assets/icon.png',
       channelId: c.author?.id || '',
-      text: c.content?.text || '',
+      text: c.content?.text || c.content_text || '',
       publishedTime: c.published_time || '',
       likeCount: c.like_count || '0',
       isPinned: Boolean(c.is_pinned),
@@ -2365,67 +2365,80 @@ function formatCommentItems(contents = []) {
   return out;
 }
 
+async function tryFetchComments(yt, id) {
+  if (!id) return null;
+  try {
+    const commentsObj = await yt.getComments(id);
+    const list = formatCommentItems(commentsObj?.contents);
+    return { commentsObj, list };
+  } catch (err) {
+    console.warn(`tryFetchComments(${id}) notice:`, err.message);
+    return null;
+  }
+}
+
 async function getTrackComments(payload) {
   const videoId = (typeof payload === 'object' && payload !== null) ? String(payload.id || payload.videoId || '').trim() : String(payload || '').trim();
+  const knownOfficialId = (typeof payload === 'object' && payload !== null && payload.resolvedVideoId) ? String(payload.resolvedVideoId).trim() : '';
   const title = (typeof payload === 'object' && payload !== null && payload.title) ? String(payload.title).trim() : '';
   const artist = (typeof payload === 'object' && payload !== null && payload.artist) ? String(payload.artist).trim() : '';
   const preferOfficialVideo = Boolean(typeof payload === 'object' && payload !== null && payload.preferOfficialVideo);
 
   if (!videoId) throw new Error('Video ID is required');
-  return executeMusicAction(async (yt) => {
-    try {
-      let targetId = videoId;
-      if (preferOfficialVideo && title) {
-        targetId = await findOfficialMusicVideo(videoId, title, artist) || videoId;
-      }
-
-      let commentsObj = await yt.getComments(targetId);
-      let list = formatCommentItems(commentsObj?.contents);
-
-      // If the track's own ID (e.g. Topic/ATV) has very few/no comments, fall back to the official music video's comments
-      if (list.length < 5 && title && targetId === videoId) {
-        const officialId = await findOfficialMusicVideo(videoId, title, artist);
-        if (officialId && officialId !== targetId) {
-          const officialComments = await yt.getComments(officialId);
-          const officialList = formatCommentItems(officialComments?.contents);
-          if (officialList.length > list.length) {
-            targetId = officialId;
-            commentsObj = officialComments;
-            list = officialList;
-          }
-        }
-      }
-
-      // Fetch up to 2 extra continuation pages (~60 comments) immediately
-      let pages = 0;
-      while (commentsObj?.has_continuation && pages < 2 && list.length < 80) {
-        try {
-          commentsObj = await commentsObj.getContinuation();
-          const more = formatCommentItems(commentsObj?.contents);
-          if (!more.length) break;
-          list.push(...more);
-          pages++;
-        } catch (_) {
-          break;
-        }
-      }
-
-      const totalCount = commentsObj?.header?.count?.text || commentsObj?.header?.comments_count?.text || String(list.length);
-      if (commentsObj) {
-        commentsSessionCache.set(targetId, { commentsObj, totalCount });
-      }
-
-      return {
-        videoId: targetId,
-        totalCount,
-        comments: list,
-        hasMore: Boolean(commentsObj?.has_continuation)
-      };
-    } catch (err) {
-      console.warn('getTrackComments notice:', err.message);
-      return { videoId, totalCount: '0', comments: [], hasMore: false };
+  try {
+    const yt = await getGuestInnertube();
+    const candidates = [];
+    let officialId = knownOfficialId;
+    if (!officialId && title) {
+      officialId = await Promise.race([
+        findOfficialMusicVideo(videoId, title, artist).catch(() => ''),
+        new Promise((resolve) => setTimeout(() => resolve(''), 4000))
+      ]);
     }
-  });
+    if (preferOfficialVideo && officialId) {
+      candidates.push(officialId);
+      if (officialId !== videoId) candidates.push(videoId);
+    } else {
+      candidates.push(videoId);
+      if (officialId && officialId !== videoId) candidates.push(officialId);
+    }
+
+    let targetId = candidates[0] || videoId;
+    let bestResult = null;
+
+    for (const candId of candidates) {
+      const fetched = await Promise.race([
+        tryFetchComments(yt, candId),
+        new Promise((resolve) => setTimeout(() => resolve(null), 6000))
+      ]);
+      if (fetched && fetched.list.length > 0) {
+        bestResult = fetched;
+        targetId = candId;
+        break;
+      }
+    }
+
+    if (!bestResult) {
+      return { videoId: officialId || videoId, totalCount: '0', comments: [], hasMore: false };
+    }
+
+    const commentsObj = bestResult.commentsObj;
+    const list = [...bestResult.list];
+    const totalCount = commentsObj?.header?.count?.text || commentsObj?.header?.comments_count?.text || String(list.length);
+    if (commentsObj) {
+      commentsSessionCache.set(targetId, { commentsObj, totalCount });
+    }
+
+    return {
+      videoId: targetId,
+      totalCount,
+      comments: list,
+      hasMore: Boolean(commentsObj?.has_continuation)
+    };
+  } catch (err) {
+    console.warn('getTrackComments notice:', err.message);
+    return { videoId, totalCount: '0', comments: [], hasMore: false };
+  }
 }
 
 async function getMoreTrackComments(videoId) {
@@ -2460,15 +2473,43 @@ async function getMoreTrackComments(videoId) {
   }
 }
 
-async function postTrackComment(videoId, commentText) {
+async function postTrackComment(videoId, commentText, meta = {}) {
   if (!videoId || !commentText?.trim()) throw new Error('Video ID and comment text are required');
   return executeMusicAction(async (yt) => {
-    const comments = await yt.getComments(videoId);
-    if (typeof comments.createComment === 'function') {
-      const res = await comments.createComment(commentText.trim());
-      return { success: true, comment: res };
+    const saved = loadSavedSession();
+    const hasCookie = Boolean(currentCookie || saved.cookie);
+    const hasAuth = Boolean(hasCookie || saved.credentials?.access_token || yt?.session?.logged_in);
+    if (!hasAuth) {
+      throw new Error('Please sign in to Google / YouTube Music to post comments');
     }
-    throw new Error('Comment creation not supported on this track');
+
+    let targetId = videoId;
+    let comments = null;
+    try {
+      comments = await yt.getComments(targetId);
+    } catch (err) {
+      if (meta?.title) {
+        const officialId = await findOfficialMusicVideo(videoId, meta.title, meta.artist || '').catch(() => '');
+        if (officialId && officialId !== targetId) {
+          targetId = officialId;
+          comments = await yt.getComments(targetId);
+        } else {
+          throw err;
+        }
+      } else {
+        throw err;
+      }
+    }
+
+    const button = comments?.header?.create_renderer?.submit_button;
+    if (button && typeof comments.createComment === 'function') {
+      const res = await comments.createComment(commentText.trim());
+      return { success: true, comment: res, videoId: targetId };
+    }
+    if (!hasCookie) {
+      throw new Error('Posting comments requires YouTube cookie sign-in (use Embedded Window or Manual Cookie in Sign In)');
+    }
+    throw new Error('YouTube did not provide a comment submit button for this account/video');
   });
 }
 
@@ -2485,6 +2526,45 @@ function parseViewCountNumber(viewsText) {
   return num;
 }
 
+function tokenizeForMatch(str) {
+  const stop = new Set([
+    'official', 'video', 'music', 'full', 'song', 'songs', 'hd', '4k', 'uhd',
+    'ft', 'feat', 'featuring', 'audio', 'lyric', 'lyrics', 'lyrical', 'from',
+    'latest', 'new', 'punjabi', 'hindi', 'bollywood', 'the', 'a', 'an', 'by'
+  ]);
+  return String(str || '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u0900-\u097f\u0a00-\u0a7f]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(w => w.length > 0 && !stop.has(w));
+}
+
+function wordsApproximatelyMatch(a, b) {
+  if (a === b) return true;
+  if (a.length >= 4 && b.length >= 4) {
+    if (a.startsWith(b) || b.startsWith(a)) return true;
+    // Allow 1-2 char spelling variations like anmule vs anmulle, maan vs mann
+    if (Math.abs(a.length - b.length) <= 2) {
+      let i = 0, j = 0, diffs = 0;
+      while (i < a.length && j < b.length) {
+        if (a[i] === b[j]) { i++; j++; }
+        else {
+          diffs++;
+          if (diffs > 2) return false;
+          if (a.length > b.length) i++;
+          else if (b.length > a.length) j++;
+          else { i++; j++; }
+        }
+      }
+      diffs += (a.length - i) + (b.length - j);
+      return diffs <= 2;
+    }
+  }
+  return false;
+}
+
 async function findOfficialMusicVideo(videoId, title = '', artist = '') {
   const cleanTitle = String(title || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
   const cleanArtist = String(artist || '').split(/[,&•]/)[0].trim();
@@ -2497,13 +2577,13 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
   }
 
   try {
-    const [rOfficial, rPlain] = await Promise.allSettled([
-      search(`${cleanTitle} ${cleanArtist} official video`.trim(), 'video'),
-      search(`${cleanTitle} ${cleanArtist}`.trim(), 'video')
+    const [rPlain, rOfficial] = await Promise.allSettled([
+      search(`${cleanTitle} ${cleanArtist}`.trim(), 'video'),
+      search(`${cleanTitle} ${cleanArtist} official video`.trim(), 'video')
     ]);
     const merged = [];
     const seen = new Set();
-    for (const r of [rOfficial, rPlain]) {
+    for (const r of [rPlain, rOfficial]) {
       if (r.status === 'fulfilled' && Array.isArray(r.value)) {
         for (const item of r.value) {
           if (item?.id && !seen.has(item.id)) {
@@ -2517,8 +2597,10 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
     if (merged.length > 0) {
       const titleLower = cleanTitle.toLowerCase();
       const artistLower = cleanArtist.toLowerCase();
-      const officialLabelRe = /t-series|speed records|white hill|zee music|sony music|yrf|yash raj|tips|times music|saga|vevo|desimusicfactory|geet mp3|jass records|crown records|humble music|brand b|shemaroo|saregama|eros|republic|atlantic|interscope|columbia|universal|warner|rca|capitol|def jam|virgin|monstercat|spinnin|official/;
-      const badTitleRe = /lyric|lyrical|audio|topic|slowed|reverb|lofi|lo-fi|cover|remix|status|whatsapp|shorts|reaction|teaser|trailer|karaoke|instrumental|8d|mashup|jukebox|full album|\.mp4|\.wmv|#viral|#trending/;
+      const titleTokens = tokenizeForMatch(cleanTitle);
+      const artistTokens = tokenizeForMatch(cleanArtist);
+      const officialLabelRe = /t-series|speed records|white hill|zee music|sony music|yrf|yash raj|tips|times music|saga|vevo|desimusicfactory|geet mp3|jass records|crown records|humble music|brand b|shemaroo|saregama|eros|republic|atlantic|interscope|columbia|universal|warner|rca|capitol|def jam|virgin|monstercat|spinnin|one two records|official/;
+      const badTitleRe = /lyric|lyrical|audio|topic|slowed|reverb|sped up|lofi|lo-fi|cover|remix|status|whatsapp|shorts|reaction|teaser|trailer|karaoke|instrumental|8d|16d|3d version|mashup|jukebox|full album|\.mp4|\.wmv|#viral|#trending|live performance|concert|unplugged|\bx\b/;
 
       let bestId = videoId;
       let bestScore = -999;
@@ -2527,24 +2609,80 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
         const item = merged[i];
         const t = String(item.title || '').toLowerCase();
         const a = String(item.artist || '').toLowerCase();
+        const candTitleTokens = tokenizeForMatch(item.title);
+        const itemArtistTokens = tokenizeForMatch(item.artist);
+        const candAllTokens = tokenizeForMatch(`${item.title} ${item.artist}`);
+
+        // Require genuine title match so unrelated label hits never win
+        let titleMatchCount = 0;
+        for (const tw of titleTokens) {
+          if (candTitleTokens.some(cw => wordsApproximatelyMatch(tw, cw))) {
+            titleMatchCount++;
+          }
+        }
+        const titleRatio = titleTokens.length > 0 ? (titleMatchCount / titleTokens.length) : 0;
+        if (titleTokens.length > 0 && titleRatio < 0.5) continue;
+
+        // Penalize extra unrelated words in candidate title (e.g. mashups like "Imran Khan Ft. Arun Singh - Imaginary Blue eyes")
+        let extraTokens = 0;
+        for (const cw of candTitleTokens) {
+          const inTitle = titleTokens.some(tw => wordsApproximatelyMatch(tw, cw));
+          const inArtist = artistTokens.some(aw => wordsApproximatelyMatch(aw, cw));
+          if (!inTitle && !inArtist) extraTokens++;
+        }
+
+        let artistOnChannel = false;
+        if (artistTokens.length > 0) {
+          artistOnChannel = artistTokens.some(aw => itemArtistTokens.some(cw => wordsApproximatelyMatch(aw, cw)))
+            || (artistLower && a.includes(artistLower));
+        }
+
+        let artistMatchCount = 0;
+        for (const aw of artistTokens) {
+          if (candAllTokens.some(cw => wordsApproximatelyMatch(aw, cw))) {
+            artistMatchCount++;
+          }
+        }
+        const hasArtistMatch = artistTokens.length === 0 || artistMatchCount > 0 || (artistLower && (a.includes(artistLower) || t.includes(artistLower)));
+        const isOfficialLabel = officialLabelRe.test(a);
+        if (!hasArtistMatch && !isOfficialLabel) continue;
+
+        // Parse duration (skip < 60s shorts/teasers or > 12m jukeboxes)
+        let durSec = 0;
+        const durMatch = String(item.duration || '').match(/(?:(\d+):)?(\d+):(\d+)/);
+        if (durMatch) {
+          durSec = (parseInt(durMatch[1] || '0', 10) * 3600) + (parseInt(durMatch[2], 10) * 60) + parseInt(durMatch[3], 10);
+        }
+        if (durSec > 0 && (durSec < 60 || durSec > 720)) continue;
+
         const views = parseViewCountNumber(item.views || item.plays);
         let score = 0;
 
-        if (t.includes(titleLower)) score += 16;
-        if (artistLower && (a.includes(artistLower) || t.includes(artistLower))) score += 10;
-        if (officialLabelRe.test(a)) score += 32;
-        if (t.includes('official music video') || t.includes('official video')) score += 14;
-        else if (t.includes('full video') || t.includes('music video')) score += 10;
+        score += Math.round(titleRatio * 30);
+        if (t.includes(titleLower)) score += 12;
+        if (extraTokens === 0 && titleRatio === 1) score += 28;
+        else score -= Math.min(40, extraTokens * 10);
+
+        if (artistOnChannel) score += 32;
+        else if (isOfficialLabel) score += 26;
+        else if (hasArtistMatch) score += 8;
+
+        if (!artistOnChannel && !isOfficialLabel) score -= 22;
+
+        if (t.includes('official music video') || t.includes('official video')) score += 12;
+        else if (t.includes('full video') || t.includes('music video')) score += 8;
+        if (item.id === videoId) score += 10;
 
         if (views > 0) {
-          score += Math.min(42, Math.log10(views + 1) * 6);
+          score += Math.min(30, Math.log10(views + 1) * 4.5);
           if (views < 50000) score -= 28;
-        } else if (officialLabelRe.test(a)) {
-          score += 18;
+        } else if (artistOnChannel || isOfficialLabel) {
+          // YouTube Music's top OMV card often omits views count
+          score += 22;
         }
 
         if (badTitleRe.test(t) || a.includes(' - topic')) {
-          score -= 45;
+          score -= 50;
         }
 
         if (score > bestScore) {
@@ -2553,7 +2691,7 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
         }
       }
 
-      if (bestScore > 10 && bestId) {
+      if (bestScore > 20 && bestId) {
         findOfficialMusicVideo._cache.set(cacheKey, bestId);
         return bestId;
       }

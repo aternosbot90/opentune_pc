@@ -1126,6 +1126,7 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
   // Reset independent video audio/timeline on new track
   if (typeof stopIndependentVideoAudio === 'function') stopIndependentVideoAudio();
   if (typeof isVideoTimelineIndependent !== 'undefined') isVideoTimelineIndependent = false;
+  if (typeof currentResolvedVideoId !== 'undefined') currentResolvedVideoId = '';
 
   // Default playback to Song/Audio mode so all tracks play natively with audio, artwork, waveforms & lyrics
   if (isVideoMode && !options?.preserveVideoMode) {
@@ -1473,18 +1474,16 @@ btnPlayPause.addEventListener('click', () => {
   if (isVideoMode && isVideoTimelineIndependent) {
     const nativeVideo = document.getElementById('np-native-video');
     const videoAudio = document.getElementById('np-video-audio');
-    if (nativeVideo && nativeVideo.src) {
-      if (nativeVideo.paused) {
-        nativeVideo.play().catch(() => {});
-        if (videoAudio && videoAudio.src) {
-          try { videoAudio.currentTime = nativeVideo.currentTime || 0; } catch (_) {}
-          videoAudio.play().catch(() => {});
-        }
+    const masterAudio = (videoAudio && videoAudio.src) ? videoAudio : nativeVideo;
+    if (masterAudio && masterAudio.src) {
+      if (masterAudio.paused) {
+        if (videoAudio && videoAudio.src) videoAudio.play().catch(() => {});
+        if (nativeVideo && nativeVideo.src && nativeVideo.readyState >= 2) nativeVideo.play().catch(() => {});
         state.isPlaying = true;
         startVisualAnimLoop();
       } else {
-        nativeVideo.pause();
         if (videoAudio) videoAudio.pause();
+        if (nativeVideo) nativeVideo.pause();
         state.isPlaying = false;
       }
       updatePlayPauseUI();
@@ -7344,9 +7343,12 @@ let nativeVideoReqToken = 0;
 let nativeVideoEventAbort = null;
 let isVideoTimelineIndependent = false;
 let currentVideoAudioUrl = '';
+let currentResolvedVideoId = '';
 
 function getActiveMedia() {
   if (isVideoMode && isVideoTimelineIndependent) {
+    const va = document.getElementById('np-video-audio');
+    if (va && va.src) return va;
     const nv = document.getElementById('np-native-video');
     if (nv && nv.src) return nv;
   }
@@ -7465,6 +7467,7 @@ async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
     if (reqToken !== nativeVideoReqToken || !isVideoMode || state.currentTrack?.id !== videoId) return;
     if (!res?.success || !res.url) throw new Error(res?.error || 'No video stream');
 
+    currentResolvedVideoId = res.resolvedVideoId || videoId;
     currentVideoAudioUrl = res.videoAudioUrl || '';
     updateVideoTimelineButtonUI();
 
@@ -7473,38 +7476,32 @@ async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
     let lastSeekSyncTs = 0;
     let initialSeekDone = false;
 
+    if (videoAudio) {
+      videoAudio.addEventListener('playing', () => {
+        if (isVideoMode && isVideoTimelineIndependent) startVisualAnimLoop();
+      }, { signal });
+      videoAudio.addEventListener('ended', () => {
+        if (isVideoMode && isVideoTimelineIndependent) btnNext.click();
+      }, { signal });
+    }
+
     const hideLoading = () => { if (loadingPill) loadingPill.style.display = 'none'; };
     const syncNow = (forceSeek = false) => {
       if (!isVideoMode || reqToken !== nativeVideoReqToken) return;
 
-      if (isVideoTimelineIndependent) {
-        // Video + #np-video-audio own the timeline
-        nativeVideo.playbackRate = audio.playbackRate || 1;
-        if (state.isPlaying && nativeVideo.paused && nativeVideo.readyState >= 2) {
-          nativeVideo.play().catch(() => {});
-        } else if (!state.isPlaying && !nativeVideo.paused) {
-          nativeVideo.pause();
+      // Audio is ALWAYS the master clock so audio never fluctuates or lags!
+      const masterAudio = (isVideoTimelineIndependent && videoAudio && videoAudio.src) ? videoAudio : audio;
+      if (isVideoTimelineIndependent && videoAudio && videoAudio.src) {
+        videoAudio.volume = state.isMuted ? 0 : state.volume;
+        videoAudio.playbackRate = audio.playbackRate || 1;
+        if (state.isPlaying && videoAudio.paused && videoAudio.readyState >= 2) {
+          videoAudio.play().catch(() => {});
+        } else if (!state.isPlaying && !videoAudio.paused) {
+          videoAudio.pause();
         }
-        if (videoAudio && videoAudio.src) {
-          videoAudio.volume = state.isMuted ? 0 : state.volume;
-          videoAudio.playbackRate = nativeVideo.playbackRate || 1;
-          const vTime = nativeVideo.currentTime || 0;
-          const now = Date.now();
-          if (videoAudio.readyState >= 1 && !videoAudio.seeking && Math.abs((videoAudio.currentTime || 0) - vTime) > 0.45 && (now - lastSeekSyncTs) > 1200) {
-            lastSeekSyncTs = now;
-            try { videoAudio.currentTime = vTime; } catch (_) {}
-          }
-          if (!nativeVideo.paused && videoAudio.paused && videoAudio.readyState >= 2) {
-            videoAudio.play().catch(() => {});
-          } else if (nativeVideo.paused && !videoAudio.paused) {
-            videoAudio.pause();
-          }
-        }
-        refreshVisualFrame(false);
-        return;
       }
 
-      const targetTime = audio.currentTime || 0;
+      const targetTime = masterAudio.currentTime || 0;
       const vDur = Number.isFinite(nativeVideo.duration) && nativeVideo.duration > 0 ? nativeVideo.duration : targetTime;
       const clampedTarget = Math.min(vDur, targetTime);
 
@@ -7519,10 +7516,10 @@ async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
         }
       }
 
-      nativeVideo.playbackRate = audio.playbackRate || 1;
-      if (!audio.paused && nativeVideo.paused && nativeVideo.readyState >= 2) {
+      nativeVideo.playbackRate = masterAudio.playbackRate || 1;
+      if (!masterAudio.paused && nativeVideo.paused && nativeVideo.readyState >= 2) {
         nativeVideo.play().catch(() => {});
-      } else if (audio.paused && !nativeVideo.paused) {
+      } else if (masterAudio.paused && !nativeVideo.paused) {
         nativeVideo.pause();
       }
     };
@@ -7620,7 +7617,8 @@ function setSongVideoMode(mode) {
     isVideoMode = false;
     nativeVideoReqToken++;
     const wasIndependent = isVideoTimelineIndependent;
-    const videoLeftOffTime = nativeVideo ? (nativeVideo.currentTime || 0) : 0;
+    const videoAudio = document.getElementById('np-video-audio');
+    const videoLeftOffTime = wasIndependent ? (videoAudio?.currentTime || nativeVideo?.currentTime || 0) : 0;
     isVideoTimelineIndependent = false;
     currentVideoAudioUrl = '';
     stopIndependentVideoAudio();
@@ -8036,15 +8034,18 @@ const commentPostBtn = document.getElementById('comment-post-btn');
 const commentStatusMsg = document.getElementById('comment-status-msg');
 let activeCommentsVideoId = '';
 let isLoadingMoreComments = false;
+let commentsReqToken = 0;
 
 async function openCommentsModal() {
   if (!state.currentTrack?.id) {
     showToast('Select a song to view comments');
     return;
   }
+  const reqToken = ++commentsReqToken;
   activeCommentsVideoId = state.currentTrack.id;
   isLoadingMoreComments = false;
   openAppDialog(commentsModal);
+  if (commentsCountBadge) commentsCountBadge.textContent = '...';
   if (commentsList) commentsList.innerHTML = '<div class="comments-loading">Loading comments...</div>';
   if (commentStatusMsg) {
     commentStatusMsg.textContent = '';
@@ -8053,22 +8054,29 @@ async function openCommentsModal() {
   if (commentInput) commentInput.value = '';
 
   try {
-    const res = await window.api.getTrackComments({
-      id: state.currentTrack.id,
-      title: state.currentTrack.title,
-      artist: state.currentTrack.artist,
-      preferOfficialVideo: true
-    });
+    const res = await Promise.race([
+      window.api.getTrackComments({
+        id: state.currentTrack.id,
+        resolvedVideoId: currentResolvedVideoId || '',
+        title: state.currentTrack.title,
+        artist: state.currentTrack.artist,
+        preferOfficialVideo: true
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Comment request timed out')), 12000))
+    ]);
+    if (reqToken !== commentsReqToken) return;
+    activeCommentsVideoId = res?.videoId || state.currentTrack.id;
     if (!res || !Array.isArray(res.comments) || res.comments.length === 0) {
       if (commentsList) commentsList.innerHTML = '<div class="comments-empty">No comments found for this video.</div>';
       if (commentsCountBadge) commentsCountBadge.textContent = '0';
       return;
     }
 
-    activeCommentsVideoId = res.videoId || state.currentTrack.id;
     if (commentsCountBadge) commentsCountBadge.textContent = res.totalCount || String(res.comments.length);
     renderCommentsList(res.comments, false, Boolean(res.hasMore));
   } catch (err) {
+    if (reqToken !== commentsReqToken) return;
+    if (commentsCountBadge) commentsCountBadge.textContent = '0';
     if (commentsList) commentsList.innerHTML = `<div class="comments-empty">Could not load comments: ${escapeHtml(err.message)}</div>`;
   }
 }
@@ -8175,7 +8183,10 @@ async function postCommentAction() {
   }
 
   try {
-    const res = await window.api.postTrackComment(activeCommentsVideoId || state.currentTrack.id, text);
+    const res = await window.api.postTrackComment(activeCommentsVideoId || state.currentTrack.id, text, {
+      title: state.currentTrack.title,
+      artist: state.currentTrack.artist
+    });
     if (res && res.success) {
       if (commentInput) commentInput.value = '';
       if (commentStatusMsg) {
@@ -8774,6 +8785,25 @@ modalSaveCookieBtn?.addEventListener('click', async () => {
     }
   } catch (err) {
     showModalStatus(`Error: ${err.message}`, true);
+  }
+});
+
+document.getElementById('modal-open-ytm-cookie-btn')?.addEventListener('click', () => {
+  window.api.openExternalUrl('https://music.youtube.com/');
+});
+
+document.getElementById('modal-paste-cookie-btn')?.addEventListener('click', async () => {
+  try {
+    const clip = (await navigator.clipboard.readText())?.trim();
+    if (!clip) {
+      showModalStatus('Clipboard is empty. Copy the Cookie header from music.youtube.com first.', true);
+      return;
+    }
+    const input = document.getElementById('modal-cookie-input');
+    if (input) input.value = clip;
+    document.getElementById('modal-save-cookie-btn')?.click();
+  } catch (err) {
+    showModalStatus('Could not read clipboard automatically — paste into the box above.', true);
   }
 });
 
@@ -10337,9 +10367,71 @@ function initAppUpdaterUI() {
     return firstLine.slice(0, 160) || 'Could not check for updates.';
   }
 
+  const APP_CHANGELOG = [
+    {
+      version: '3.1.16',
+      date: '2026-12-02',
+      title: 'Official Video Accuracy, Smooth Video Audio & Fast Comments',
+      items: [
+        'Improved Official Music Video matching to reject mashups and third-party re-uploads (fixing songs like Blue Eyes and Bilal Saeed tracks).',
+        'Made Video Audio the master clock in independent-timeline mode so high-resolution video playback has zero audio fluctuation or lag.',
+        'Fixed stuck comment loading with fast first-page loading, resolved official-video fallback, and Art Track/Topic resilience.',
+        'Added one-click Open music.youtube.com in Browser and Paste & Connect in the Manual Cookie sign-in tab.',
+        'Added this in-app What\'s New changelog modal shown automatically after updates and from Settings.'
+      ]
+    },
+    {
+      version: '3.1.15',
+      date: '2026-12-02',
+      title: 'Native Video Player, Resolution Controls, Max Audio & Multi-Provider Lyrics',
+      items: [
+        'Replaced blocked YouTube embeds (Error 152-4) with native synced video streaming, Auto/1080p/720p/480p/360p resolution selector, fullscreen, and clean SVG player controls.',
+        'Added automatic and manual Video Audio / Synced Audio timeline switching, keeping 60fps wavy seekbar animation smooth and resuming Song Audio seamlessly.',
+        'Added paginated official video comments with Load more comments and infinite scroll.',
+        'Added 4th Max (Highest Available) audio quality tier, 10 font style options, and expanded lyrics providers (LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music, Lyrics.ovh).',
+        'Added Punjabi (Gurmukhi) and Hindi/Urdu to Hinglish lyrics conversion and fixed Forgotten Favorites right-click menus.'
+      ]
+    }
+  ];
+
+  function openWhatsNewModal(currentVer = '') {
+    const modal = document.getElementById('whats-new-modal');
+    const badge = document.getElementById('whats-new-version-badge');
+    const listEl = document.getElementById('whats-new-list');
+    if (!modal || !listEl) return;
+    const displayVer = currentVer || APP_CHANGELOG[0]?.version || '';
+    if (badge && displayVer) badge.textContent = `v${displayVer}`;
+    listEl.innerHTML = APP_CHANGELOG.map((rel, idx) => `
+      <div style="padding:14px 16px;border-radius:16px;background:rgba(255,255,255,${idx === 0 ? '0.07' : '0.03'});border:1px solid rgba(255,255,255,${idx === 0 ? '0.14' : '0.07'});">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <strong style="font-size:0.95rem;color:var(--text-primary,#fff);">v${escapeHtml(rel.version)} — ${escapeHtml(rel.title)}</strong>
+          <span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(rel.date)}</span>
+        </div>
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;color:var(--text-secondary);font-size:0.84rem;line-height:1.45;">
+          ${rel.items.map(it => `<li>${escapeHtml(it)}</li>`).join('')}
+        </ul>
+      </div>
+    `).join('');
+    openAppDialog(modal);
+  }
+
+  document.getElementById('whats-new-modal-close')?.addEventListener('click', () => closeAppDialog(document.getElementById('whats-new-modal')));
+  document.getElementById('whats-new-done-btn')?.addEventListener('click', () => closeAppDialog(document.getElementById('whats-new-modal')));
+  document.getElementById('setting-whats-new-btn')?.addEventListener('click', async () => {
+    const ver = await window.api?.getAppVersion?.().catch(() => '');
+    openWhatsNewModal(ver || '');
+  });
+
   if (window.api?.getAppVersion) {
     window.api.getAppVersion().then(ver => {
       if (ver && versionBadge) versionBadge.textContent = `v${ver}`;
+      if (ver) {
+        const lastSeen = localStorage.getItem('opentune_last_seen_version');
+        if (lastSeen !== ver) {
+          localStorage.setItem('opentune_last_seen_version', ver);
+          setTimeout(() => openWhatsNewModal(ver), 900);
+        }
+      }
     }).catch(() => {});
   }
 

@@ -606,9 +606,9 @@ ipcMain.handle('get-more-track-comments', async (_event, videoId) => {
   }
 });
 
-ipcMain.handle('post-track-comment', async (_event, { videoId, text }) => {
+ipcMain.handle('post-track-comment', async (_event, { videoId, text, title, artist }) => {
   try {
-    return await ytMusic.postTrackComment(videoId, text);
+    return await ytMusic.postTrackComment(videoId, text, { title, artist });
   } catch (err) {
     console.warn('Post comment notice:', err.message);
     return { success: false, error: err.message };
@@ -723,8 +723,8 @@ ipcMain.handle('open-login-window', async () => {
 
     loginWin.webContents.setUserAgent(CHROME_USER_AGENT);
 
-    // Navigate via YouTube Music sign-in flow rather than bare ServiceLogin
-    const loginUrl = 'https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmusic.youtube.com%2F&hl=en';
+    // Navigate via YouTube's official Google ServiceLogin URL (which then redirects to action_handle_signin -> music.youtube.com)
+    const loginUrl = 'https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F&hl=en';
     loginWin.loadURL(loginUrl);
 
     let isResolved = false;
@@ -743,12 +743,15 @@ ipcMain.handle('open-login-window', async () => {
         const isYT = parsed.hostname === 'music.youtube.com' || parsed.hostname === 'www.youtube.com';
         if (!isYT) return;
 
-        // Verify SAPISID or LOGIN_INFO cookie exists
-        const cookies = await authSession.cookies.get({ domain: '.youtube.com' });
-        const hasAuth = cookies.some(c => (c.name === 'SAPISID' || c.name === 'LOGIN_INFO') && c.value && c.value.trim().length > 0);
+        // Verify SAPISID / __Secure-3PAPISID cookie exists (LOGIN_INFO alone can be a guest cookie)
+        const cookies = await authSession.cookies.get({ url: 'https://music.youtube.com' });
+        const hasAuth = cookies.some(c =>
+          (c.name === 'SAPISID' || c.name === '__Secure-3PAPISID' || c.name === '__Secure-1PAPISID')
+          && c.value && c.value.trim().length > 0
+        );
 
         if (hasAuth) {
-          const googleCookies = await authSession.cookies.get({ domain: '.google.com' });
+          const googleCookies = await authSession.cookies.get({ url: 'https://accounts.google.com' });
           const allCookies = [...cookies, ...googleCookies];
 
           const cookieString = allCookies
@@ -759,17 +762,22 @@ ipcMain.handle('open-login-window', async () => {
           isResolved = true;
 
           if (typeof streamService.syncNetscapeCookies === 'function') {
-            streamService.syncNetscapeCookies(cookieString);
+            try { streamService.syncNetscapeCookies(cookieString); } catch (_) {}
           }
-          await ytMusic.getInnertube(cookieString);
-          let profile = await ytMusic.getAccountProfile();
-          if (!profile.isLoggedIn) {
-            profile = {
-              isLoggedIn: true,
-              name: 'Connected YouTube User',
-              email: '',
-              avatar: 'assets/icon.png'
-            };
+          let profile = {
+            isLoggedIn: true,
+            name: 'Connected YouTube User',
+            email: '',
+            avatar: 'assets/icon.png'
+          };
+          try {
+            await ytMusic.getInnertube(cookieString);
+            const fetchedProfile = await ytMusic.getAccountProfile();
+            if (fetchedProfile && fetchedProfile.isLoggedIn) {
+              profile = fetchedProfile;
+            }
+          } catch (profileErr) {
+            console.warn('Profile fetch after embedded login notice:', profileErr.message);
           }
 
           ytMusic.saveSession({ cookie: cookieString, profile });
@@ -778,7 +786,7 @@ ipcMain.handle('open-login-window', async () => {
             mainWindow.webContents.send('auth-changed', profile);
           }
 
-          loginWin.close();
+          if (!loginWin.isDestroyed()) loginWin.close();
           resolve({ success: true, profile });
         }
       } catch (e) {
