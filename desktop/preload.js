@@ -27,11 +27,13 @@ contextBridge.exposeInMainWorld('api', {
   getTrackDetails: (videoId, meta = {}) => ipcRenderer.invoke('get-track-details', videoId, meta),
   getFastTrackStats: (videoId) => ipcRenderer.invoke('get-fast-track-stats', videoId),
   getAnimatedCover: (track) => ipcRenderer.invoke('get-animated-cover', track),
-  getTrackComments: (videoId) => ipcRenderer.invoke('get-track-comments', videoId),
+  getTrackComments: (payload) => ipcRenderer.invoke('get-track-comments', payload),
+  getMoreTrackComments: (videoId) => ipcRenderer.invoke('get-more-track-comments', videoId),
   postTrackComment: (videoId, text) => ipcRenderer.invoke('post-track-comment', { videoId, text }),
 
   // Playback & Lyrics
   getStreamUrl: (videoId) => ipcRenderer.invoke('get-stream-url', videoId),
+  getVideoStreamUrl: (videoId) => ipcRenderer.invoke('get-video-stream-url', videoId),
   preloadStream: (videoId) => ipcRenderer.invoke('preload-stream', videoId),
   getLyrics: (title, artist, duration, trackId) => {
     if (typeof title === 'object' && title !== null) {
@@ -40,6 +42,7 @@ contextBridge.exposeInMainWorld('api', {
     return ipcRenderer.invoke('get-lyrics', { title, artist, duration, trackId });
   },
   searchLyrics: (query) => ipcRenderer.invoke('search-lyrics', query),
+  transliterateLyricsHinglish: (text) => ipcRenderer.invoke('transliterate-lyrics-hinglish', text),
 
   // Auth / Login methods
   startGoogleDeviceAuth: () => ipcRenderer.invoke('start-google-device-auth'),

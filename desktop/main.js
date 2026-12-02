@@ -47,6 +47,9 @@ const ytMusic = require('./ytmusic');
 if (typeof streamService.setInnertubeProvider === 'function') {
   streamService.setInnertubeProvider(() => ytMusic.getInnertube());
 }
+if (typeof lyricsService.setInnertubeProvider === 'function') {
+  lyricsService.setInnertubeProvider(() => ytMusic.getInnertube());
+}
 const animatedCoverService = require('./animated-cover');
 
 let autoUpdater = null;
@@ -324,12 +327,13 @@ ipcMain.handle('get-stream-url', async (_event, payload) => {
   const videoId = typeof payload === 'object' && payload !== null && payload.id ? String(payload.id).trim() : String(payload || '').trim();
   const trackTitle = typeof payload === 'object' && payload !== null ? payload.title : '';
   const trackArtist = typeof payload === 'object' && payload !== null ? payload.artist : '';
+  const quality = typeof payload === 'object' && payload !== null ? (payload.quality || 'standard') : 'standard';
 
   if (!videoId) return { success: false, error: 'Missing track videoId' };
 
   try {
     const fn = streamService.getStreamUrl || streamService.getAudioStreamUrl;
-    const url = await fn(videoId);
+    const url = await fn({ id: videoId, quality });
     return { success: true, url };
   } catch (err) {
     console.warn(`[OpenTune] Primary stream extraction notice for ${videoId}:`, err.message);
@@ -381,6 +385,33 @@ ipcMain.handle('get-stream-url', async (_event, payload) => {
   }
 });
 
+ipcMain.handle('get-video-stream-url', async (_event, payload) => {
+  const videoId = typeof payload === 'object' && payload !== null && payload.id ? String(payload.id).trim() : String(payload || '').trim();
+  const title = typeof payload === 'object' && payload !== null && payload.title ? String(payload.title).trim() : '';
+  const artist = typeof payload === 'object' && payload !== null && payload.artist ? String(payload.artist).trim() : '';
+  const resolution = typeof payload === 'object' && payload !== null && payload.resolution ? String(payload.resolution).trim() : '720';
+  if (!videoId) return { success: false, error: 'Missing track videoId' };
+  try {
+    let targetVideoId = videoId;
+    if (title && typeof ytMusic?.findOfficialMusicVideo === 'function') {
+      targetVideoId = await ytMusic.findOfficialMusicVideo(videoId, title, artist) || videoId;
+    }
+    if (typeof streamService.getVideoStreamUrl === 'function') {
+      const [url, videoAudioUrl] = await Promise.all([
+        streamService.getVideoStreamUrl({ id: targetVideoId, resolution }),
+        typeof streamService.getStreamUrl === 'function'
+          ? streamService.getStreamUrl({ id: targetVideoId, quality: 'high' }).catch(() => '')
+          : Promise.resolve('')
+      ]);
+      return { success: true, url, videoAudioUrl, resolvedVideoId: targetVideoId };
+    }
+    return { success: false, error: 'Video stream service unavailable' };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+
 // LRCLIB Synchronized lyrics resolver (with offline fallback)
 ipcMain.handle('get-lyrics', async (_event, payload) => {
   const title = typeof payload === 'object' && payload !== null ? payload.title : arguments[1];
@@ -409,13 +440,14 @@ ipcMain.handle('get-lyrics', async (_event, payload) => {
   }
 
   try {
-    const lyricsData = await lyricsService.getLyrics(title, artist, duration);
+    const lyricsData = await lyricsService.getLyrics(title, artist, duration, trackId);
     return { success: true, ...lyricsData };
   } catch (err) {
     console.error('Lyrics error:', err.message);
     return { success: false, error: err.message };
   }
 });
+
 
 ipcMain.handle('search-lyrics', async (_event, query) => {
   try {
@@ -424,6 +456,15 @@ ipcMain.handle('search-lyrics', async (_event, query) => {
   } catch (err) {
     console.error('Search lyrics error:', err.message);
     return { success: false, results: [], error: err.message };
+  }
+});
+
+ipcMain.handle('transliterate-lyrics-hinglish', async (_event, rawText) => {
+  try {
+    return await lyricsService.transliterateToHinglish(rawText);
+  } catch (err) {
+    console.error('Hinglish transliteration error:', err.message);
+    return { success: false, text: rawText || '', error: err.message };
   }
 });
 
@@ -547,12 +588,21 @@ ipcMain.handle('get-fast-track-stats', async (_event, videoId) => {
   return null;
 });
 
-ipcMain.handle('get-track-comments', async (_event, videoId) => {
+ipcMain.handle('get-track-comments', async (_event, payload) => {
   try {
-    return await ytMusic.getTrackComments(videoId);
+    return await ytMusic.getTrackComments(payload);
   } catch (err) {
     console.warn('Track comments notice:', err.message);
-    return { videoId, totalCount: '0', comments: [] };
+    return { videoId: typeof payload === 'string' ? payload : payload?.id, totalCount: '0', comments: [], hasMore: false };
+  }
+});
+
+ipcMain.handle('get-more-track-comments', async (_event, videoId) => {
+  try {
+    return await ytMusic.getMoreTrackComments(videoId);
+  } catch (err) {
+    console.warn('More comments notice:', err.message);
+    return { videoId, comments: [], hasMore: false };
   }
 });
 
@@ -564,6 +614,7 @@ ipcMain.handle('post-track-comment', async (_event, { videoId, text }) => {
     return { success: false, error: err.message };
   }
 });
+
 
 ipcMain.handle('get-account-profile', async () => {
   try {
@@ -591,6 +642,7 @@ ipcMain.handle('create-yt-playlist', async (_event, { title, videoIds = [], priv
   }
 });
 
+
 ipcMain.handle('add-to-yt-playlist', async (_event, { playlistId, videoIds = [] }) => {
   try {
     return await ytMusic.addTracksToOnlinePlaylist(playlistId, videoIds);
@@ -599,6 +651,7 @@ ipcMain.handle('add-to-yt-playlist', async (_event, { playlistId, videoIds = [] 
   }
 });
 
+
 ipcMain.handle('remove-from-yt-playlist', async (_event, { playlistId, videoIds = [], setVideoIds = [] }) => {
   try {
     return await ytMusic.removeTracksFromOnlinePlaylist(playlistId, videoIds, setVideoIds);
@@ -606,6 +659,7 @@ ipcMain.handle('remove-from-yt-playlist', async (_event, { playlistId, videoIds 
     return { success: false, error: err.message };
   }
 });
+
 
 // Google Device Authorization (100% Reliable, official RFC 8628 - never blocked by Google)
 ipcMain.handle('start-google-device-auth', async (event) => {
@@ -625,6 +679,7 @@ ipcMain.handle('start-google-device-auth', async (event) => {
     return { success: false, error: err.message };
   }
 });
+
 
 ipcMain.handle('cancel-google-device-auth', async () => {
   ytMusic.cancelDeviceAuth();
@@ -782,6 +837,7 @@ ipcMain.handle('save-manual-cookie', async (_event, cookieString) => {
   }
 });
 
+
 ipcMain.handle('sign-out', async () => {
   const authSession = session.fromPartition('persist:youtube_auth');
   await authSession.clearStorageData({ storages: ['cookies', 'localstorage'] });
@@ -802,6 +858,7 @@ ipcMain.handle('clear-cache', async () => {
     return { success: false, error: err.message };
   }
 });
+
 
 // Playlist & Track Downloader Engine + Persistent Config
 let currentDownloadAbort = false;
@@ -1763,6 +1820,7 @@ ipcMain.handle('download-single-track', async (_event, payload) => {
   }
 });
 
+
 async function makeLocalTrackResponse(fullPath, videoId) {
   const dir = path.dirname(fullPath);
   const base = path.basename(fullPath, path.extname(fullPath));
@@ -2081,6 +2139,7 @@ ipcMain.handle('cache-track-audio', async (_e, track) => {
   }
 });
 
+
 ipcMain.handle('get-cached-tracks', async () => {
   const cacheDir = streamService.getAudioCacheDir ? streamService.getAudioCacheDir() : path.join(app.getPath('userData'), 'audio_cache');
   const { meta, thumbs } = getOfflineAssetDirs();
@@ -2252,6 +2311,7 @@ ipcMain.handle('check-for-updates', async () => {
   }
 });
 
+
 ipcMain.handle('download-update', async () => {
   const updater = initAutoUpdater();
   if (!updater) return { success: false, error: 'Auto-updater is not available in development mode' };
@@ -2262,6 +2322,7 @@ ipcMain.handle('download-update', async () => {
     return { success: false, error: err.message };
   }
 });
+
 
 ipcMain.handle('install-update-now', () => {
   const updater = initAutoUpdater();

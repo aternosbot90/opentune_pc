@@ -1,6 +1,110 @@
 const { Innertube, UniversalCache } = require('youtubei.js');
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
+const https = require('https');
+
+// Node's built-in undici fetch enforces a 16KB header limit that YouTube responses can exceed (UND_ERR_HEADERS_OVERFLOW).
+// Use Node's http/https with maxHeaderSize: 131072 so Innertube creation, OAuth device auth, and browse calls never fail.
+function innertubeFetch(input, init = {}, redirectCount = 0) {
+  return new Promise((resolve, reject) => {
+    const urlStr = typeof input === 'string' ? input : (input instanceof URL ? input.href : input?.url);
+    if (!urlStr) return reject(new TypeError('Invalid URL in innertubeFetch'));
+    const url = new URL(urlStr);
+    const lib = url.protocol === 'https:' ? https : http;
+
+    const headers = {};
+    if (input && typeof input === 'object' && input.headers && typeof input.headers.forEach === 'function') {
+      input.headers.forEach((v, k) => { headers[k] = v; });
+    }
+    if (init.headers) {
+      if (typeof init.headers.forEach === 'function') {
+        init.headers.forEach((v, k) => { headers[k] = v; });
+      } else if (Array.isArray(init.headers)) {
+        for (const [k, v] of init.headers) headers[k] = v;
+      } else {
+        Object.assign(headers, init.headers);
+      }
+    }
+
+    const method = (init.method || (input && typeof input === 'object' && input.method) || 'GET').toUpperCase();
+    const signal = init.signal || (input && typeof input === 'object' ? input.signal : undefined);
+
+    const req = lib.request(url, {
+      method,
+      headers,
+      maxHeaderSize: 131072
+    }, (res) => {
+      const status = res.statusCode || 200;
+      if ([301, 302, 303, 307, 308].includes(status) && res.headers.location && redirectCount < 5) {
+        res.resume();
+        const nextUrl = new URL(res.headers.location, url).href;
+        const nextInit = status === 303
+          ? { ...init, method: 'GET', body: undefined }
+          : init;
+        innertubeFetch(nextUrl, nextInit, redirectCount + 1).then(resolve, reject);
+        return;
+      }
+
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        const resHeaders = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (Array.isArray(v)) {
+            for (const item of v) resHeaders.append(k, item);
+          } else if (v !== undefined) {
+            resHeaders.set(k, String(v));
+          }
+        }
+        const noBodyStatus = status === 204 || status === 304;
+        resolve(new Response(noBodyStatus ? null : buf, {
+          status,
+          statusText: res.statusMessage || '',
+          headers: resHeaders
+        }));
+      });
+    });
+
+    if (signal) {
+      if (signal.aborted) {
+        req.destroy(signal.reason || new Error('Aborted'));
+        return;
+      }
+      const onAbort = () => req.destroy(signal.reason || new Error('Aborted'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      req.on('close', () => signal.removeEventListener('abort', onAbort));
+    }
+
+    req.on('error', reject);
+
+    const sendBody = async () => {
+      let body = init.body;
+      if (body === undefined && input && typeof input === 'object' && typeof input.arrayBuffer === 'function' && method !== 'GET' && method !== 'HEAD') {
+        try {
+          body = Buffer.from(await input.clone().arrayBuffer());
+        } catch (_) {}
+      }
+      if (body !== undefined && body !== null) {
+        if (typeof body === 'string' || Buffer.isBuffer(body)) {
+          req.write(body);
+        } else if (body instanceof Uint8Array || ArrayBuffer.isView(body)) {
+          req.write(Buffer.from(body.buffer, body.byteOffset, body.byteLength));
+        } else if (body instanceof ArrayBuffer) {
+          req.write(Buffer.from(body));
+        } else {
+          req.write(String(body));
+        }
+      }
+      req.end();
+    };
+    sendBody().catch((err) => {
+      req.destroy(err);
+      reject(err);
+    });
+  });
+}
 
 let ytInstance = null;
 let guestInstance = null;
@@ -79,7 +183,8 @@ async function getGuestInnertube() {
   if (guestInstance) return guestInstance;
   if (!guestInitPromise) {
     guestInitPromise = Innertube.create({
-      cache: new UniversalCache(false)
+      cache: new UniversalCache(false),
+      fetch: innertubeFetch
     }).then((inst) => {
       guestInstance = inst;
       return inst;
@@ -98,7 +203,8 @@ async function getInnertube(cookie = null) {
     ytInstance = null;
     ytInitPromise = Innertube.create({
       cookie: currentCookie,
-      cache: new UniversalCache(false)
+      cache: new UniversalCache(false),
+      fetch: innertubeFetch
     }).then((inst) => {
       ytInstance = inst;
       return inst;
@@ -119,7 +225,8 @@ async function getInnertube(cookie = null) {
         try {
           ytInstance = await Innertube.create({
             cookie: currentCookie,
-            cache: new UniversalCache(false)
+            cache: new UniversalCache(false),
+            fetch: innertubeFetch
           });
           return ytInstance;
         } catch (err) {
@@ -130,7 +237,8 @@ async function getInnertube(cookie = null) {
       if (saved.credentials) {
         try {
           ytInstance = await Innertube.create({
-            cache: new UniversalCache(false)
+            cache: new UniversalCache(false),
+            fetch: innertubeFetch
           });
           ytInstance.session.on('update-credentials', ({ credentials }) => {
             if (credentials) saveSession({ credentials });
@@ -195,7 +303,9 @@ async function startDeviceAuth(onPending) {
   }
 
   const yt = await Innertube.create({
-    cache: new UniversalCache(false)
+    cache: new UniversalCache(false),
+    retrieve_player: false,
+    fetch: innertubeFetch
   });
 
   return new Promise((resolve, reject) => {
@@ -966,7 +1076,7 @@ async function search(query, filter = 'song') {
 
       const results = await yt.music.search(isHandle ? cleanHandle : rawQuery, searchOpts);
       const items = [];
-      const rawList = results.songs?.contents || results.contents || results.results || [];
+      const rawList = results.videos?.contents || results.songs?.contents || results.contents || results.results || [];
       for (const item of rawList) {
         if (item.type === 'MusicResponsiveListItem') {
           const song = formatSongItem(item);
@@ -2233,39 +2343,121 @@ async function getTrackDetails(videoId, meta = {}) {
 }
 
 // Track Comments (Read & Post)
-async function getTrackComments(videoId) {
+const commentsSessionCache = new Map();
+
+function formatCommentItems(contents = []) {
+  const out = [];
+  for (const item of (contents || [])) {
+    const c = item?.comment;
+    if (!c) continue;
+    out.push({
+      id: c.comment_id || '',
+      author: c.author?.name || 'Anonymous',
+      authorAvatar: c.author?.thumbnails?.[0]?.url || c.author?.avatar_thumbnail_url || 'assets/icon.png',
+      channelId: c.author?.id || '',
+      text: c.content?.text || '',
+      publishedTime: c.published_time || '',
+      likeCount: c.like_count || '0',
+      isPinned: Boolean(c.is_pinned),
+      isHearted: Boolean(c.is_hearted)
+    });
+  }
+  return out;
+}
+
+async function getTrackComments(payload) {
+  const videoId = (typeof payload === 'object' && payload !== null) ? String(payload.id || payload.videoId || '').trim() : String(payload || '').trim();
+  const title = (typeof payload === 'object' && payload !== null && payload.title) ? String(payload.title).trim() : '';
+  const artist = (typeof payload === 'object' && payload !== null && payload.artist) ? String(payload.artist).trim() : '';
+  const preferOfficialVideo = Boolean(typeof payload === 'object' && payload !== null && payload.preferOfficialVideo);
+
   if (!videoId) throw new Error('Video ID is required');
   return executeMusicAction(async (yt) => {
     try {
-      const comments = await yt.getComments(videoId);
-      const totalCount = comments.header?.count?.text || comments.header?.comments_count?.text || '0';
-      const list = [];
-      for (const item of (comments.contents || [])) {
-        const c = item.comment;
-        if (!c) continue;
-        list.push({
-          id: c.comment_id || '',
-          author: c.author?.name || 'Anonymous',
-          authorAvatar: c.author?.thumbnails?.[0]?.url || c.author?.avatar_thumbnail_url || 'assets/icon.png',
-          channelId: c.author?.id || '',
-          text: c.content?.text || '',
-          publishedTime: c.published_time || '',
-          likeCount: c.like_count || '0',
-          isPinned: Boolean(c.is_pinned),
-          isHearted: Boolean(c.is_hearted)
-        });
-        if (list.length >= 50) break;
+      let targetId = videoId;
+      if (preferOfficialVideo && title) {
+        targetId = await findOfficialMusicVideo(videoId, title, artist) || videoId;
       }
+
+      let commentsObj = await yt.getComments(targetId);
+      let list = formatCommentItems(commentsObj?.contents);
+
+      // If the track's own ID (e.g. Topic/ATV) has very few/no comments, fall back to the official music video's comments
+      if (list.length < 5 && title && targetId === videoId) {
+        const officialId = await findOfficialMusicVideo(videoId, title, artist);
+        if (officialId && officialId !== targetId) {
+          const officialComments = await yt.getComments(officialId);
+          const officialList = formatCommentItems(officialComments?.contents);
+          if (officialList.length > list.length) {
+            targetId = officialId;
+            commentsObj = officialComments;
+            list = officialList;
+          }
+        }
+      }
+
+      // Fetch up to 2 extra continuation pages (~60 comments) immediately
+      let pages = 0;
+      while (commentsObj?.has_continuation && pages < 2 && list.length < 80) {
+        try {
+          commentsObj = await commentsObj.getContinuation();
+          const more = formatCommentItems(commentsObj?.contents);
+          if (!more.length) break;
+          list.push(...more);
+          pages++;
+        } catch (_) {
+          break;
+        }
+      }
+
+      const totalCount = commentsObj?.header?.count?.text || commentsObj?.header?.comments_count?.text || String(list.length);
+      if (commentsObj) {
+        commentsSessionCache.set(targetId, { commentsObj, totalCount });
+      }
+
       return {
-        videoId,
+        videoId: targetId,
         totalCount,
-        comments: list
+        comments: list,
+        hasMore: Boolean(commentsObj?.has_continuation)
       };
     } catch (err) {
       console.warn('getTrackComments notice:', err.message);
-      return { videoId, totalCount: '0', comments: [] };
+      return { videoId, totalCount: '0', comments: [], hasMore: false };
     }
   });
+}
+
+async function getMoreTrackComments(videoId) {
+  const targetId = String(videoId || '').trim();
+  if (!targetId || !commentsSessionCache.has(targetId)) {
+    return { videoId: targetId, comments: [], hasMore: false };
+  }
+  try {
+    const entry = commentsSessionCache.get(targetId);
+    let commentsObj = entry.commentsObj;
+    if (!commentsObj?.has_continuation) {
+      return { videoId: targetId, comments: [], hasMore: false };
+    }
+    const batch = [];
+    let pages = 0;
+    while (commentsObj?.has_continuation && pages < 3) {
+      commentsObj = await commentsObj.getContinuation();
+      const more = formatCommentItems(commentsObj?.contents);
+      if (!more.length) break;
+      batch.push(...more);
+      pages++;
+    }
+    entry.commentsObj = commentsObj;
+    return {
+      videoId: targetId,
+      comments: batch,
+      hasMore: Boolean(commentsObj?.has_continuation)
+    };
+  } catch (err) {
+    console.warn('getMoreTrackComments notice:', err.message);
+    return { videoId: targetId, comments: [], hasMore: false };
+  }
 }
 
 async function postTrackComment(videoId, commentText) {
@@ -2278,6 +2470,98 @@ async function postTrackComment(videoId, commentText) {
     }
     throw new Error('Comment creation not supported on this track');
   });
+}
+
+function parseViewCountNumber(viewsText) {
+  const s = String(viewsText || '').toLowerCase().replace(/,/g, '').trim();
+  const m = s.match(/([\d.]+)\s*([kmb])?/);
+  if (!m) return 0;
+  const num = parseFloat(m[1]);
+  if (!Number.isFinite(num)) return 0;
+  const suffix = m[2];
+  if (suffix === 'b') return num * 1e9;
+  if (suffix === 'm') return num * 1e6;
+  if (suffix === 'k') return num * 1e3;
+  return num;
+}
+
+async function findOfficialMusicVideo(videoId, title = '', artist = '') {
+  const cleanTitle = String(title || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleanArtist = String(artist || '').split(/[,&•]/)[0].trim();
+  if (!cleanTitle) return videoId;
+
+  const cacheKey = `${videoId || ''}|${cleanTitle.toLowerCase()}|${cleanArtist.toLowerCase()}`;
+  if (!findOfficialMusicVideo._cache) findOfficialMusicVideo._cache = new Map();
+  if (findOfficialMusicVideo._cache.has(cacheKey)) {
+    return findOfficialMusicVideo._cache.get(cacheKey);
+  }
+
+  try {
+    const [rOfficial, rPlain] = await Promise.allSettled([
+      search(`${cleanTitle} ${cleanArtist} official video`.trim(), 'video'),
+      search(`${cleanTitle} ${cleanArtist}`.trim(), 'video')
+    ]);
+    const merged = [];
+    const seen = new Set();
+    for (const r of [rOfficial, rPlain]) {
+      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+        for (const item of r.value) {
+          if (item?.id && !seen.has(item.id)) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+      }
+    }
+
+    if (merged.length > 0) {
+      const titleLower = cleanTitle.toLowerCase();
+      const artistLower = cleanArtist.toLowerCase();
+      const officialLabelRe = /t-series|speed records|white hill|zee music|sony music|yrf|yash raj|tips|times music|saga|vevo|desimusicfactory|geet mp3|jass records|crown records|humble music|brand b|shemaroo|saregama|eros|republic|atlantic|interscope|columbia|universal|warner|rca|capitol|def jam|virgin|monstercat|spinnin|official/;
+      const badTitleRe = /lyric|lyrical|audio|topic|slowed|reverb|lofi|lo-fi|cover|remix|status|whatsapp|shorts|reaction|teaser|trailer|karaoke|instrumental|8d|mashup|jukebox|full album|\.mp4|\.wmv|#viral|#trending/;
+
+      let bestId = videoId;
+      let bestScore = -999;
+
+      for (let i = 0; i < Math.min(merged.length, 15); i++) {
+        const item = merged[i];
+        const t = String(item.title || '').toLowerCase();
+        const a = String(item.artist || '').toLowerCase();
+        const views = parseViewCountNumber(item.views || item.plays);
+        let score = 0;
+
+        if (t.includes(titleLower)) score += 16;
+        if (artistLower && (a.includes(artistLower) || t.includes(artistLower))) score += 10;
+        if (officialLabelRe.test(a)) score += 32;
+        if (t.includes('official music video') || t.includes('official video')) score += 14;
+        else if (t.includes('full video') || t.includes('music video')) score += 10;
+
+        if (views > 0) {
+          score += Math.min(42, Math.log10(views + 1) * 6);
+          if (views < 50000) score -= 28;
+        } else if (officialLabelRe.test(a)) {
+          score += 18;
+        }
+
+        if (badTitleRe.test(t) || a.includes(' - topic')) {
+          score -= 45;
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestId = item.id;
+        }
+      }
+
+      if (bestScore > 10 && bestId) {
+        findOfficialMusicVideo._cache.set(cacheKey, bestId);
+        return bestId;
+      }
+    }
+  } catch (err) {
+    console.warn('[OpenTune] Official video lookup fallback:', err.message);
+  }
+  return videoId;
 }
 
 module.exports = {
@@ -2305,5 +2589,7 @@ module.exports = {
   removeTracksFromOnlinePlaylist,
   getTrackDetails,
   getTrackComments,
-  postTrackComment
+  getMoreTrackComments,
+  postTrackComment,
+  findOfficialMusicVideo
 };

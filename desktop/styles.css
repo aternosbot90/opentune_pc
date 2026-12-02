@@ -2716,6 +2716,13 @@ m3e-dialog.login-modal-dialog .modal-body {
   z-index: 1;
 }
 
+.np-video-wrapper:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
 .np-video-frame {
   position: absolute;
   top: 0;
@@ -2732,12 +2739,166 @@ m3e-dialog.login-modal-dialog .modal-body {
   position: absolute;
   inset: 0;
   z-index: 2;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   background: transparent;
   user-select: none;
+}
+
+.np-video-loading-pill {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(14, 15, 18, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  pointer-events: none;
+}
+
+.np-video-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  padding: 28px 14px 10px;
+  background: linear-gradient(to top, rgba(8, 9, 12, 0.92) 0%, rgba(8, 9, 12, 0.55) 58%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: auto;
+}
+
+.np-video-wrapper:hover .np-video-controls,
+.np-video-wrapper.controls-visible .np-video-controls,
+.np-video-wrapper:focus-within .np-video-controls {
+  opacity: 1;
+}
+
+.np-video-seek-track {
+  width: 100%;
+  padding: 6px 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.np-video-seek-bg {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+  transition: height 0.15s ease;
+}
+
+.np-video-seek-track:hover .np-video-seek-bg {
+  height: 6px;
+}
+
+.np-video-seek-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent, #dfa067);
+  border-radius: 999px;
+}
+
+.np-video-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.np-video-controls-left,
+.np-video-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.np-video-ctrl-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.np-video-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.np-video-time {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.np-video-res-select {
+  appearance: none;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+  outline: none;
+}
+
+.np-video-res-select:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.np-video-res-select option {
+  background: #14151a;
+  color: #fff;
+}
+
+.np-video-mode-pill {
+  appearance: none;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.np-video-mode-pill:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.np-video-mode-pill.active {
+  background: rgba(223, 160, 103, 0.24);
+  border-color: rgba(223, 160, 103, 0.65);
+  color: #ffd8b0;
 }
 
 .np-video-play-indicator {
@@ -6158,6 +6319,12 @@ body.hide-home-chips .category-chips-bar { display: none; }
 .h-scroll::-webkit-scrollbar,
 .quick-grid::-webkit-scrollbar {
   height: 3px;
+}
+.h-scroll::-webkit-scrollbar-button,
+.quick-grid::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 .h-scroll.is-drag-scrolling,
 .quick-grid.is-drag-scrolling,

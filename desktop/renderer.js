@@ -1123,6 +1123,10 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
 
   fetchLyrics(track);
 
+  // Reset independent video audio/timeline on new track
+  if (typeof stopIndependentVideoAudio === 'function') stopIndependentVideoAudio();
+  if (typeof isVideoTimelineIndependent !== 'undefined') isVideoTimelineIndependent = false;
+
   // Default playback to Song/Audio mode so all tracks play natively with audio, artwork, waveforms & lyrics
   if (isVideoMode && !options?.preserveVideoMode) {
     isVideoMode = false;
@@ -1136,27 +1140,13 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
     if (videoCont) videoCont.style.display = 'none';
     if (coverCont) coverCont.style.display = 'block';
     if (videoFrame) videoFrame.src = '';
+    if (typeof stopNativeVideoSync === 'function') stopNativeVideoSync();
     stopVideoPlaybackTicker();
   }
 
-  // If explicitly requested to remain in Video mode (options.preserveVideoMode), route playback to video frame
-  if (isVideoMode) {
-    try {
-      audio.pause();
-      audio.currentTime = 0;
-      audio.src = '';
-    } catch (_) {}
-    videoCurrentTime = 0;
-    videoDuration = parseDurationToSeconds(track.duration) || 0;
-    state.isPlaying = true;
-    updatePlayPauseUI();
-    const videoFrame = document.getElementById('np-video-frame');
-    if (videoFrame) {
-      videoFrame.src = getVideoEmbedUrl(track.id, 0);
-    }
-    startVideoPlaybackTicker();
-    updateMediaSession(track);
-    return;
+  // If Video mode is active, refresh the synced video stream for the new track without interrupting audio
+  if (isVideoMode && typeof loadSyncedNativeVideo === 'function') {
+    loadSyncedNativeVideo(track);
   }
 
   const playOnlineStream = async () => {
@@ -1164,9 +1154,10 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
       const res = await window.api.getStreamUrl({
         id: track.id,
         title: track.title,
-        artist: track.artist
+        artist: track.artist,
+        quality: settings.audioQuality || 'standard'
       });
-      if (requestToken !== state.playRequestToken || isVideoMode) return; // User already switched songs!
+      if (requestToken !== state.playRequestToken) return; // User already switched songs!
 
       if (res && res.success && res.url) {
         if (res.alternativeId && res.alternativeId !== track.id) {
@@ -1189,14 +1180,15 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
         }
 
         const startOnlinePlayback = () => {
-          if (requestToken !== state.playRequestToken || isVideoMode) return;
+          if (requestToken !== state.playRequestToken) return;
           if (eqAudioCtx && eqAudioCtx.state === 'suspended') {
             eqAudioCtx.resume().catch(() => {});
           }
           const onPlaySuccess = () => {
-            if (requestToken !== state.playRequestToken || isVideoMode) return;
+            if (requestToken !== state.playRequestToken) return;
             state.isLoadingTrack = false;
             state.isPlaying = true;
+        startVisualAnimLoop();
             updatePlayPauseUI();
             preloadAdjacentTracks();
             if (typeof window.api.cacheTrackAudio === 'function') {
@@ -1215,7 +1207,7 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
               };
               const onReady = () => {
                 if (handled) return;
-                if (requestToken !== state.playRequestToken || isVideoMode) {
+                if (requestToken !== state.playRequestToken) {
                   handled = true;
                   cleanup();
                   return;
@@ -1282,7 +1274,7 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
         }
       }
     } catch (err) {
-      if (requestToken !== state.playRequestToken || isVideoMode) return;
+      if (requestToken !== state.playRequestToken) return;
       console.error(`Playback start error for "${track.title}":`, err);
       state.isLoadingTrack = false;
       state.isPlaying = false;
@@ -1300,7 +1292,7 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
     localFile = await window.api.checkLocalTrackFile(track, settings.downloadPath);
   } catch (_) {}
 
-  if (requestToken !== state.playRequestToken || isVideoMode) return;
+  if (requestToken !== state.playRequestToken) return;
 
   if (localFile && localFile.exists && localFile.fileUrl) {
     if (localFile.animatedCoverUrl) {
@@ -1343,16 +1335,17 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
     }
 
     const startLocalPlayback = () => {
-      if (requestToken !== state.playRequestToken || isVideoMode) return;
+      if (requestToken !== state.playRequestToken) return;
       if (eqAudioCtx && eqAudioCtx.state === 'suspended') {
         eqAudioCtx.resume().catch(() => {});
       }
       const p = audio.play();
       if (p !== undefined) {
         p.then(() => {
-          if (requestToken !== state.playRequestToken || isVideoMode) return;
+          if (requestToken !== state.playRequestToken) return;
           state.isLoadingTrack = false;
           state.isPlaying = true;
+        startVisualAnimLoop();
           updatePlayPauseUI();
           preloadAdjacentTracks();
         }).catch((err) => {
@@ -1363,14 +1356,15 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
             handled = true;
             audio.removeEventListener('canplay', onReady);
             audio.removeEventListener('loadeddata', onReady);
-            if (requestToken !== state.playRequestToken || isVideoMode) return;
+            if (requestToken !== state.playRequestToken) return;
             if (eqAudioCtx && eqAudioCtx.state === 'suspended') {
               eqAudioCtx.resume().catch(() => {});
             }
             audio.play().then(() => {
-              if (requestToken !== state.playRequestToken || isVideoMode) return;
+              if (requestToken !== state.playRequestToken) return;
               state.isLoadingTrack = false;
               state.isPlaying = true;
+        startVisualAnimLoop();
               updatePlayPauseUI();
               preloadAdjacentTracks();
               if (typeof window.api.cacheTrackAudio === 'function') {
@@ -1461,13 +1455,41 @@ function updatePlayPauseUI() {
     aodPlay.style.display = state.isPlaying ? 'none' : 'block';
     aodPause.style.display = state.isPlaying ? 'block' : 'none';
   }
+
+  const vPlay = document.getElementById('np-video-btn-play-icon');
+  const vPause = document.getElementById('np-video-btn-pause-icon');
+  if (vPlay && vPause) {
+    vPlay.style.display = state.isPlaying ? 'none' : 'block';
+    vPause.style.display = state.isPlaying ? 'block' : 'none';
+  }
+  const vWrap = document.getElementById('np-video-wrapper');
+  if (vWrap) {
+    vWrap.classList.toggle('controls-visible', !state.isPlaying);
+  }
 }
 
 btnPlayPause.addEventListener('click', () => {
   if (!state.currentTrack) return;
-  if (isVideoMode) {
-    toggleVideoPlayPause();
-    return;
+  if (isVideoMode && isVideoTimelineIndependent) {
+    const nativeVideo = document.getElementById('np-native-video');
+    const videoAudio = document.getElementById('np-video-audio');
+    if (nativeVideo && nativeVideo.src) {
+      if (nativeVideo.paused) {
+        nativeVideo.play().catch(() => {});
+        if (videoAudio && videoAudio.src) {
+          try { videoAudio.currentTime = nativeVideo.currentTime || 0; } catch (_) {}
+          videoAudio.play().catch(() => {});
+        }
+        state.isPlaying = true;
+        startVisualAnimLoop();
+      } else {
+        nativeVideo.pause();
+        if (videoAudio) videoAudio.pause();
+        state.isPlaying = false;
+      }
+      updatePlayPauseUI();
+      return;
+    }
   }
   const currentSrc = audio.getAttribute('src');
   if (!currentSrc || currentSrc === '' || currentSrc === window.location.href) {
@@ -1485,6 +1507,7 @@ btnPlayPause.addEventListener('click', () => {
     if (playPromise !== undefined) {
       playPromise.then(() => {
         state.isPlaying = true;
+        startVisualAnimLoop();
         updatePlayPauseUI();
       }).catch(err => {
         console.warn('Play button click failed, re-initiating track playback:', err.message);
@@ -1773,10 +1796,11 @@ function updateWaveSvgTrack(trackEl, percent, phase, isPlaying) {
 }
 
 function refreshVisualFrame(forceWave = false) {
-  const duration = (isVideoMode && videoDuration > 0)
-    ? videoDuration
+  const activeMedia = (typeof getActiveMedia === 'function') ? getActiveMedia() : audio;
+  const duration = (activeMedia && Number.isFinite(activeMedia.duration) && activeMedia.duration > 0)
+    ? activeMedia.duration
     : (audio.duration || parseDurationToSeconds(state.currentTrack?.duration) || 0);
-  const current = isVideoMode ? (videoCurrentTime || 0) : (audio.currentTime || 0);
+  const current = (activeMedia && Number.isFinite(activeMedia.currentTime)) ? activeMedia.currentTime : (audio.currentTime || 0);
   const percent = duration > 0 ? Math.min(100, Math.max(0, (current / duration) * 100)) : 0;
 
   const npOverlay = document.getElementById('now-playing-fullscreen');
@@ -1785,6 +1809,15 @@ function refreshVisualFrame(forceWave = false) {
   progressFill.style.width = `${percent}%`;
   const npFill = document.getElementById('np-progress-fill');
   if (isNpOpen && npFill) npFill.style.width = `${percent}%`;
+  if (isVideoMode) {
+    const vFill = document.getElementById('np-video-seek-fill');
+    if (vFill) vFill.style.width = `${percent}%`;
+    const vTime = document.getElementById('np-video-time');
+    if (vTime) {
+      const totLabel = duration > 0 ? formatTime(duration) : (state.currentTrack?.duration || '0:00');
+      vTime.textContent = `${formatTime(current)} / ${totLabel}`;
+    }
+  }
 
   const sec = Math.floor(current);
   if (sec !== lastRenderedSecond) {
@@ -1842,7 +1875,8 @@ function startVisualAnimLoop() {
 
   const tick = () => {
     refreshVisualFrame();
-    if (state.isPlaying && !audio.paused) {
+    const activeMedia = (typeof getActiveMedia === 'function') ? getActiveMedia() : audio;
+    if (state.isPlaying && activeMedia && !activeMedia.paused) {
       visualAnimRafId = requestAnimationFrame(tick);
     } else {
       visualAnimRafId = null;
@@ -1870,6 +1904,7 @@ audio.addEventListener('playing', () => {
 });
 
 audio.addEventListener('pause', () => {
+  if (isVideoMode && isVideoTimelineIndependent) return;
   if (audio.paused && !audio.ended) {
     state.isPlaying = false;
     updatePlayPauseUI();
@@ -1918,24 +1953,40 @@ audio.addEventListener('ended', () => {
 
 function handleSeekFromClientX(clientX, trackEl, rectOverride = null) {
   if (!trackEl) return;
-  const targetDuration = (isVideoMode && videoDuration > 0)
-    ? videoDuration
+  const activeMedia = (typeof getActiveMedia === 'function') ? getActiveMedia() : audio;
+  const targetDuration = (activeMedia && Number.isFinite(activeMedia.duration) && activeMedia.duration > 0)
+    ? activeMedia.duration
     : (audio.duration || parseDurationToSeconds(state.currentTrack?.duration) || 0);
   if (!targetDuration) return;
   const rect = rectOverride || trackEl.getBoundingClientRect();
   if (!rect.width) return;
   const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
   const newTime = ratio * targetDuration;
-  if (isVideoMode) {
-    videoCurrentTime = newTime;
-    sendVideoCommand('seekTo', [newTime, true]);
-    lastRenderedSecond = -1;
-    refreshVisualFrame(true);
+  if (isVideoMode && isVideoTimelineIndependent) {
+    const nativeVideo = document.getElementById('np-native-video');
+    const videoAudio = document.getElementById('np-video-audio');
+    if (nativeVideo && nativeVideo.src) {
+      try { nativeVideo.currentTime = newTime; } catch (_) {}
+    }
+    if (videoAudio && videoAudio.src) {
+      try { videoAudio.currentTime = newTime; } catch (_) {}
+    }
   } else {
     audio.currentTime = newTime;
-    lastRenderedSecond = -1;
-    refreshVisualFrame(true);
+    if (isVideoMode) {
+      const nativeVideo = document.getElementById('np-native-video');
+      if (nativeVideo && nativeVideo.src) {
+        try {
+          const vDur = Number.isFinite(nativeVideo.duration) && nativeVideo.duration > 0 ? nativeVideo.duration : newTime;
+          nativeVideo.currentTime = Math.min(vDur, newTime);
+        } catch (_) {}
+      } else {
+        sendVideoCommand('seekTo', [newTime, true]);
+      }
+    }
   }
+  lastRenderedSecond = -1;
+  refreshVisualFrame(true);
 }
 
 function attachSmoothSeek(trackEl) {
@@ -1970,23 +2021,33 @@ function attachSmoothSeek(trackEl) {
 
 attachSmoothSeek(progressTrack);
 attachSmoothSeek(document.getElementById('np-progress-track'));
+attachSmoothSeek(document.getElementById('np-video-seek-track'));
 
 // Volume controls
+function syncVideoMuteButtonUI() {
+  const volIcon = document.getElementById('np-video-btn-vol-icon');
+  const muteIcon = document.getElementById('np-video-btn-mute-icon');
+  const effectivelyMuted = state.isMuted || state.volume <= 0.005;
+  if (volIcon && muteIcon) {
+    volIcon.style.display = effectivelyMuted ? 'none' : 'block';
+    muteIcon.style.display = effectivelyMuted ? 'block' : 'none';
+  }
+}
+
 function setVolume(v) {
   state.volume = Math.max(0, Math.min(1, v));
   audio.volume = state.isMuted ? 0 : state.volume;
+  const videoAudio = document.getElementById('np-video-audio');
+  if (videoAudio) videoAudio.volume = state.isMuted ? 0 : state.volume;
   volumeFill.style.width = `${state.volume * 100}%`;
-  if (isVideoMode) {
-    sendVideoCommand('setVolume', [Math.round((state.isMuted ? 0 : state.volume) * 100)]);
-  }
+  syncVideoMuteButtonUI();
   if (settings.pauseOnZeroVol && state.volume <= 0.005 && state.isPlaying) {
-    if (isVideoMode) {
-      toggleVideoPlayPause();
-    } else {
-      audio.pause();
-      state.isPlaying = false;
-      updatePlayPauseUI();
-    }
+    audio.pause();
+    if (videoAudio) videoAudio.pause();
+    const nv = document.getElementById('np-native-video');
+    if (nv && isVideoTimelineIndependent) nv.pause();
+    state.isPlaying = false;
+    updatePlayPauseUI();
   }
 }
 
@@ -2033,19 +2094,17 @@ if (volumeTrack) {
 btnMute.addEventListener('click', () => {
   state.isMuted = !state.isMuted;
   audio.volume = state.isMuted ? 0 : state.volume;
+  const videoAudio = document.getElementById('np-video-audio');
+  if (videoAudio) videoAudio.volume = state.isMuted ? 0 : state.volume;
   btnMute.classList.toggle('active', state.isMuted);
-  if (isVideoMode) {
-    sendVideoCommand(state.isMuted ? 'mute' : 'unMute');
-    if (!state.isMuted) sendVideoCommand('setVolume', [Math.round(state.volume * 100)]);
-  }
+  syncVideoMuteButtonUI();
   if (settings.pauseOnZeroVol && state.isMuted && state.isPlaying) {
-    if (isVideoMode) {
-      toggleVideoPlayPause();
-    } else {
-      audio.pause();
-      state.isPlaying = false;
-      updatePlayPauseUI();
-    }
+    audio.pause();
+    if (videoAudio) videoAudio.pause();
+    const nv = document.getElementById('np-native-video');
+    if (nv && isVideoTimelineIndependent) nv.pause();
+    state.isPlaying = false;
+    updatePlayPauseUI();
   }
 });
 
@@ -2169,7 +2228,7 @@ async function fetchLyrics(track) {
       state.lyricsSource = 'LRCLIB (Synced)';
       state.activeLyricsIndex = -1;
       renderLyrics(syncedLines);
-      const current = isVideoMode ? (videoCurrentTime || 0) : (audio.currentTime || 0);
+      const current = audio.currentTime || 0;
       if (current > 0) {
         updateSyncedLyrics(current);
       }
@@ -2648,63 +2707,121 @@ function closeLyricsSearchModal() {
   closeAppDialog(lyricsSearchModal);
 }
 
+let activeLyricsProviderFilter = 'All';
+let lastLyricsSearchItems = [];
+
+function renderLyricsProviderChips(items) {
+  const chipsWrap = document.getElementById('lyrics-provider-chips');
+  if (!chipsWrap) return;
+  const knownProviders = ['All', 'LRCLIB', 'BetterLyrics', 'KuGou', 'NetEase', 'YouTube Music', 'Lyrics.ovh'];
+  const counts = { All: items.length };
+  items.forEach(it => {
+    const p = it.provider || 'LRCLIB';
+    counts[p] = (counts[p] || 0) + 1;
+  });
+
+  chipsWrap.innerHTML = '';
+  knownProviders.forEach(prov => {
+    const cnt = counts[prov] || 0;
+    if (prov !== 'All' && cnt === 0) return;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    const isActive = activeLyricsProviderFilter === prov;
+    chip.style.cssText = `padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; cursor: pointer; border: 1px solid ${isActive ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline-variant)'}; background: ${isActive ? 'color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent)' : 'transparent'}; color: ${isActive ? 'var(--md-sys-color-primary)' : 'var(--text-secondary)'}; font-family: inherit;`;
+    chip.textContent = cnt > 0 ? `${prov} (${cnt})` : prov;
+    chip.addEventListener('click', () => {
+      activeLyricsProviderFilter = prov;
+      renderLyricsProviderChips(lastLyricsSearchItems);
+      renderLyricsSearchItems(lastLyricsSearchItems);
+    });
+    chipsWrap.appendChild(chip);
+  });
+}
+
+function renderLyricsSearchItems(items) {
+  if (!lyricsSearchResultsList) return;
+  lyricsSearchResultsList.innerHTML = '';
+  const filtered = activeLyricsProviderFilter === 'All'
+    ? items
+    : items.filter(it => (it.provider || 'LRCLIB') === activeLyricsProviderFilter);
+
+  if (filtered.length === 0) {
+    if (lyricsSearchStatus) {
+      lyricsSearchStatus.style.display = 'block';
+      lyricsSearchStatus.textContent = activeLyricsProviderFilter === 'All'
+        ? 'No lyrics found across providers. Try searching with just the song title.'
+        : `No results from ${activeLyricsProviderFilter}.`;
+    }
+    return;
+  }
+  if (lyricsSearchStatus) lyricsSearchStatus.style.display = 'none';
+
+  filtered.forEach(item => {
+    const providerName = item.provider || 'LRCLIB';
+    const card = document.createElement('div');
+    card.style.cssText = 'display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--bg-surface); border: var(--glass-border); border-radius: var(--radius-sm); gap: 12px; transition: background 0.2s ease;';
+    card.innerHTML = `
+      <div style="flex: 1; min-width: 0;">
+        <div style="font-size: 0.9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary);">${escapeHtmlSafe(item.trackName)}</div>
+        <div style="font-size: 0.8rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSafe(item.artistName)} • ${escapeHtmlSafe(item.albumName || 'Single')}</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+        <span style="font-size: 0.7rem; padding: 3px 8px; border-radius: 999px; font-weight: 600; background: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent); color: var(--md-sys-color-primary);">
+          ${escapeHtmlSafe(providerName)}
+        </span>
+        <span style="font-size: 0.72rem; padding: 3px 8px; border-radius: 4px; font-weight: 600; background: ${item.hasSynced ? 'rgba(78, 205, 196, 0.2)' : 'rgba(255, 255, 255, 0.08)'}; color: ${item.hasSynced ? 'var(--secondary)' : 'var(--text-muted)'};">
+          ${item.hasSynced ? 'Synced LRC' : 'Plain'}
+        </span>
+        <button class="btn-primary-action btn-apply-this-lyrics" style="padding: 6px 14px; font-size: 0.78rem;">Apply</button>
+      </div>
+    `;
+
+    card.querySelector('.btn-apply-this-lyrics').onclick = () => {
+      if (!state.currentTrack) return;
+      const lyricsText = item.syncedLyrics || item.plainLyrics;
+      if (!lyricsText) return;
+
+      localStorage.setItem('opentune_custom_lyrics_' + state.currentTrack.id, lyricsText);
+      state.rawLyricsText = lyricsText;
+      state.lyricsSource = `${providerName} (${item.hasSynced ? 'Synced' : 'Plain'})`;
+
+      if (item.hasSynced && item.syncedLyrics) {
+        state.currentLyrics = parseLrc(item.syncedLyrics);
+        state.activeLyricsIndex = -1;
+        renderLyrics(state.currentLyrics);
+      } else {
+        state.currentLyrics = [];
+        renderPlainLyrics(item.plainLyrics);
+      }
+
+      closeLyricsSearchModal();
+    };
+
+    lyricsSearchResultsList.appendChild(card);
+  });
+}
+
 async function executeLyricsSearch(query) {
   if (!query || !query.trim()) return;
+  activeLyricsProviderFilter = 'All';
+  lastLyricsSearchItems = [];
   if (lyricsSearchStatus) {
     lyricsSearchStatus.style.display = 'block';
-    lyricsSearchStatus.innerHTML = '<span class="spinner" style="width:14px;height:14px;display:inline-block;margin-right:6px;vertical-align:middle;"></span> Searching LRCLIB database...';
+    lyricsSearchStatus.innerHTML = '<span class="spinner" style="width:14px;height:14px;display:inline-block;margin-right:6px;vertical-align:middle;"></span> Searching LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music & Lyrics.ovh...';
   }
   if (lyricsSearchResultsList) lyricsSearchResultsList.innerHTML = '';
 
   try {
-    const res = await window.api.searchLyrics(query.trim());
-    const items = res.results || res || [];
-    if (!items || items.length === 0) {
-      if (lyricsSearchStatus) lyricsSearchStatus.innerHTML = 'No lyrics found on LRCLIB. Try searching with just the song title.';
-      return;
-    }
-
-    if (lyricsSearchStatus) lyricsSearchStatus.style.display = 'none';
-
-    items.forEach(item => {
-      const card = document.createElement('div');
-      card.style.cssText = 'display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--bg-surface); border: var(--glass-border); border-radius: var(--radius-sm); gap: 12px; transition: background 0.2s ease;';
-      card.innerHTML = `
-        <div style="flex: 1; min-width: 0;">
-          <div style="font-size: 0.9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary);">${item.trackName}</div>
-          <div style="font-size: 0.8rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.artistName} • ${item.albumName || 'Single'}</div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="font-size: 0.72rem; padding: 3px 8px; border-radius: 4px; font-weight: 600; background: ${item.hasSynced ? 'rgba(78, 205, 196, 0.2)' : 'rgba(255, 255, 255, 0.08)'}; color: ${item.hasSynced ? 'var(--secondary)' : 'var(--text-muted)'};">
-            ${item.hasSynced ? 'Synced LRC' : 'Plain'}
-          </span>
-          <button class="btn-primary-action btn-apply-this-lyrics" style="padding: 6px 14px; font-size: 0.78rem;">Apply</button>
-        </div>
-      `;
-
-      card.querySelector('.btn-apply-this-lyrics').onclick = () => {
-        if (!state.currentTrack) return;
-        const lyricsText = item.syncedLyrics || item.plainLyrics;
-        if (!lyricsText) return;
-
-        localStorage.setItem('opentune_custom_lyrics_' + state.currentTrack.id, lyricsText);
-        state.rawLyricsText = lyricsText;
-        state.lyricsSource = `LRCLIB (${item.hasSynced ? 'Synced' : 'Plain'})`;
-
-        if (item.hasSynced && item.syncedLyrics) {
-          state.currentLyrics = parseLrc(item.syncedLyrics);
-          state.activeLyricsIndex = -1;
-          renderLyrics(state.currentLyrics);
-        } else {
-          state.currentLyrics = [];
-          renderPlainLyrics(item.plainLyrics);
-        }
-
-        closeLyricsSearchModal();
-      };
-
-      lyricsSearchResultsList.appendChild(card);
+    const res = await window.api.searchLyrics({
+      query: query.trim(),
+      title: state.currentTrack?.title || '',
+      artist: state.currentTrack?.artist || '',
+      videoId: state.currentTrack?.id || ''
     });
+    const items = res.results || res || [];
+    lastLyricsSearchItems = Array.isArray(items) ? items : [];
+    renderLyricsProviderChips(lastLyricsSearchItems);
+    renderLyricsSearchItems(lastLyricsSearchItems);
   } catch (err) {
     if (lyricsSearchStatus) lyricsSearchStatus.textContent = 'Search failed: ' + err.message;
   }
@@ -2739,6 +2856,44 @@ function updateOffsetDisplay() {
   lyricsOffsetDisplay.textContent = (off >= 0 ? '+' : '') + off.toFixed(1) + 's';
 }
 
+const lyricsConvertHinglishBtn = document.getElementById('lyrics-convert-hinglish-btn');
+
+function hasHindiOrUrduScript(text) {
+  return /[\u0900-\u097F\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF\u0A00-\u0A7F]/.test(text || '');
+}
+
+function updateHinglishConvertBtn() {
+  if (!lyricsConvertHinglishBtn) return;
+  const val = lyricsEditTextarea?.value || '';
+  lyricsConvertHinglishBtn.style.display = hasHindiOrUrduScript(val) ? 'inline-flex' : 'none';
+}
+
+lyricsEditTextarea?.addEventListener('input', updateHinglishConvertBtn);
+
+lyricsConvertHinglishBtn?.addEventListener('click', async () => {
+  if (!lyricsEditTextarea) return;
+  const raw = lyricsEditTextarea.value || '';
+  if (!hasHindiOrUrduScript(raw)) return;
+  const prevHtml = lyricsConvertHinglishBtn.innerHTML;
+  lyricsConvertHinglishBtn.disabled = true;
+  lyricsConvertHinglishBtn.innerHTML = '<span class="spinner" style="width:13px;height:13px;display:inline-block;"></span> Converting...';
+  try {
+    const res = await window.api.transliterateLyricsHinglish(raw);
+    if (res?.success && res.text) {
+      lyricsEditTextarea.value = res.text;
+      updateHinglishConvertBtn();
+      showToast('Converted to Hinglish — click "Save & Apply Lyrics" to apply', 'success', 3500);
+    } else {
+      showToast('Could not convert lyrics to Hinglish.', 'error');
+    }
+  } catch (err) {
+    showToast(`Conversion error: ${err?.message || err}`, 'error');
+  } finally {
+    lyricsConvertHinglishBtn.disabled = false;
+    lyricsConvertHinglishBtn.innerHTML = prevHtml;
+  }
+});
+
 function openLyricsEditModal() {
   if (!lyricsEditModal) return;
   if (lyricsEditSongLabel) {
@@ -2747,6 +2902,7 @@ function openLyricsEditModal() {
   if (lyricsEditTextarea) {
     lyricsEditTextarea.value = state.rawLyricsText || '';
   }
+  updateHinglishConvertBtn();
   updateOffsetDisplay();
   openAppDialog(lyricsEditModal);
   lyricsEditTextarea?.focus();
@@ -3391,12 +3547,10 @@ function updateMediaSession(track) {
     }
 
     navigator.mediaSession.setActionHandler('play', () => {
-      if (isVideoMode) toggleVideoPlayPause();
-      else { audio.play(); state.isPlaying = true; updatePlayPauseUI(); }
+      audio.play().catch(() => {}); state.isPlaying = true; updatePlayPauseUI();
     });
     navigator.mediaSession.setActionHandler('pause', () => {
-      if (isVideoMode) toggleVideoPlayPause();
-      else { audio.pause(); state.isPlaying = false; updatePlayPauseUI(); }
+      audio.pause(); state.isPlaying = false; updatePlayPauseUI();
     });
     navigator.mediaSession.setActionHandler('previoustrack', () => btnPrev.click());
     navigator.mediaSession.setActionHandler('nexttrack', () => btnNext.click());
@@ -3649,6 +3803,7 @@ searchFilterChips.forEach(chip => {
 function createTrackCard(track, queueList) {
   const card = document.createElement('div');
   card.className = 'music-card';
+  card._ctxTrack = track;
   card.innerHTML = `
     <div class="card-img-wrapper">
       <img class="card-img" src="${upgradeCover(track.thumbnail, 544)}" loading="lazy">
@@ -3675,6 +3830,7 @@ function createTrackCard(track, queueList) {
 function createAlbumCard(album) {
   const card = document.createElement('div');
   card.className = 'music-card';
+  card._ctxCollection = { type: 'album', item: album };
   card.innerHTML = `
     <div class="card-img-wrapper">
       <span class="card-type-badge">${album.releaseType || 'Album'}</span>
@@ -3702,6 +3858,7 @@ function createAlbumCard(album) {
 function createArtistCard(artist) {
   const card = document.createElement('div');
   card.className = 'music-card';
+  card._ctxCollection = { type: 'artist', item: artist };
   card.innerHTML = `
     <div class="card-img-wrapper" style="border-radius: 50% !important; overflow: hidden;">
       <img class="card-img artist-card-img" src="${upgradeCover(artist.thumbnail, 544)}" loading="lazy">
@@ -3724,6 +3881,7 @@ function createArtistCard(artist) {
 function createPlaylistCard(playlist) {
   const card = document.createElement('div');
   card.className = 'music-card';
+  card._ctxCollection = { type: 'playlist', item: playlist };
   card.innerHTML = `
     <div class="card-img-wrapper">
       <span class="card-type-badge">Playlist</span>
@@ -4679,13 +4837,15 @@ function createTrackRow(track, number, playlistQueue) {
 
 // Song Context Menu Logic (Viewport-measured positioning + Artist/Album navigation)
 function showContextMenu(e, track) {
+  if (!track) return;
   const colMenu = document.getElementById('collection-context-menu');
   if (colMenu) colMenu.style.display = 'none';
   state.selectedContextTrack = track;
   const menu = document.getElementById('song-context-menu');
   if (!menu) return;
+  if (menu.parentElement !== document.body) document.body.appendChild(menu);
 
-  const isLiked = state.likedSongs.has(track.id);
+  const isLiked = Boolean(state.likedSongs?.has(track.id));
   const likeText = document.getElementById('ctx-like-text');
   if (likeText) likeText.textContent = isLiked ? 'Unlike Song' : 'Like Song';
 
@@ -4694,14 +4854,16 @@ function showContextMenu(e, track) {
   if (goArtist) goArtist.style.display = (track.artist && track.artist !== 'Unknown Artist') ? 'flex' : 'none';
   if (goAlbum) goAlbum.style.display = (track.albumId || track.album) ? 'flex' : 'none';
 
+  menu.style.position = 'fixed';
+  menu.style.zIndex = '999999';
   menu.style.visibility = 'hidden';
   menu.style.display = 'block';
   const rect = menu.getBoundingClientRect();
   const menuWidth = rect.width || 210;
   const menuHeight = rect.height || 260;
 
-  let x = e.clientX;
-  let y = e.clientY;
+  let x = Number.isFinite(e?.clientX) ? e.clientX : 120;
+  let y = Number.isFinite(e?.clientY) ? e.clientY : 120;
   if (x + menuWidth > window.innerWidth - 8) x = Math.max(8, window.innerWidth - menuWidth - 10);
   if (y + menuHeight > window.innerHeight - 8) y = Math.max(8, window.innerHeight - menuHeight - 10);
 
@@ -4834,6 +4996,22 @@ function showCollectionContextMenu(e, type, item) {
   menu.style.top = `${y}px`;
   menu.style.visibility = 'visible';
 }
+
+// Capture-phase fallback so right-click works reliably on any track/collection card even if nested elements or text nodes are clicked
+document.addEventListener('contextmenu', (e) => {
+  const elTarget = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
+  const card = elTarget?.closest?.('.music-card, .quick-tile, .keep-tile');
+  if (!card) return;
+  if (card._ctxTrack) {
+    e.preventDefault();
+    e.stopPropagation();
+    showContextMenu(e, card._ctxTrack);
+  } else if (card._ctxCollection) {
+    e.preventDefault();
+    e.stopPropagation();
+    showCollectionContextMenu(e, card._ctxCollection.type, card._ctxCollection.item);
+  }
+}, true);
 
 document.getElementById('ctx-play-next')?.addEventListener('click', () => {
   const track = state.selectedContextTrack;
@@ -5127,6 +5305,7 @@ homeChipEls().forEach((chip) => {
 function createQuickPickTile(track, queueList) {
   const tile = document.createElement('div');
   tile.className = 'quick-tile';
+  tile._ctxTrack = track;
   tile.tabIndex = 0;
   tile.setAttribute('role', 'button');
   const img = document.createElement('img');
@@ -7084,6 +7263,7 @@ window.addEventListener('message', (event) => {
       // 1 = PLAYING, 2 = PAUSED, 0 = ENDED, 3 = BUFFERING
       if (data.info.playerState === 1 && !state.isPlaying) {
         state.isPlaying = true;
+        startVisualAnimLoop();
         startVideoPlaybackTicker();
         updatePlayPauseUI();
       } else if (data.info.playerState === 2 && state.isPlaying) {
@@ -7097,6 +7277,7 @@ window.addEventListener('message', (event) => {
           sendVideoCommand('seekTo', [0, true]);
           sendVideoCommand('playVideo');
           state.isPlaying = true;
+        startVisualAnimLoop();
           startVideoPlaybackTicker();
           updatePlayPauseUI();
         } else {
@@ -7158,78 +7339,386 @@ function setNowPlayingTab(tabName) {
   });
 }
 
+let nativeVideoSyncTimer = null;
+let nativeVideoReqToken = 0;
+let nativeVideoEventAbort = null;
+let isVideoTimelineIndependent = false;
+let currentVideoAudioUrl = '';
+
+function getActiveMedia() {
+  if (isVideoMode && isVideoTimelineIndependent) {
+    const nv = document.getElementById('np-native-video');
+    if (nv && nv.src) return nv;
+  }
+  return audio;
+}
+
+function stopIndependentVideoAudio() {
+  const videoAudio = document.getElementById('np-video-audio');
+  if (videoAudio) {
+    try {
+      videoAudio.pause();
+      videoAudio.removeAttribute('src');
+      videoAudio.load();
+    } catch (_) {}
+  }
+}
+
+function updateVideoTimelineButtonUI() {
+  const btn = document.getElementById('np-video-timeline-btn');
+  if (!btn) return;
+  if (!isVideoMode || !currentVideoAudioUrl) {
+    btn.style.display = 'none';
+    return;
+  }
+  btn.style.display = 'inline-flex';
+  btn.classList.toggle('active', isVideoTimelineIndependent);
+  btn.textContent = isVideoTimelineIndependent ? 'Video Audio' : 'Synced Audio';
+}
+
+function setVideoTimelineMode(independent, { silent = false } = {}) {
+  const nativeVideo = document.getElementById('np-native-video');
+  const videoAudio = document.getElementById('np-video-audio');
+  const useIndependent = Boolean(independent && currentVideoAudioUrl && isVideoMode);
+  isVideoTimelineIndependent = useIndependent;
+  updateVideoTimelineButtonUI();
+
+  if (useIndependent) {
+    // Pause Song Audio without resetting its currentTime so switching back to Song resumes seamlessly
+    if (!audio.paused) audio.pause();
+    if (videoAudio) {
+      if (videoAudio.src !== currentVideoAudioUrl) {
+        videoAudio.src = currentVideoAudioUrl;
+        videoAudio.load();
+      }
+      videoAudio.volume = state.isMuted ? 0 : state.volume;
+      videoAudio.playbackRate = audio.playbackRate || 1;
+      try { videoAudio.currentTime = nativeVideo?.currentTime || 0; } catch (_) {}
+      if (state.isPlaying) {
+        videoAudio.play().catch(() => {});
+      }
+    }
+    if (nativeVideo && state.isPlaying && nativeVideo.paused && nativeVideo.readyState >= 2) {
+      nativeVideo.play().catch(() => {});
+    }
+    if (state.isPlaying) startVisualAnimLoop();
+    if (!silent) showToast('Video has a different timeline — playing video audio');
+  } else {
+    stopIndependentVideoAudio();
+    if (isVideoMode && state.isPlaying && audio.paused && audio.getAttribute('src')) {
+      audio.play().catch(() => {});
+      startVisualAnimLoop();
+    }
+    if (!silent) showToast('Synced video with Song Audio');
+  }
+  lastRenderedSecond = -1;
+  lastRenderedDuration = -1;
+  refreshVisualFrame(true);
+}
+
+function stopNativeVideoSync() {
+  if (nativeVideoSyncTimer) {
+    clearInterval(nativeVideoSyncTimer);
+    nativeVideoSyncTimer = null;
+  }
+  if (nativeVideoEventAbort) {
+    try { nativeVideoEventAbort.abort(); } catch (_) {}
+    nativeVideoEventAbort = null;
+  }
+}
+
+async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
+  const nativeVideo = document.getElementById('np-native-video');
+  const videoAudio = document.getElementById('np-video-audio');
+  const videoFrame = document.getElementById('np-video-frame');
+  const loadingPill = document.getElementById('np-video-loading-pill');
+  const resSelect = document.getElementById('np-video-res-select');
+  const track = (trackOrId && typeof trackOrId === 'object') ? trackOrId : state.currentTrack;
+  const videoId = (trackOrId && typeof trackOrId === 'object') ? trackOrId.id : (trackOrId || state.currentTrack?.id);
+  if (!nativeVideo || !videoId) return;
+
+  const reqToken = ++nativeVideoReqToken;
+  const resolution = resolutionOverride || resSelect?.value || 'auto';
+  const keepCurrentTime = resolutionOverride !== null ? (isVideoTimelineIndependent ? (nativeVideo.currentTime || 0) : (audio.currentTime || 0)) : null;
+
+  stopNativeVideoSync();
+  if (videoFrame) {
+    videoFrame.style.display = 'none';
+    videoFrame.src = '';
+  }
+  nativeVideo.style.display = 'block';
+  nativeVideo.muted = true;
+  nativeVideo.preload = 'auto';
+  nativeVideo.pause();
+  if (loadingPill) {
+    loadingPill.textContent = resolution === '1080' ? 'Loading 1080p video...' : 'Loading official video...';
+    loadingPill.style.display = 'block';
+  }
+
+  try {
+    const res = await window.api.getVideoStreamUrl({
+      id: videoId,
+      title: track?.title || '',
+      artist: track?.artist || '',
+      resolution
+    });
+    if (reqToken !== nativeVideoReqToken || !isVideoMode || state.currentTrack?.id !== videoId) return;
+    if (!res?.success || !res.url) throw new Error(res?.error || 'No video stream');
+
+    currentVideoAudioUrl = res.videoAudioUrl || '';
+    updateVideoTimelineButtonUI();
+
+    nativeVideoEventAbort = new AbortController();
+    const { signal } = nativeVideoEventAbort;
+    let lastSeekSyncTs = 0;
+    let initialSeekDone = false;
+
+    const hideLoading = () => { if (loadingPill) loadingPill.style.display = 'none'; };
+    const syncNow = (forceSeek = false) => {
+      if (!isVideoMode || reqToken !== nativeVideoReqToken) return;
+
+      if (isVideoTimelineIndependent) {
+        // Video + #np-video-audio own the timeline
+        nativeVideo.playbackRate = audio.playbackRate || 1;
+        if (state.isPlaying && nativeVideo.paused && nativeVideo.readyState >= 2) {
+          nativeVideo.play().catch(() => {});
+        } else if (!state.isPlaying && !nativeVideo.paused) {
+          nativeVideo.pause();
+        }
+        if (videoAudio && videoAudio.src) {
+          videoAudio.volume = state.isMuted ? 0 : state.volume;
+          videoAudio.playbackRate = nativeVideo.playbackRate || 1;
+          const vTime = nativeVideo.currentTime || 0;
+          const now = Date.now();
+          if (videoAudio.readyState >= 1 && !videoAudio.seeking && Math.abs((videoAudio.currentTime || 0) - vTime) > 0.45 && (now - lastSeekSyncTs) > 1200) {
+            lastSeekSyncTs = now;
+            try { videoAudio.currentTime = vTime; } catch (_) {}
+          }
+          if (!nativeVideo.paused && videoAudio.paused && videoAudio.readyState >= 2) {
+            videoAudio.play().catch(() => {});
+          } else if (nativeVideo.paused && !videoAudio.paused) {
+            videoAudio.pause();
+          }
+        }
+        refreshVisualFrame(false);
+        return;
+      }
+
+      const targetTime = audio.currentTime || 0;
+      const vDur = Number.isFinite(nativeVideo.duration) && nativeVideo.duration > 0 ? nativeVideo.duration : targetTime;
+      const clampedTarget = Math.min(vDur, targetTime);
+
+      if (nativeVideo.readyState >= 1 && !nativeVideo.seeking) {
+        const drift = Math.abs((nativeVideo.currentTime || 0) - clampedTarget);
+        const now = Date.now();
+        const shouldSeek = forceSeek || (!initialSeekDone && targetTime > 0.2) || (drift > 0.65 && (now - lastSeekSyncTs) > 1500 && nativeVideo.readyState >= 3);
+        if (shouldSeek) {
+          initialSeekDone = true;
+          lastSeekSyncTs = now;
+          try { nativeVideo.currentTime = clampedTarget; } catch (_) {}
+        }
+      }
+
+      nativeVideo.playbackRate = audio.playbackRate || 1;
+      if (!audio.paused && nativeVideo.paused && nativeVideo.readyState >= 2) {
+        nativeVideo.play().catch(() => {});
+      } else if (audio.paused && !nativeVideo.paused) {
+        nativeVideo.pause();
+      }
+    };
+
+    nativeVideo.addEventListener('loadedmetadata', () => {
+      if (reqToken !== nativeVideoReqToken || !isVideoMode) return;
+      const aDur = audio.duration || parseDurationToSeconds(state.currentTrack?.duration) || 0;
+      const vDur = Number.isFinite(nativeVideo.duration) ? nativeVideo.duration : 0;
+      const timelineDiffers = aDur > 0 && vDur > 0 && Math.abs(vDur - aDur) > 4;
+
+      if (resolutionOverride !== null && keepCurrentTime !== null) {
+        try { nativeVideo.currentTime = Math.min(vDur || keepCurrentTime, keepCurrentTime); } catch (_) {}
+        if (isVideoTimelineIndependent && videoAudio && videoAudio.src) {
+          try { videoAudio.currentTime = nativeVideo.currentTime || 0; } catch (_) {}
+        }
+      } else if (timelineDiffers && currentVideoAudioUrl) {
+        setVideoTimelineMode(true);
+      } else {
+        setVideoTimelineMode(false, { silent: true });
+      }
+      syncNow(true);
+    }, { once: true, signal });
+    nativeVideo.addEventListener('canplay', () => { hideLoading(); syncNow(false); if (state.isPlaying && isVideoTimelineIndependent) startVisualAnimLoop(); }, { signal });
+    nativeVideo.addEventListener('playing', () => { hideLoading(); if (isVideoTimelineIndependent) startVisualAnimLoop(); }, { signal });
+    nativeVideo.addEventListener('pause', () => {
+      if (isVideoMode && isVideoTimelineIndependent && !state.isPlaying) {
+        refreshVisualFrame(true);
+      }
+    }, { signal });
+    nativeVideo.addEventListener('seeked', () => { hideLoading(); syncNow(false); }, { signal });
+    nativeVideo.addEventListener('ended', () => {
+      if (isVideoMode && isVideoTimelineIndependent) {
+        btnNext.click();
+      }
+    }, { signal });
+    nativeVideo.addEventListener('waiting', () => {
+      if (loadingPill && isVideoMode) {
+        loadingPill.textContent = 'Buffering video...';
+        loadingPill.style.display = 'block';
+      }
+    }, { signal });
+    nativeVideo.addEventListener('error', () => {
+      hideLoading();
+      if (reqToken !== nativeVideoReqToken || !isVideoMode) return;
+      if (resolution === '1080') {
+        if (resSelect) resSelect.value = '720';
+        showToast('1080p stream unavailable for this video, switching to 720p');
+        loadSyncedNativeVideo(track, '720');
+      }
+    }, { once: true, signal });
+
+    nativeVideo.src = res.url;
+    nativeVideo.load();
+    nativeVideoSyncTimer = setInterval(() => syncNow(false), 300);
+  } catch (err) {
+    console.warn('Native video stream unavailable, trying YouTube embed fallback:', err?.message || err);
+    if (loadingPill) loadingPill.style.display = 'none';
+    if (reqToken !== nativeVideoReqToken || !isVideoMode) return;
+    if (resolution === '1080') {
+      if (resSelect) resSelect.value = '720';
+      return loadSyncedNativeVideo(track, '720');
+    }
+    nativeVideo.style.display = 'none';
+    if (videoFrame) {
+      videoFrame.style.display = 'block';
+      videoFrame.src = getVideoEmbedUrl(videoId, Math.floor(audio.currentTime || 0));
+    }
+  }
+}
+
 function setSongVideoMode(mode) {
   const songBtn = document.getElementById('np-mode-song-btn');
   const videoBtn = document.getElementById('np-mode-video-btn');
   const coverCont = document.getElementById('np-cover-container');
   const videoCont = document.getElementById('np-video-container');
   const videoFrame = document.getElementById('np-video-frame');
+  const nativeVideo = document.getElementById('np-native-video');
+  const loadingPill = document.getElementById('np-video-loading-pill');
 
   if (mode === 'video') {
     if (!state.currentTrack?.id) {
       showToast('Select a song first to view video');
       return;
     }
-    state.playRequestToken++;
     isVideoMode = true;
     songBtn?.classList.remove('active');
     videoBtn?.classList.add('active');
     if (coverCont) coverCont.style.display = 'none';
     if (videoCont) videoCont.style.display = 'flex';
-
-    const curTime = Math.max(0, Math.floor(audio.currentTime || 0));
-    try {
-      audio.pause();
-      audio.currentTime = 0;
-      audio.src = '';
-    } catch (_) {}
-    videoCurrentTime = curTime;
-    videoDuration = parseDurationToSeconds(state.currentTrack.duration) || 0;
-    state.isPlaying = true;
+    loadSyncedNativeVideo(state.currentTrack);
+    refreshVisualFrame(true);
     updatePlayPauseUI();
-
-    const videoId = state.currentTrack.id;
-    if (videoFrame) {
-      videoFrame.src = getVideoEmbedUrl(videoId, curTime);
-    }
-    startVideoPlaybackTicker();
-    showToast('Switched to Video mode 🎬');
+    syncVideoMuteButtonUI();
   } else {
     isVideoMode = false;
+    nativeVideoReqToken++;
+    const wasIndependent = isVideoTimelineIndependent;
+    const videoLeftOffTime = nativeVideo ? (nativeVideo.currentTime || 0) : 0;
+    isVideoTimelineIndependent = false;
+    currentVideoAudioUrl = '';
+    stopIndependentVideoAudio();
+    updateVideoTimelineButtonUI();
+
     songBtn?.classList.add('active');
     videoBtn?.classList.remove('active');
     if (videoCont) videoCont.style.display = 'none';
     if (coverCont) coverCont.style.display = 'block';
+    if (loadingPill) loadingPill.style.display = 'none';
+    if (document.fullscreenElement === document.getElementById('np-video-wrapper')) {
+      document.exitFullscreen().catch(() => {});
+    }
 
-    sendVideoCommand('pauseVideo');
+    stopNativeVideoSync();
     stopVideoPlaybackTicker();
-
-    const resumeTime = videoCurrentTime > 0 ? videoCurrentTime : (audio.currentTime || 0);
+    if (nativeVideo) {
+      try {
+        nativeVideo.pause();
+        nativeVideo.removeAttribute('src');
+        nativeVideo.load();
+      } catch (_) {}
+      nativeVideo.style.display = 'none';
+    }
     if (videoFrame) {
+      try { sendVideoCommand('pauseVideo'); } catch (_) {}
       videoFrame.src = '';
     }
-    if (state.currentTrack) {
-      playTrack(state.currentTrack, null, state.queueIndex, {
-        startTime: resumeTime,
-        preserveShuffleForward: true
-      });
+    if (wasIndependent && audio.getAttribute('src')) {
+      const aDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : videoLeftOffTime;
+      const resumeAt = Math.max(0, Math.min(aDur, videoLeftOffTime));
+      try { audio.currentTime = resumeAt; } catch (_) {}
+      if (state.isPlaying && audio.paused) {
+        audio.play().catch(() => {});
+        startVisualAnimLoop();
+      }
     }
-    showToast('Switched to Song mode 🎵');
+    lastRenderedSecond = -1;
+    lastRenderedDuration = -1;
+    refreshVisualFrame(true);
   }
 }
 
 document.getElementById('np-mode-song-btn')?.addEventListener('click', () => setSongVideoMode('song'));
 document.getElementById('np-mode-video-btn')?.addEventListener('click', () => setSongVideoMode('video'));
-document.getElementById('np-video-switch-song-btn')?.addEventListener('click', () => setSongVideoMode('song'));
+document.getElementById('np-video-timeline-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!isVideoMode || !currentVideoAudioUrl) return;
+  setVideoTimelineMode(!isVideoTimelineIndependent);
+});
+document.getElementById('np-video-play-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  btnPlayPause.click();
+});
+document.getElementById('np-video-mute-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  btnMute.click();
+});
+document.getElementById('np-video-res-select')?.addEventListener('change', (e) => {
+  e.stopPropagation();
+  if (isVideoMode && state.currentTrack) {
+    loadSyncedNativeVideo(state.currentTrack, e.target.value);
+  }
+});
+function toggleVideoFullscreen() {
+  const wrapper = document.getElementById('np-video-wrapper');
+  if (!wrapper) return;
+  if (document.fullscreenElement === wrapper) {
+    document.exitFullscreen().catch(() => {});
+  } else {
+    wrapper.requestFullscreen().catch(() => {});
+  }
+}
+document.getElementById('np-video-fullscreen-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleVideoFullscreen();
+});
+document.addEventListener('fullscreenchange', () => {
+  const wrapper = document.getElementById('np-video-wrapper');
+  const isFs = Boolean(wrapper && document.fullscreenElement === wrapper);
+  const fsEnter = document.getElementById('np-video-fs-enter');
+  const fsExit = document.getElementById('np-video-fs-exit');
+  if (fsEnter && fsExit) {
+    fsEnter.style.display = isFs ? 'none' : 'block';
+    fsExit.style.display = isFs ? 'block' : 'none';
+  }
+});
 document.getElementById('np-video-click-overlay')?.addEventListener('click', (e) => {
   e.preventDefault();
   e.stopPropagation();
-  toggleVideoPlayPause();
+  const wasPaused = audio.paused;
+  btnPlayPause.click();
+  showVideoIndicator(wasPaused ? 'play' : 'pause');
 });
-document.getElementById('np-video-open-yt-btn')?.addEventListener('click', () => {
-  if (state.currentTrack?.id) {
-    window.api.openExternalUrl(`https://www.youtube.com/watch?v=${state.currentTrack.id}`);
-  }
+document.getElementById('np-video-click-overlay')?.addEventListener('dblclick', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  toggleVideoFullscreen();
 });
 
 let npCloseTimer = null;
@@ -7445,7 +7934,7 @@ function syncNowPlayingUI() {
 
   const formatPill = document.getElementById('np-track-format-pill');
   if (formatPill) {
-    const qualMap = { high: 'M4A • 256 kbps', standard: 'OPUS • 160 kbps', low: 'AAC • 64 kbps' };
+    const qualMap = { max: 'MAX • Highest', high: 'M4A • 256 kbps', standard: 'OPUS • 160 kbps', low: 'AAC • 64 kbps' };
     formatPill.textContent = qualMap[settings.audioQuality] || 'OPUS • 160 kbps';
     formatPill.onclick = () => openSongInfoModal(track);
   }
@@ -7545,12 +8034,16 @@ const commentsCountBadge = document.getElementById('comments-count-badge');
 const commentInput = document.getElementById('comment-input');
 const commentPostBtn = document.getElementById('comment-post-btn');
 const commentStatusMsg = document.getElementById('comment-status-msg');
+let activeCommentsVideoId = '';
+let isLoadingMoreComments = false;
 
 async function openCommentsModal() {
   if (!state.currentTrack?.id) {
     showToast('Select a song to view comments');
     return;
   }
+  activeCommentsVideoId = state.currentTrack.id;
+  isLoadingMoreComments = false;
   openAppDialog(commentsModal);
   if (commentsList) commentsList.innerHTML = '<div class="comments-loading">Loading comments...</div>';
   if (commentStatusMsg) {
@@ -7560,23 +8053,28 @@ async function openCommentsModal() {
   if (commentInput) commentInput.value = '';
 
   try {
-    const res = await window.api.getTrackComments(state.currentTrack.id);
+    const res = await window.api.getTrackComments({
+      id: state.currentTrack.id,
+      title: state.currentTrack.title,
+      artist: state.currentTrack.artist,
+      preferOfficialVideo: true
+    });
     if (!res || !Array.isArray(res.comments) || res.comments.length === 0) {
-      if (commentsList) commentsList.innerHTML = '<div class="comments-empty">No comments found for this song.</div>';
+      if (commentsList) commentsList.innerHTML = '<div class="comments-empty">No comments found for this video.</div>';
       if (commentsCountBadge) commentsCountBadge.textContent = '0';
       return;
     }
 
+    activeCommentsVideoId = res.videoId || state.currentTrack.id;
     if (commentsCountBadge) commentsCountBadge.textContent = res.totalCount || String(res.comments.length);
-    renderCommentsList(res.comments);
+    renderCommentsList(res.comments, false, Boolean(res.hasMore));
   } catch (err) {
     if (commentsList) commentsList.innerHTML = `<div class="comments-empty">Could not load comments: ${escapeHtml(err.message)}</div>`;
   }
 }
 
-function renderCommentsList(comments) {
-  if (!commentsList) return;
-  commentsList.innerHTML = comments.map(c => `
+function buildCommentItemHtml(c) {
+  return `
     <div class="comment-item">
       <img class="comment-avatar" src="${escapeHtml(c.authorAvatar || 'assets/icon.png')}" alt="${escapeHtml(c.author)}" onerror="this.src='assets/icon.png'">
       <div class="comment-body">
@@ -7594,8 +8092,70 @@ function renderCommentsList(comments) {
         ` : ''}
       </div>
     </div>
-  `).join('');
+  `;
 }
+
+function renderCommentsList(comments, append = false, hasMore = false) {
+  if (!commentsList) return;
+  const oldLoadMore = document.getElementById('comments-load-more-wrap');
+  if (oldLoadMore) oldLoadMore.remove();
+
+  const html = comments.map(buildCommentItemHtml).join('');
+  if (append) {
+    commentsList.insertAdjacentHTML('beforeend', html);
+  } else {
+    commentsList.innerHTML = html;
+  }
+
+  if (hasMore) {
+    const wrap = document.createElement('div');
+    wrap.id = 'comments-load-more-wrap';
+    wrap.style.cssText = 'display:flex;justify-content:center;padding:12px 0;';
+    const btn = document.createElement('button');
+    btn.id = 'comments-load-more-btn';
+    btn.type = 'button';
+    btn.className = 'btn-subtle btn-compact';
+    btn.textContent = 'Load more comments';
+    btn.style.cssText = 'padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:var(--text-primary,#fff);cursor:pointer;font-size:0.8rem;font-weight:600;';
+    btn.addEventListener('click', loadMoreCommentsAction);
+    wrap.appendChild(btn);
+    commentsList.appendChild(wrap);
+  }
+}
+
+async function loadMoreCommentsAction() {
+  if (isLoadingMoreComments || !activeCommentsVideoId || typeof window.api.getMoreTrackComments !== 'function') return;
+  isLoadingMoreComments = true;
+  const btn = document.getElementById('comments-load-more-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Loading more comments...';
+  }
+  try {
+    const res = await window.api.getMoreTrackComments(activeCommentsVideoId);
+    if (res && Array.isArray(res.comments) && res.comments.length > 0) {
+      renderCommentsList(res.comments, true, Boolean(res.hasMore));
+    } else {
+      document.getElementById('comments-load-more-wrap')?.remove();
+    }
+  } catch (_) {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Load more comments';
+    }
+  } finally {
+    isLoadingMoreComments = false;
+  }
+}
+
+commentsList?.addEventListener('scroll', () => {
+  if (isLoadingMoreComments) return;
+  const btn = document.getElementById('comments-load-more-btn');
+  if (!btn) return;
+  if (commentsList.scrollTop + commentsList.clientHeight >= commentsList.scrollHeight - 160) {
+    loadMoreCommentsAction();
+  }
+});
 
 async function postCommentAction() {
   const text = commentInput?.value?.trim();
@@ -7615,7 +8175,7 @@ async function postCommentAction() {
   }
 
   try {
-    const res = await window.api.postTrackComment(state.currentTrack.id, text);
+    const res = await window.api.postTrackComment(activeCommentsVideoId || state.currentTrack.id, text);
     if (res && res.success) {
       if (commentInput) commentInput.value = '';
       if (commentStatusMsg) {
@@ -7724,12 +8284,14 @@ async function openSongInfoModal(targetTrack = null) {
     coverEl.classList.toggle('yt-crop-letterbox', Boolean(needsCrop));
   }
 
-  const qualMap = { high: 'M4A • 256 kbps (High Fidelity)', standard: 'OPUS • 160 kbps (Standard)', low: 'AAC • 64 kbps (Data Saver)' };
+  const qualMap = { max: 'MAX • Highest Available (Best Bitrate)', high: 'M4A • 256 kbps (High Fidelity)', standard: 'OPUS • 160 kbps (Standard)', low: 'AAC • 64 kbps (Data Saver)' };
   if (formatEl) formatEl.textContent = qualMap[settings.audioQuality] || 'OPUS • 160 kbps (Standard)';
   if (durationEl) durationEl.textContent = track.duration || formatTime(audio.duration || 0);
 
   if (qualityBadge) {
-    qualityBadge.textContent = settings.audioQuality === 'high' ? 'High-Res Audio • 256k' : 'Standard Stream';
+    qualityBadge.textContent = settings.audioQuality === 'max'
+      ? 'Max Quality Stream'
+      : (settings.audioQuality === 'high' ? 'High-Res Audio • 256k' : (settings.audioQuality === 'low' ? 'Data Saver • 64k' : 'Standard Stream'));
   }
   if (statusBadge) {
     statusBadge.textContent = 'Official Release';
@@ -8559,22 +9121,15 @@ window.addEventListener('keydown', (e) => {
     btnPlayPause.click();
   } else if (e.code === 'ArrowRight') {
     const seekStep = Math.max(1, Number(settings.fastSeek) || 10);
-    if (isVideoMode) {
-      const dur = videoDuration > 0 ? videoDuration : (parseDurationToSeconds(state.currentTrack?.duration) || 180);
-      videoCurrentTime = Math.min(dur, (videoCurrentTime || 0) + seekStep);
-      sendVideoCommand('seekTo', [videoCurrentTime, true]);
-      refreshVisualFrame(true);
-    } else if (audio.duration) {
-      audio.currentTime = Math.min(audio.duration, audio.currentTime + seekStep);
+    const activeMedia = (typeof getActiveMedia === 'function') ? getActiveMedia() : audio;
+    if (activeMedia?.duration) {
+      activeMedia.currentTime = Math.min(activeMedia.duration, activeMedia.currentTime + seekStep);
     }
   } else if (e.code === 'ArrowLeft') {
     const seekStep = Math.max(1, Number(settings.fastSeek) || 10);
-    if (isVideoMode) {
-      videoCurrentTime = Math.max(0, (videoCurrentTime || 0) - seekStep);
-      sendVideoCommand('seekTo', [videoCurrentTime, true]);
-      refreshVisualFrame(true);
-    } else if (audio.duration) {
-      audio.currentTime = Math.max(0, audio.currentTime - seekStep);
+    const activeMedia = (typeof getActiveMedia === 'function') ? getActiveMedia() : audio;
+    if (activeMedia?.duration) {
+      activeMedia.currentTime = Math.max(0, activeMedia.currentTime - seekStep);
     }
   } else if (e.key === 'a' || e.key === 'A') {
     if (typeof openAodMode === 'function') openAodMode();
@@ -8760,9 +9315,19 @@ function applySettings() {
   document.body.classList.toggle('no-blur', blurOff);
   document.body.classList.toggle('liquid-glass', Boolean(settings.liquidGlass) && !settings.disableBlur);
 
-  const chosenFont = settings.fontFamily === 'system'
-    ? "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    : "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif";
+  const FONT_FAMILY_MAP = {
+    poppins: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif",
+    jakarta: "'Plus Jakarta Sans', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif",
+    inter: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    outfit: "'Outfit', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif",
+    montserrat: "'Montserrat', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif",
+    'roboto-flex': "'Roboto Flex', 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif",
+    'space-grotesk': "'Space Grotesk', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif",
+    playfair: "'Playfair Display', Georgia, 'Times New Roman', serif",
+    jetbrains: "'JetBrains Mono', Consolas, 'Courier New', monospace",
+    system: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+  };
+  const chosenFont = FONT_FAMILY_MAP[settings.fontFamily] || FONT_FAMILY_MAP.poppins;
   document.documentElement.style.setProperty('--font-family', chosenFont);
   document.body.style.fontFamily = chosenFont;
 
@@ -8919,7 +9484,7 @@ function applySettings() {
   if (typeof syncNowPlayingUI === 'function' && state.currentTrack) {
     const formatPill = document.getElementById('np-track-format-pill');
     if (formatPill) {
-      const qualMap = { high: 'M4A • 256 kbps', standard: 'OPUS • 160 kbps', low: 'AAC • 64 kbps' };
+      const qualMap = { max: 'MAX • Highest', high: 'M4A • 256 kbps', standard: 'OPUS • 160 kbps', low: 'AAC • 64 kbps' };
       formatPill.textContent = qualMap[settings.audioQuality] || 'OPUS • 160 kbps';
     }
   }
