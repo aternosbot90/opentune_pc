@@ -45,7 +45,7 @@ const lyricsService = require('./lyrics');
 const ytMusic = require('./ytmusic');
 
 if (typeof streamService.setInnertubeProvider === 'function') {
-  streamService.setInnertubeProvider(() => ytMusic.getInnertube());
+  streamService.setInnertubeProvider(() => ytMusic.getInnertube(), () => ytMusic.getGuestInnertube());
 }
 if (typeof lyricsService.setInnertubeProvider === 'function') {
   lyricsService.setInnertubeProvider(() => ytMusic.getInnertube());
@@ -397,13 +397,22 @@ ipcMain.handle('get-video-stream-url', async (_event, payload) => {
       targetVideoId = await ytMusic.findOfficialMusicVideo(videoId, title, artist) || videoId;
     }
     if (typeof streamService.getVideoStreamUrl === 'function') {
-      const [url, videoAudioUrl] = await Promise.all([
-        streamService.getVideoStreamUrl({ id: targetVideoId, resolution }),
-        typeof streamService.getStreamUrl === 'function'
-          ? streamService.getStreamUrl({ id: targetVideoId, quality: 'high' }).catch(() => '')
-          : Promise.resolve('')
-      ]);
-      return { success: true, url, videoAudioUrl, resolvedVideoId: targetVideoId };
+      let finalId = targetVideoId;
+      let url = '';
+      try {
+        url = await streamService.getVideoStreamUrl({ id: finalId, resolution });
+      } catch (primaryErr) {
+        if (finalId !== videoId) {
+          finalId = videoId;
+          url = await streamService.getVideoStreamUrl({ id: finalId, resolution });
+        } else {
+          throw primaryErr;
+        }
+      }
+      const videoAudioUrl = typeof streamService.getStreamUrl === 'function'
+        ? await streamService.getStreamUrl({ id: finalId, quality: 'high' }).catch(() => '')
+        : '';
+      return { success: true, url, videoAudioUrl, resolvedVideoId: finalId };
     }
     return { success: false, error: 'Video stream service unavailable' };
   } catch (err) {

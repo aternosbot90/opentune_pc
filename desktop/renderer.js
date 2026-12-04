@@ -12,6 +12,7 @@ window.addEventListener('unhandledrejection', function (event) {
 });
 
 // State
+let currentPlaybackSpeed = 1.0;
 // High-Resolution Cover Art Helper
 function cleanArtistName(raw) {
   if (!raw || typeof raw !== 'string') return '';
@@ -1420,18 +1421,45 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
   await playOnlineStream();
 }
 
-audio.addEventListener('error', (e) => {
+audio.addEventListener('error', async (e) => {
   // If the error was an abort (e.g. user switched songs or paused), ignore safely
   if (audio.error && audio.error.code === 1 /* MEDIA_ERR_ABORTED */) return;
   const errMsg = audio.error?.message || '';
   if (!audio.getAttribute('src')) return;
   console.error('HTML5 audio error:', errMsg || e);
+
+  // Retry once via yt-dlp / fresh extraction before skipping
+  const track = state.currentTrack;
+  const reqToken = state.playRequestToken;
+  if (track?.id && state.retriedPlayToken !== reqToken) {
+    state.retriedPlayToken = reqToken;
+    try {
+      const retryRes = await window.api.getStreamUrl({
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        quality: settings.audioQuality || 'standard',
+        forceRefresh: true
+      });
+      if (reqToken === state.playRequestToken && retryRes?.success && retryRes.url) {
+        audio.src = retryRes.url;
+        audio.load();
+        await audio.play();
+        state.isLoadingTrack = false;
+        state.isPlaying = true;
+        updatePlayPauseUI();
+        return;
+      }
+    } catch (_) {}
+  }
+
+  if (reqToken !== state.playRequestToken) return;
   state.isLoadingTrack = false;
   state.isPlaying = false;
   updatePlayPauseUI();
   if (settings.autoSkipOnError !== false && state.queue.length > 1) {
     showToast('Stream unavailable. Skipping to next track...', 'info', 2500);
-    setTimeout(() => { if (!state.isPlaying) btnNext?.click(); }, 800);
+    setTimeout(() => { if (!state.isPlaying && reqToken === state.playRequestToken) btnNext?.click(); }, 800);
   } else {
     showToast('Audio playback error', 'error');
   }
@@ -7571,6 +7599,9 @@ async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
         if (resSelect) resSelect.value = '720';
         showToast('1080p stream unavailable for this video, switching to 720p');
         loadSyncedNativeVideo(track, '720');
+      } else if (resolution !== '360') {
+        if (resSelect) resSelect.value = '360';
+        loadSyncedNativeVideo(track, '360');
       }
     }, { once: true, signal });
 
@@ -8510,6 +8541,7 @@ function openSpeedPitchModal() {
 
 function applyTweakerSettings(speed, pitch, preservePitch) {
   const s = Math.max(0.25, Math.min(3.0, Number(speed) || 1.0));
+  currentPlaybackSpeed = s;
   audio.playbackRate = s;
   audio.preservesPitch = Boolean(preservePitch);
   currentPitchSemitones = Number(pitch) || 0;
@@ -10371,6 +10403,17 @@ function initAppUpdaterUI() {
   }
 
   const APP_CHANGELOG = [
+    {
+      version: '3.1.18',
+      date: '2026-12-04',
+      title: 'Playback Reliability, YouTube Official Video Search & Embed Error Fix',
+      items: [
+        'Fixed currentPlaybackSpeed ReferenceError that prevented tracks from starting and caused songs to auto-skip.',
+        'Added direct full-YouTube official video search ("<song> <artist> official video") in findOfficialMusicVideo for much more accurate music video matching.',
+        'Added guest Innertube client fallback in stream.js to prevent PlayerErrorCommand failures, plus HLS/codec filtering and yt-dlp retry on 403/410.',
+        'Added retry-before-skip on HTML5 audio errors and automatic fallback to original track ID / 360p native video to eliminate YouTube embed Error 152-4.'
+      ]
+    },
     {
       version: '3.1.17',
       date: '2026-12-04',

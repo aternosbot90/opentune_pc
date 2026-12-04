@@ -2565,6 +2565,52 @@ function wordsApproximatelyMatch(a, b) {
   return false;
 }
 
+async function searchYouTubeVideosRaw(query) {
+  try {
+    const yt = await getGuestInnertube();
+    const res = await yt.actions.execute('/search', { query, params: 'EgIQAQ%3D%3D' });
+    const found = [];
+    const walk = (obj) => {
+      if (!obj || typeof obj !== 'object' || found.length >= 12) return;
+      if (obj.videoRenderer && obj.videoRenderer.videoId) {
+        const v = obj.videoRenderer;
+        found.push({
+          id: v.videoId,
+          title: v.title?.runs?.map(r => r.text).join('') || '',
+          artist: v.ownerText?.runs?.map(r => r.text).join('') || '',
+          views: v.viewCountText?.simpleText || '',
+          duration: v.lengthText?.simpleText || ''
+        });
+        return;
+      }
+      if (obj.lockupViewModel && obj.lockupViewModel.contentId) {
+        const l = obj.lockupViewModel;
+        const meta = l.metadata?.lockupMetadataViewModel;
+        const rows = meta?.metadata?.contentMetadataViewModel?.metadataRows || [];
+        const parts = rows.flatMap(r => (r.metadataParts || []).map(p => p.text?.content).filter(Boolean));
+        const viewsPart = parts.find(p => /^\d[\d.,]*\s*[KMB]?(?:\s+views)?$/i.test(p.trim())) || '';
+        const avatarLabel = meta?.image?.decoratedAvatarViewModel?.rendererContext?.accessibilityContext?.label || '';
+        const channelFromAvatar = avatarLabel.replace(/^Go to channel\s+/i, '').trim();
+        const channelPart = channelFromAvatar || parts.find(p => p !== viewsPart && !/ago$/i.test(p) && p.length > 1) || '';
+        found.push({
+          id: l.contentId,
+          title: meta?.title?.content || '',
+          artist: channelPart,
+          views: viewsPart,
+          duration: ''
+        });
+        return;
+      }
+      if (Array.isArray(obj)) obj.forEach(walk);
+      else Object.values(obj).forEach(walk);
+    };
+    walk(res?.data);
+    return found;
+  } catch (_) {
+    return [];
+  }
+}
+
 async function findOfficialMusicVideo(videoId, title = '', artist = '') {
   const cleanTitle = String(title || '')
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
@@ -2583,13 +2629,14 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
   }
 
   try {
-    const [rPlain, rOfficial] = await Promise.allSettled([
+    const [rYtOfficial, rPlain, rOfficial] = await Promise.allSettled([
+      searchYouTubeVideosRaw(`${cleanTitle} ${cleanArtist} official video`.trim()),
       search(`${cleanTitle} ${cleanArtist}`.trim(), 'video'),
       search(`${cleanTitle} ${cleanArtist} official video`.trim(), 'video')
     ]);
     const merged = [];
     const seen = new Set();
-    for (const r of [rPlain, rOfficial]) {
+    for (const r of [rYtOfficial, rPlain, rOfficial]) {
       if (r.status === 'fulfilled' && Array.isArray(r.value)) {
         for (const item of r.value) {
           if (item?.id && !seen.has(item.id)) {
@@ -2666,8 +2713,10 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
 
         score += Math.round(titleRatio * 30);
         if (t.includes(titleLower)) score += 12;
-        if (extraTokens === 0 && titleRatio === 1) score += 28;
-        else score -= Math.min(40, extraTokens * 10);
+        if (extraTokens === 0 && titleRatio === 1) score += 18;
+        else score -= Math.min(20, extraTokens * 4);
+        if (i === 0) score += 10;
+        else if (i === 1) score += 5;
 
         if (artistOnChannel) score += 32;
         else if (isOfficialLabel) score += 26;
