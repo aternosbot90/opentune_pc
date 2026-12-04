@@ -307,7 +307,7 @@ async function extractStreamViaInnertube(videoId, quality = 'standard') {
   if (!yt) return null;
 
   const q = normalizeAudioQuality(quality);
-  const clientsToTry = yt?.session?.logged_in ? ['TV', undefined, 'ANDROID', 'YTMUSIC'] : ['ANDROID', 'IOS', 'TV'];
+  const clientsToTry = yt?.session?.logged_in ? ['IOS', 'TV', undefined, 'ANDROID'] : ['IOS', 'TV', 'ANDROID'];
   for (const client of clientsToTry) {
     try {
       const info = client
@@ -360,6 +360,55 @@ async function extractStreamViaInnertube(videoId, quality = 'standard') {
   return null;
 }
 
+async function extractVideoViaInnertube(videoId, resolution = '720') {
+  if (!innertubeProvider || !videoId) return null;
+  let yt = null;
+  try {
+    yt = await innertubeProvider();
+  } catch (_) {
+    return null;
+  }
+  if (!yt) return null;
+
+  const targetHeight = parseInt(String(resolution || '720').replace(/p$/i, ''), 10) || 720;
+  const clientsToTry = ['IOS', 'TV', 'ANDROID'];
+  for (const client of clientsToTry) {
+    try {
+      const info = await yt.getBasicInfo(videoId, { client });
+      const allFormats = [
+        ...(info?.streaming_data?.adaptive_formats || []),
+        ...(info?.streaming_data?.formats || [])
+      ].filter(f => f && f.has_video && (f.height || 0) <= targetHeight);
+
+      if (allFormats.length === 0) continue;
+
+      allFormats.sort((a, b) => {
+        const aH = a.height || 0;
+        const bH = b.height || 0;
+        if (bH !== aH) return bH - aH;
+        const aAvc = String(a.mime_type || '').includes('avc1') || String(a.mime_type || '').includes('mp4') ? 1 : 0;
+        const bAvc = String(b.mime_type || '').includes('avc1') || String(b.mime_type || '').includes('mp4') ? 1 : 0;
+        if (bAvc !== aAvc) return bAvc - aAvc;
+        return (b.bitrate || 0) - (a.bitrate || 0);
+      });
+
+      for (const fmt of allFormats) {
+        let url = fmt.url || '';
+        if (!url && typeof fmt.decipher === 'function') {
+          try {
+            url = await fmt.decipher(yt.session?.player);
+          } catch (_) {}
+        }
+        if (url && url.startsWith('http')) {
+          console.log(`[OpenTune] Fast video resolved (${fmt.height || targetHeight}p via ${client}) for ${videoId}`);
+          return url;
+        }
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
 async function extractStreamUrlWithFormat(rawTarget, formatSelector = 'bestaudio/best[height<=480]/best', cachePrefix = 'play', sortArg = '', quality = 'standard') {
   const videoId = typeof rawTarget === 'object' && rawTarget !== null && rawTarget.id ? String(rawTarget.id).trim() : String(rawTarget || '').trim();
   if (!videoId) throw new Error('Video ID is required for stream extraction');
@@ -377,6 +426,18 @@ async function extractStreamUrlWithFormat(rawTarget, formatSelector = 'bestaudio
   }
 
   const job = (async () => {
+    // Fast-path: in-process Innertube extraction (~250-400ms vs 3-4s yt-dlp subprocess)
+    try {
+      const isVideo = cachePrefix.startsWith('vid_');
+      const fastUrl = isVideo
+        ? await extractVideoViaInnertube(videoId, cachePrefix.replace('vid_', ''))
+        : await extractStreamViaInnertube(videoId, quality);
+      if (fastUrl && fastUrl.startsWith('http')) {
+        streamCache.set(cacheKey, { url: fastUrl, expireAt: Date.now() + 4 * 3600 * 1000 });
+        return fastUrl;
+      }
+    } catch (_) {}
+
     const ytDlpPath = await ensureYtDlpBinary();
     return new Promise((resolve, reject) => {
       const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;

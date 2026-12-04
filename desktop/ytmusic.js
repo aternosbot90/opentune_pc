@@ -2566,11 +2566,17 @@ function wordsApproximatelyMatch(a, b) {
 }
 
 async function findOfficialMusicVideo(videoId, title = '', artist = '') {
-  const cleanTitle = String(title || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
-  const cleanArtist = String(artist || '').split(/[,&•]/)[0].trim();
+  const cleanTitle = String(title || '')
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/\s+[-|]\s+(?:from|feat\.?|ft\.?).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const artistsList = String(artist || '').split(/[,&•]/).map(s => s.trim()).filter(Boolean);
+  const cleanArtist = artistsList.slice(0, 2).join(' ').trim();
+  const allArtistsText = artistsList.slice(0, 3).join(' ').trim();
   if (!cleanTitle) return videoId;
 
-  const cacheKey = `${videoId || ''}|${cleanTitle.toLowerCase()}|${cleanArtist.toLowerCase()}`;
+  const cacheKey = `${videoId || ''}|${cleanTitle.toLowerCase()}|${allArtistsText.toLowerCase()}`;
   if (!findOfficialMusicVideo._cache) findOfficialMusicVideo._cache = new Map();
   if (findOfficialMusicVideo._cache.has(cacheKey)) {
     return findOfficialMusicVideo._cache.get(cacheKey);
@@ -2596,9 +2602,9 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
 
     if (merged.length > 0) {
       const titleLower = cleanTitle.toLowerCase();
-      const artistLower = cleanArtist.toLowerCase();
+      const artistLower = (artistsList[0] || '').toLowerCase();
       const titleTokens = tokenizeForMatch(cleanTitle);
-      const artistTokens = tokenizeForMatch(cleanArtist);
+      const artistTokens = tokenizeForMatch(allArtistsText);
       const officialLabelRe = /t-series|speed records|white hill|zee music|sony music|yrf|yash raj|tips|times music|saga|vevo|desimusicfactory|geet mp3|jass records|crown records|humble music|brand b|shemaroo|saregama|eros|republic|atlantic|interscope|columbia|universal|warner|rca|capitol|def jam|virgin|monstercat|spinnin|one two records|official/;
       const badTitleRe = /lyric|lyrical|audio|topic|slowed|reverb|sped up|lofi|lo-fi|cover|remix|status|whatsapp|shorts|reaction|teaser|trailer|karaoke|instrumental|8d|16d|3d version|mashup|jukebox|full album|\.mp4|\.wmv|#viral|#trending|live performance|concert|unplugged|\bx\b/;
 
