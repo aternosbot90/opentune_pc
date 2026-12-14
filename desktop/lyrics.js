@@ -42,6 +42,9 @@ function formatLrc(syncedLines) {
 function sanitizeArtist(artistName) {
   if (!artistName || typeof artistName !== 'string') return '';
   return artistName
+    .replace(/\s*[•|·-]\s*\d[\d.,]*\s*[KMB]?(?:\s*(?:views?|plays?))?\b/gi, '')
+    .replace(/\b\d[\d.,]*\s*[KMB]\b(?:\s*(?:views?|plays?))?/gi, '')
+    .replace(/\b\d[\d.,]*\s*(?:views?|plays?)\b/gi, '')
     .replace(/\s*[-–—:]\s*topic\b/gi, '')
     .replace(/\s*\(topic\)\s*/gi, '')
     .replace(/\bTopic\b/gi, '')
@@ -270,9 +273,15 @@ async function fetchLyricsOvh(trackName, artistName) {
 async function fetchYouTubeMusicLyrics(videoId, trackName = '', artistName = '') {
   if (!lyricsInnertubeProvider || !videoId) return [];
   try {
-    const yt = await lyricsInnertubeProvider();
+    const yt = await Promise.race([
+      lyricsInnertubeProvider(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
+    ]);
     if (!yt?.music?.getLyrics) return [];
-    const lyr = await yt.music.getLyrics(videoId);
+    const lyr = await Promise.race([
+      yt.music.getLyrics(videoId),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4500))
+    ]);
     const plain = String(lyr?.description?.text || lyr?.text || '').trim();
     if (!plain) return [];
     return [{
@@ -383,7 +392,12 @@ async function getLyrics(trackName, artistName, durationSec, videoId = '') {
 
 async function searchLyrics(payload) {
   const isObj = payload && typeof payload === 'object';
-  const query = isObj ? String(payload.query || '').trim() : String(payload || '').trim();
+  const rawQuery = isObj ? String(payload.query || '').trim() : String(payload || '').trim();
+  const query = rawQuery
+    .replace(/\s*[•|·-]\s*\d[\d.,]*\s*[KMB]?\s*(?:views?|plays?)\b/gi, '')
+    .replace(/\b\d[\d.,]*\s*[KMB]?\s*(?:views?|plays?)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
   const trackHint = isObj ? sanitizeTrack(payload.title || '') : '';
   const artistHint = isObj ? sanitizeArtist(payload.artist || '') : '';
   const videoId = isObj ? String(payload.videoId || '').trim() : '';

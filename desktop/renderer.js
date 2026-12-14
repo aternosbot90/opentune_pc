@@ -2718,9 +2718,21 @@ function isAppDialogOpen(el) {
   return el.style.display === 'flex';
 }
 
+function stripViewsPlaysMetadata(str, isArtist = false) {
+  let out = String(str || '')
+    .replace(/\s*[•|·-]\s*\d[\d.,]*\s*[KMB]?(?:\s*(?:views?|plays?))?\b/gi, '')
+    .replace(/\b\d[\d.,]*\s*[KMB]?\s*(?:views?|plays?)\b/gi, '');
+  if (isArtist) {
+    out = out.replace(/\b\d+(?:[.,]\d+)?\s*[KMB]\b/gi, '');
+  }
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+
 function openLyricsSearchModal() {
   if (!lyricsSearchModal) return;
-  const defaultQuery = state.currentTrack ? `${state.currentTrack.title} ${state.currentTrack.artist}`.replace(/Unknown (Title|Artist)/gi, '').trim() : '';
+  const cleanTitle = stripViewsPlaysMetadata(state.currentTrack?.title || '', false).replace(/Unknown Title/gi, '').trim();
+  const cleanArtist = stripViewsPlaysMetadata(cleanArtistName(state.currentTrack?.artist || ''), true).replace(/Unknown Artist/gi, '').trim();
+  const defaultQuery = state.currentTrack ? `${cleanTitle} ${cleanArtist}`.trim() : '';
   if (lyricsSearchQueryInput) {
     lyricsSearchQueryInput.value = defaultQuery;
   }
@@ -2753,12 +2765,11 @@ function renderLyricsProviderChips(items) {
   chipsWrap.innerHTML = '';
   knownProviders.forEach(prov => {
     const cnt = counts[prov] || 0;
-    if (prov !== 'All' && cnt === 0) return;
     const chip = document.createElement('button');
     chip.type = 'button';
     const isActive = activeLyricsProviderFilter === prov;
-    chip.style.cssText = `padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; cursor: pointer; border: 1px solid ${isActive ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline-variant)'}; background: ${isActive ? 'color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent)' : 'transparent'}; color: ${isActive ? 'var(--md-sys-color-primary)' : 'var(--text-secondary)'}; font-family: inherit;`;
-    chip.textContent = cnt > 0 ? `${prov} (${cnt})` : prov;
+    chip.style.cssText = `padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; cursor: pointer; opacity: ${prov !== 'All' && cnt === 0 ? '0.55' : '1'}; border: 1px solid ${isActive ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline-variant)'}; background: ${isActive ? 'color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent)' : 'transparent'}; color: ${isActive ? 'var(--md-sys-color-primary)' : 'var(--text-secondary)'}; font-family: inherit;`;
+    chip.textContent = `${prov} (${cnt})`;
     chip.addEventListener('click', () => {
       activeLyricsProviderFilter = prov;
       renderLyricsProviderChips(lastLyricsSearchItems);
@@ -2837,17 +2848,23 @@ async function executeLyricsSearch(query) {
   lastLyricsSearchItems = [];
   if (lyricsSearchStatus) {
     lyricsSearchStatus.style.display = 'block';
-    lyricsSearchStatus.innerHTML = '<span class="spinner" style="width:14px;height:14px;display:inline-block;margin-right:6px;vertical-align:middle;"></span> Searching LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music & Lyrics.ovh...';
+    lyricsSearchStatus.style.whiteSpace = 'normal';
+    lyricsSearchStatus.innerHTML = '<span class="spinner" style="width:14px;height:14px;display:inline-block;margin-right:6px;vertical-align:middle;"></span> Searching LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music &amp; Lyrics.ovh...';
   }
   if (lyricsSearchResultsList) lyricsSearchResultsList.innerHTML = '';
 
   try {
-    const res = await window.api.searchLyrics({
-      query: query.trim(),
-      title: state.currentTrack?.title || '',
-      artist: state.currentTrack?.artist || '',
-      videoId: state.currentTrack?.id || ''
-    });
+    const cleanQuery = stripViewsPlaysMetadata(query, false);
+    const cleanArtist = stripViewsPlaysMetadata(cleanArtistName(state.currentTrack?.artist || ''), true);
+    const res = await Promise.race([
+      window.api.searchLyrics({
+        query: cleanQuery,
+        title: stripViewsPlaysMetadata(state.currentTrack?.title || '', false),
+        artist: cleanArtist,
+        videoId: state.currentTrack?.id || ''
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Lyrics search timed out')), 9000))
+    ]);
     const items = res.results || res || [];
     lastLyricsSearchItems = Array.isArray(items) ? items : [];
     renderLyricsProviderChips(lastLyricsSearchItems);
@@ -4395,11 +4412,19 @@ async function openArtistDetail(artistId) {
 
     const btnAllSongs = document.getElementById('btn-artist-songs-all');
     const btnTopSongs = document.getElementById('btn-artist-songs-top');
+    const artistSortSelect = document.getElementById('artist-songs-sort-select');
+    if (artistSortSelect) artistSortSelect.value = 'default';
+    let currentShowAll = true;
+    let currentSortedArtistSongs = allSongs;
 
-    const renderArtistSongsList = (showAll) => {
+    const renderArtistSongsList = (showAll = currentShowAll, skipEnrich = false) => {
       if (!songsList) return;
+      currentShowAll = showAll;
+      const sortMode = artistSortSelect?.value || 'default';
+      const sortedAll = sortTracksByMode(allSongs, sortMode);
+      currentSortedArtistSongs = sortedAll;
       songsList.innerHTML = '';
-      const listToRender = showAll ? allSongs : allSongs.slice(0, 10);
+      const listToRender = showAll ? sortedAll : sortedAll.slice(0, 10);
       if (btnAllSongs) btnAllSongs.classList.toggle('active', showAll);
       if (btnTopSongs) btnTopSongs.classList.toggle('active', !showAll);
 
@@ -4409,9 +4434,17 @@ async function openArtistDetail(artistId) {
         const frag = document.createDocumentFragment();
         listToRender.forEach((t, i) => {
           const enriched = { ...t, artistId: t.artistId || artist.id || artistId };
-          frag.appendChild(createTrackRow(enriched, i + 1, allSongs));
+          frag.appendChild(createTrackRow(enriched, i + 1, sortedAll));
         });
         songsList.appendChild(frag);
+      }
+
+      if (!skipEnrich && sortMode !== 'default' && allSongs.length > 0) {
+        enrichTracksForSort(allSongs, sortMode, () => {
+          if ((artistSortSelect?.value || 'default') === sortMode) {
+            renderArtistSongsList(currentShowAll, true);
+          }
+        });
       }
     };
 
@@ -4421,13 +4454,20 @@ async function openArtistDetail(artistId) {
     if (btnTopSongs) {
       btnTopSongs.onclick = () => renderArtistSongsList(false);
     }
+    if (artistSortSelect) {
+      if (artistSortSelect._sortChangeHandler) {
+        artistSortSelect.removeEventListener('change', artistSortSelect._sortChangeHandler);
+      }
+      artistSortSelect._sortChangeHandler = () => renderArtistSongsList(currentShowAll);
+      artistSortSelect.addEventListener('change', artistSortSelect._sortChangeHandler);
+    }
 
     renderArtistSongsList(true);
 
     const playBtn = document.getElementById('artist-detail-play-btn');
     if (playBtn) {
       playBtn.onclick = () => {
-        if (allSongs.length > 0) playTrack(allSongs[0], allSongs, 0);
+        if (currentSortedArtistSongs.length > 0) playTrack(currentSortedArtistSongs[0], currentSortedArtistSongs, 0);
       };
     }
 
@@ -6744,44 +6784,178 @@ function renderPlaylistTrackList(tracks, isLocal, totalCount = null) {
   list.appendChild(fragment);
 }
 
-function filterCurrentPlaylist() {
+const trackSortStatsMemory = new Map();
+
+function parseTrackMetricNumber(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  const s = String(val || '').toLowerCase().replace(/,/g, '').trim();
+  if (!s) return 0;
+  const m = s.match(/([\d.]+)\s*([kmb])?/);
+  if (!m) return 0;
+  const num = parseFloat(m[1]);
+  if (!Number.isFinite(num)) return 0;
+  const suf = m[2];
+  if (suf === 'b') return Math.round(num * 1e9);
+  if (suf === 'm') return Math.round(num * 1e6);
+  if (suf === 'k') return Math.round(num * 1e3);
+  return Math.round(num);
+}
+
+function getTrackSortMetrics(track) {
+  if (!track?.id) return { views: 0, likes: 0, releaseTs: 0 };
+  let mem = trackSortStatsMemory.get(track.id);
+  if (!mem) {
+    try {
+      const raw = localStorage.getItem('opentune_track_stats_' + track.id);
+      if (raw) mem = JSON.parse(raw);
+    } catch (_) {}
+  }
+  const views = parseTrackMetricNumber(mem?.views ?? track.views ?? track.plays);
+  const likes = parseTrackMetricNumber(mem?.likes ?? track.likes);
+  const dateStr = mem?.uploadDate || track.uploadDate || track.releaseDate || track.publishedAt || '';
+  let releaseTs = 0;
+  if (dateStr) {
+    const parsed = Date.parse(dateStr);
+    if (Number.isFinite(parsed)) releaseTs = parsed;
+  }
+  if (!releaseTs && (mem?.year || track.year)) {
+    const yr = parseInt(String(mem?.year || track.year).match(/\d{4}/)?.[0] || '', 10);
+    if (yr >= 1900 && yr <= 2100) releaseTs = Date.UTC(yr, 0, 1);
+  }
+  if (!releaseTs && track.addedAt) {
+    releaseTs = Number(track.addedAt) || 0;
+  }
+  return { views, likes, releaseTs };
+}
+
+function sortTracksByMode(tracks, sortMode = 'default') {
+  if (!Array.isArray(tracks) || tracks.length <= 1 || !sortMode || sortMode === 'default') {
+    return tracks || [];
+  }
+  const copy = [...tracks];
+  copy.sort((a, b) => {
+    const ma = getTrackSortMetrics(a);
+    const mb = getTrackSortMetrics(b);
+    if (sortMode === 'likes_desc') return mb.likes - ma.likes;
+    if (sortMode === 'likes_asc') return ma.likes - mb.likes;
+    if (sortMode === 'views_desc') return mb.views - ma.views;
+    if (sortMode === 'views_asc') return ma.views - mb.views;
+    if (sortMode === 'recent') return mb.releaseTs - ma.releaseTs;
+    return 0;
+  });
+  return copy;
+}
+
+let enrichSortToken = 0;
+async function enrichTracksForSort(tracks, sortMode, onComplete) {
+  if (!Array.isArray(tracks) || tracks.length === 0 || sortMode === 'default') return;
+  const token = ++enrichSortToken;
+  const needStats = tracks.slice(0, 60).filter(t => {
+    if (!t?.id) return false;
+    const m = getTrackSortMetrics(t);
+    if (sortMode === 'recent') return m.releaseTs === 0;
+    return m.likes === 0 && m.views === 0;
+  });
+  if (needStats.length === 0) return;
+
+  const batchSize = 6;
+  let updatedAny = false;
+  for (let i = 0; i < needStats.length; i += batchSize) {
+    if (token !== enrichSortToken) return;
+    const batch = needStats.slice(i, i + batchSize);
+    await Promise.all(batch.map(async (t) => {
+      try {
+        let existing = trackSortStatsMemory.get(t.id) || {};
+        if (sortMode === 'recent' && typeof window.api?.getTrackDetails === 'function') {
+          const det = await window.api.getTrackDetails(t.id, { title: t.title, artist: t.artist });
+          if (det && !det.error) {
+            existing = { ...existing, ...det };
+            updatedAny = true;
+          }
+        } else if (typeof window.api?.getFastTrackStats === 'function') {
+          const st = await window.api.getFastTrackStats(t.id);
+          if (st) {
+            existing = { ...existing, views: st.views ?? existing.views, likes: st.likes ?? existing.likes };
+            updatedAny = true;
+          }
+        }
+        trackSortStatsMemory.set(t.id, existing);
+        try {
+          const prev = JSON.parse(localStorage.getItem('opentune_track_stats_' + t.id) || '{}');
+          localStorage.setItem('opentune_track_stats_' + t.id, JSON.stringify({ ...prev, ...existing }));
+        } catch (_) {}
+      } catch (_) {}
+    }));
+  }
+  if (token === enrichSortToken && updatedAny && typeof onComplete === 'function') {
+    onComplete();
+  }
+}
+
+function filterCurrentPlaylist(skipEnrich = false) {
   const plSearchInput = document.getElementById('detail-playlist-search-input');
   const plSearchClear = document.getElementById('detail-playlist-search-clear');
   const plFilterCount = document.getElementById('detail-playlist-filter-count');
+  const plSortSelect = document.getElementById('detail-playlist-sort-select');
   const tracks = state.currentPlaylistTracks || [];
   const isLocal = !!state.isCurrentPlaylistLocal;
 
   const query = plSearchInput ? (plSearchInput.value || '').trim().toLowerCase() : '';
+  const sortMode = plSortSelect ? (plSortSelect.value || 'default') : 'default';
 
-  if (!query) {
-    state.currentFilteredPlaylistTracks = null;
+  let result = tracks;
+  if (query) {
+    if (plSearchClear) plSearchClear.style.display = 'inline-flex';
+    result = tracks.filter(t => {
+      const title = (t.title || '').toLowerCase();
+      const artist = (t.artist || '').toLowerCase();
+      const album = (t.album || '').toLowerCase();
+      return title.includes(query) || artist.includes(query) || album.includes(query);
+    });
+  } else {
     if (plSearchClear) plSearchClear.style.display = 'none';
+  }
+
+  result = sortTracksByMode(result, sortMode);
+
+  if (!query && sortMode === 'default') {
+    state.currentFilteredPlaylistTracks = null;
     if (plFilterCount) plFilterCount.style.display = 'none';
     renderPlaylistTrackList(tracks, isLocal);
     return;
   }
 
-  if (plSearchClear) plSearchClear.style.display = 'inline-flex';
-  const filtered = tracks.filter(t => {
-    const title = (t.title || '').toLowerCase();
-    const artist = (t.artist || '').toLowerCase();
-    const album = (t.album || '').toLowerCase();
-    return title.includes(query) || artist.includes(query) || album.includes(query);
-  });
-
-  state.currentFilteredPlaylistTracks = filtered;
-
+  state.currentFilteredPlaylistTracks = result;
   if (plFilterCount) {
-    plFilterCount.style.display = 'inline-block';
-    plFilterCount.textContent = `${filtered.length} of ${tracks.length} tracks`;
+    if (query) {
+      plFilterCount.style.display = 'inline-block';
+      plFilterCount.textContent = `${result.length} of ${tracks.length} tracks`;
+    } else {
+      plFilterCount.style.display = 'none';
+    }
   }
 
-  renderPlaylistTrackList(filtered, isLocal, tracks.length);
+  renderPlaylistTrackList(result, isLocal, tracks.length);
+
+  if (!skipEnrich && sortMode !== 'default' && result.length > 0) {
+    enrichTracksForSort(result, sortMode, () => {
+      if ((document.getElementById('detail-playlist-sort-select')?.value || 'default') === sortMode) {
+        filterCurrentPlaylist(true);
+      }
+    });
+  }
 }
 
 function setupPlaylistFilter() {
   const plSearchInput = document.getElementById('detail-playlist-search-input');
   const plSearchClear = document.getElementById('detail-playlist-search-clear');
+  const plSortSelect = document.getElementById('detail-playlist-sort-select');
+
+  if (plSortSelect) {
+    plSortSelect.addEventListener('change', () => {
+      filterCurrentPlaylist();
+    });
+  }
 
   if (!plSearchInput) return;
 
@@ -6948,8 +7122,12 @@ function openPlaylistDetail(playlist, isLocal = false, skipBackgroundSync = fals
   }
 
   const plSearchInput = document.getElementById('detail-playlist-search-input');
+  const plSortSelect = document.getElementById('detail-playlist-sort-select');
   if (isDifferentPlaylist && plSearchInput) {
     plSearchInput.value = '';
+  }
+  if (isDifferentPlaylist && plSortSelect) {
+    plSortSelect.value = 'default';
   }
 
   filterCurrentPlaylist();
@@ -10403,6 +10581,16 @@ function initAppUpdaterUI() {
   }
 
   const APP_CHANGELOG = [
+    {
+      version: '3.1.19',
+      date: '2026-12-14',
+      title: 'Playlist & Artist Sorting Filters + Find Lyrics Improvements',
+      items: [
+        'Added Material 3 Expressive sorting dropdowns on Playlist and Artist pages: Default Order, Likes (High to Low / Low to High), Views (High to Low / Low to High), and Recently Released with background stats enrichment.',
+        'Fixed Find Lyrics search query stripping view/play counts (e.g. 7M, 4.3M views) from artist metadata.',
+        'Fixed Find Lyrics provider chips to display all providers with result counts and added timeouts so search never hangs.'
+      ]
+    },
     {
       version: '3.1.18',
       date: '2026-12-04',
