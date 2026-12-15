@@ -11523,6 +11523,14 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.21',
+      date: '2026-12-15',
+      title: 'Packaged Build Hotfix (Spotify Module)',
+      items: [
+        'Included spotify.js in the packaged app.asar build so Spotify Import & Sign-In load cleanly in the installed desktop app.'
+      ]
+    },
+    {
       version: '3.1.20',
       date: '2026-12-15',
       title: 'Rustle Liquid Glass UI, Kawarp Animated Backdrop, Spotify Import & Live Search',
