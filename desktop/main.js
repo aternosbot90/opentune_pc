@@ -43,6 +43,7 @@ if (process.platform === 'darwin' || process.platform === 'linux') {
 const streamService = require('./stream');
 const lyricsService = require('./lyrics');
 const ytMusic = require('./ytmusic');
+const spotifyService = require('./spotify');
 
 if (typeof streamService.setInnertubeProvider === 'function') {
   streamService.setInnertubeProvider(() => ytMusic.getInnertube(), () => ytMusic.getGuestInnertube());
@@ -302,11 +303,15 @@ ipcMain.handle('set-mini-player', (_event, arg) => {
   return { isMini: isMiniPlayerMode };
 });
 
-ipcMain.handle('preload-stream', async (_event, videoId) => {
+ipcMain.handle('preload-stream', async (_event, payload) => {
+  const videoId = typeof payload === 'object' && payload !== null && payload.id ? String(payload.id).trim() : String(payload || '').trim();
   if (!videoId) return false;
   try {
     const fn = streamService.getStreamUrl || streamService.getAudioStreamUrl;
-    await fn(videoId);
+    await fn(payload);
+    if (typeof streamService.prewarmStreamHead === 'function') {
+      streamService.prewarmStreamHead(payload).catch(() => {});
+    }
     return true;
   } catch (_) {
     return false;
@@ -393,8 +398,22 @@ ipcMain.handle('get-video-stream-url', async (_event, payload) => {
   if (!videoId) return { success: false, error: 'Missing track videoId' };
   try {
     let targetVideoId = videoId;
-    if (title && typeof ytMusic?.findOfficialMusicVideo === 'function') {
-      targetVideoId = await ytMusic.findOfficialMusicVideo(videoId, title, artist) || videoId;
+    let videoOffsetSec = 0;
+    if (typeof ytMusic?.getPairedMusicVideo === 'function') {
+      const paired = await Promise.race([
+        ytMusic.getPairedMusicVideo(videoId).catch(() => null),
+        new Promise((r) => setTimeout(() => r(null), 1500))
+      ]);
+      if (paired?.videoId) {
+        targetVideoId = paired.videoId;
+        videoOffsetSec = (Number(paired.offsetMs) || 0) / 1000;
+      }
+    }
+    if (targetVideoId === videoId && title && typeof ytMusic?.findOfficialMusicVideo === 'function') {
+      targetVideoId = await Promise.race([
+        ytMusic.findOfficialMusicVideo(videoId, title, artist).catch(() => videoId),
+        new Promise((r) => setTimeout(() => r(videoId), 2000))
+      ]) || videoId;
     }
     if (typeof streamService.getVideoStreamUrl === 'function') {
       let finalId = targetVideoId;
@@ -404,15 +423,19 @@ ipcMain.handle('get-video-stream-url', async (_event, payload) => {
       } catch (primaryErr) {
         if (finalId !== videoId) {
           finalId = videoId;
+          videoOffsetSec = 0;
           url = await streamService.getVideoStreamUrl({ id: finalId, resolution });
         } else {
           throw primaryErr;
         }
       }
       const videoAudioUrl = typeof streamService.getStreamUrl === 'function'
-        ? await streamService.getStreamUrl({ id: finalId, quality: 'high' }).catch(() => '')
+        ? await Promise.race([
+            streamService.getStreamUrl({ id: finalId, quality: 'high' }).catch(() => ''),
+            new Promise((r) => setTimeout(() => r(''), 350))
+          ])
         : '';
-      return { success: true, url, videoAudioUrl, resolvedVideoId: finalId };
+      return { success: true, url, videoAudioUrl, resolvedVideoId: finalId, videoOffsetSec };
     }
     return { success: false, error: 'Video stream service unavailable' };
   } catch (err) {
@@ -695,8 +718,141 @@ ipcMain.handle('cancel-google-device-auth', async () => {
   return { success: true };
 });
 
-// Embedded Web Window Sign-In (enhanced stealth headers)
+function getWebView2LoginExePath() {
+  const candidates = [
+    path.join(__dirname, 'bin', 'webview2-login.exe'),
+    path.join(process.resourcesPath || '', 'bin', 'webview2-login.exe')
+  ];
+  return candidates.find(p => p && fs.existsSync(p)) || null;
+}
+
+function parsePastedGoogleCookie(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return '';
+
+  // 1. Netscape cookies.txt
+  const netscapePairs = [];
+  let sawNetscape = false;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/^#HttpOnly_/, '');
+    if (line.startsWith('#') || !line.trim()) continue;
+    const fields = line.split('\t');
+    if (fields.length >= 7) {
+      sawNetscape = true;
+      const domain = fields[0].replace(/^\./, '').toLowerCase();
+      if (domain === 'youtube.com' || domain.endsWith('.youtube.com') || domain === 'google.com' || domain.endsWith('.google.com')) {
+        const name = fields[5].trim();
+        const value = fields[6].trim();
+        if (name) netscapePairs.push(`${name}=${value}`);
+      }
+    }
+  }
+  if (sawNetscape && netscapePairs.length > 0) {
+    return [...new Set(netscapePairs)].join('; ');
+  }
+
+  // 2. cURL or HTTP header block
+  const lines = text.split(/\r?\n/).map(l => l.trim());
+  let header = '';
+  for (let i = 0; i < lines.length; i++) {
+    let bare = lines[i].replace(/[\\^]+$/, '').trim();
+    bare = bare.replace(/^(?:-H|-b)\s+/, '');
+    bare = bare.replace(/^[\^'"$]+|[\^'"]+$/g, '');
+    const colonIdx = bare.indexOf(':');
+    if (colonIdx > 0 && bare.slice(0, colonIdx).trim().toLowerCase() === 'cookie') {
+      const val = bare.slice(colonIdx + 1).trim();
+      header = val || (lines[i + 1] || '');
+      break;
+    }
+    if (bare.toLowerCase() === 'cookie') {
+      header = lines[i + 1] || '';
+      break;
+    }
+    if (lines[i].startsWith('-b ')) {
+      header = bare;
+      break;
+    }
+  }
+  if (!header && lines.length === 1) {
+    header = lines[0];
+  }
+  if (header) {
+    const pairs = header
+      .split(';')
+      .map(kv => kv.trim())
+      .filter(kv => {
+        const eq = kv.indexOf('=');
+        return eq > 0 && !/\s/.test(kv.slice(0, eq));
+      })
+      .map(kv => kv.replace(/\^/g, '').trim());
+    if (pairs.length > 0) return pairs.join('; ');
+  }
+  return text;
+}
+
+async function completeCookieLogin(cookieString) {
+  if (typeof streamService.syncNetscapeCookies === 'function') {
+    try { streamService.syncNetscapeCookies(cookieString); } catch (_) {}
+  }
+  let profile = {
+    isLoggedIn: true,
+    name: 'Connected YouTube User',
+    email: '',
+    avatar: 'assets/icon.png'
+  };
+  try {
+    await ytMusic.getInnertube(cookieString);
+    const fetchedProfile = await ytMusic.getAccountProfile();
+    if (fetchedProfile && fetchedProfile.isLoggedIn) {
+      profile = fetchedProfile;
+    }
+  } catch (profileErr) {
+    console.warn('Profile fetch after cookie login notice:', profileErr.message);
+  }
+  ytMusic.saveSession({ cookie: cookieString, profile });
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('auth-changed', profile);
+  }
+  return profile;
+}
+
+// Embedded Web Window Sign-In (Uses native Windows Edge WebView2 like Rustle, with Electron fallback)
 ipcMain.handle('open-login-window', async () => {
+  const wv2Exe = process.platform === 'win32' ? getWebView2LoginExePath() : null;
+  if (wv2Exe) {
+    return new Promise((resolve) => {
+      const { spawn } = require('child_process');
+      const profileDir = path.join(os.tmpdir(), `opentune-wv2-${Date.now()}`);
+      const child = spawn(wv2Exe, [profileDir], { windowsHide: false });
+      let stdout = '';
+      child.stdout.on('data', (d) => { stdout += d.toString(); });
+      child.on('close', async () => {
+        // Clean up temporary WebView2 profile folder
+        setTimeout(() => {
+          try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (_) {}
+        }, 1000);
+
+        const lastLine = stdout.trim().split(/\r?\n/).pop() || '';
+        if (lastLine.startsWith('cookie ')) {
+          const cookieString = lastLine.slice('cookie '.length).trim();
+          if (cookieString) {
+            const profile = await completeCookieLogin(cookieString);
+            resolve({ success: true, profile });
+            return;
+          }
+        }
+        if (lastLine.startsWith('failed ')) {
+          resolve({ success: false, error: lastLine.slice('failed '.length).trim() });
+          return;
+        }
+        resolve({ success: false, cancelled: true });
+      });
+      child.on('error', (err) => {
+        resolve({ success: false, error: err.message });
+      });
+    });
+  }
+
   return new Promise((resolve) => {
     const authSession = session.fromPartition('persist:youtube_auth');
     authSession.setUserAgent(CHROME_USER_AGENT);
@@ -826,31 +982,241 @@ ipcMain.handle('open-login-window', async () => {
 
 ipcMain.handle('save-manual-cookie', async (_event, cookieString) => {
   try {
-    const clean = (cookieString || '').trim();
+    const clean = parsePastedGoogleCookie(cookieString);
     if (!clean) return { success: false, error: 'Cookie cannot be empty' };
 
-    if (typeof streamService.syncNetscapeCookies === 'function') {
-      streamService.syncNetscapeCookies(clean);
-    }
-    await ytMusic.getInnertube(clean);
-    let profile = await ytMusic.getAccountProfile();
-    if (!profile.isLoggedIn) {
-      profile = {
-        isLoggedIn: true,
-        name: 'Connected YouTube Account',
-        email: '',
-        avatar: 'assets/icon.png'
-      };
-    }
-
-    ytMusic.saveSession({ cookie: clean, profile });
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('auth-changed', profile);
-    }
+    const profile = await completeCookieLogin(clean);
     return { success: true, profile };
   } catch (err) {
     return { success: false, error: err.message };
+  }
+});
+
+// ---- Spotify Account Sign-In & Playlist/Liked Songs Import (ported from Rustle) ----
+function getSpotifySessionPath() {
+  return path.join(app.getPath('userData'), 'spotify-session.json');
+}
+
+function loadSpotifyCookie() {
+  try {
+    const p = getSpotifySessionPath();
+    if (!fs.existsSync(p)) return '';
+    const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return String(data?.spDc || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+function saveSpotifyCookie(spDc) {
+  try {
+    const p = getSpotifySessionPath();
+    if (!spDc) {
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    } else {
+      fs.writeFileSync(p, JSON.stringify({ spDc, savedAt: Date.now() }, null, 2));
+    }
+  } catch (_) {}
+}
+
+ipcMain.handle('spotify-get-session', async () => {
+  const spDc = loadSpotifyCookie();
+  if (!spDc) return { isLoggedIn: false, name: '', library: [] };
+  try {
+    const acct = await spotifyService.fetchSpotifyAccount(spDc, app.getPath('userData'));
+    return { isLoggedIn: true, name: acct.name || 'Spotify User', library: acct.library || [] };
+  } catch (err) {
+    if (err.code === 'SPOTIFY_SIGNED_OUT') saveSpotifyCookie('');
+    return { isLoggedIn: false, name: '', library: [], error: err.message };
+  }
+});
+
+ipcMain.handle('spotify-login-window', async () => {
+  return new Promise((resolve) => {
+    const authSession = session.fromPartition('persist:spotify_auth');
+    authSession.setUserAgent(CHROME_USER_AGENT);
+
+    const win = new BrowserWindow({
+      width: 500,
+      height: 720,
+      parent: mainWindow || undefined,
+      modal: true,
+      title: 'Spotify - Sign In',
+      backgroundColor: '#121214',
+      autoHideMenuBar: true,
+      webPreferences: {
+        partition: 'persist:spotify_auth',
+        nodeIntegration: false,
+        contextIsolation: true
+      }
+    });
+
+    win.webContents.setUserAgent(CHROME_USER_AGENT);
+    win.loadURL('https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F');
+
+    let done = false;
+    async function checkSpotifyCookies() {
+      if (done || win.isDestroyed()) return;
+      try {
+        const url = win.webContents.getURL() || '';
+        if (!url.includes('open.spotify.com')) return;
+        const cookies = await authSession.cookies.get({ url: 'https://open.spotify.com' });
+        const spDc = cookies.find(c => c.name === 'sp_dc' && c.value)?.value;
+        if (!spDc) return;
+
+        done = true;
+        saveSpotifyCookie(spDc);
+        let acct = { name: 'Spotify User', library: [] };
+        try {
+          acct = await spotifyService.fetchSpotifyAccount(spDc, app.getPath('userData'));
+        } catch (_) {}
+        if (!win.isDestroyed()) win.close();
+        resolve({ success: true, isLoggedIn: true, name: acct.name, library: acct.library });
+      } catch (_) {}
+    }
+
+    win.webContents.on('did-navigate', checkSpotifyCookies);
+    win.webContents.on('did-navigate-in-page', checkSpotifyCookies);
+    win.webContents.on('did-finish-load', checkSpotifyCookies);
+
+    const timer = setInterval(() => {
+      if (done || win.isDestroyed()) clearInterval(timer);
+      else checkSpotifyCookies();
+    }, 1000);
+
+    win.on('closed', () => {
+      clearInterval(timer);
+      if (!done) resolve({ success: false, cancelled: true });
+    });
+  });
+});
+
+ipcMain.handle('spotify-login-cookie', async (_event, rawCookie) => {
+  try {
+    const spDc = spotifyService.parseSpotifyCookie(rawCookie);
+    if (!spDc) return { success: false, error: 'Could not find sp_dc cookie in pasted text.' };
+    const acct = await spotifyService.fetchSpotifyAccount(spDc, app.getPath('userData'));
+    saveSpotifyCookie(spDc);
+    return { success: true, isLoggedIn: true, name: acct.name, library: acct.library };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('spotify-logout', async () => {
+  saveSpotifyCookie('');
+  try {
+    await session.fromPartition('persist:spotify_auth').clearStorageData();
+  } catch (_) {}
+  return { success: true };
+});
+
+ipcMain.handle('spotify-import-source', async (event, payload) => {
+  try {
+    const { linkOrId = '', sourceType = '' } = payload || {};
+    const spDc = loadSpotifyCookie();
+    const dataDir = app.getPath('userData');
+    const sendProgress = (data) => {
+      try { event.sender.send('spotify-import-progress', data); } catch (_) {}
+    };
+
+    sendProgress({ phase: 'fetching', done: 0, total: 0, matchedCount: 0, title: 'Reading Spotify playlist...' });
+
+    const src = sourceType === 'liked'
+      ? { type: 'liked', id: 'liked' }
+      : spotifyService.parseSpotifySource(linkOrId);
+
+    const spData = src.type === 'liked'
+      ? await spotifyService.fetchSpotifyLiked(spDc, dataDir)
+      : await spotifyService.fetchSpotifyPlaylist(src.id, spDc, dataDir);
+
+    const spTracks = spData.tracks || [];
+    const total = spTracks.length;
+    const matched = new Array(total).fill(null);
+    let doneCount = 0;
+    let matchedCount = 0;
+    let cursor = 0;
+
+    async function matchOne(idx) {
+      const st = spTracks[idx];
+      const q = `${st.name} ${st.artists[0] || ''}`.trim();
+      try {
+        const res = await ytMusic.search(q, 'song');
+        const list = res?.items || [];
+        let best = list[0] || null;
+        if (st.durationSec > 0 && list.length > 1) {
+          const parseDur = (d) => {
+            const parts = String(d || '').split(':').map(Number);
+            if (parts.length === 2) return parts[0] * 60 + parts[1];
+            if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+            return 0;
+          };
+          const close = list.slice(0, 4).find(cand => {
+            const cd = parseDur(cand.duration);
+            return cd > 0 && Math.abs(cd - st.durationSec) <= 8;
+          });
+          if (close) best = close;
+        }
+        if (best && best.id) {
+          matched[idx] = {
+            ...best,
+            thumbnail: best.thumbnail || st.art || 'assets/icon.png'
+          };
+          matchedCount++;
+        }
+      } catch (_) {}
+      doneCount++;
+      sendProgress({ phase: 'matching', done: doneCount, total, matchedCount, title: st.name });
+    }
+
+    const workers = Array.from({ length: Math.min(4, total) }, async () => {
+      while (cursor < total) {
+        const idx = cursor++;
+        await matchOne(idx);
+      }
+    });
+    await Promise.all(workers);
+
+    const finalTracks = matched.filter(Boolean);
+    return {
+      success: true,
+      name: spData.name,
+      thumbnail: spData.art || finalTracks[0]?.thumbnail || 'assets/icon.png',
+      tracks: finalTracks,
+      total,
+      skipped: spData.skipped || 0,
+      unmatched: total - finalTracks.length
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Privacy-preserving SponsorBlock segments lookup (ported from Rustle)
+ipcMain.handle('get-sponsorblock-segments', async (_event, videoId) => {
+  const cleanId = String(videoId || '').trim();
+  if (!cleanId) return [];
+  try {
+    const crypto = require('crypto');
+    const prefix = crypto.createHash('sha256').update(cleanId).digest('hex').slice(0, 4);
+    const categories = encodeURIComponent(JSON.stringify(['music_offtopic', 'sponsor', 'selfpromo', 'interaction']));
+    const url = `https://sponsor.ajay.app/api/skipSegments/${prefix}?categories=${categories}&actionType=skip`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (res.status === 404 || !res.ok) return [];
+    const videos = await res.json();
+    if (!Array.isArray(videos)) return [];
+    const match = videos.find(v => v.videoID === cleanId);
+    if (!match || !Array.isArray(match.segments)) return [];
+    return match.segments
+      .filter(s => s.actionType === 'skip' && Array.isArray(s.segment) && s.segment[1] > s.segment[0] + 0.5)
+      .map(s => ({
+        start: Number(s.segment[0]),
+        end: Number(s.segment[1]),
+        videoDuration: Number(s.videoDuration || 0)
+      }))
+      .sort((a, b) => a.start - b.start);
+  } catch (_) {
+    return [];
   }
 });
 

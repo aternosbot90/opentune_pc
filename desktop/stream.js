@@ -631,6 +631,24 @@ function ensureStreamProxy() {
         let rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes) : await getRawStreamUrl(videoId, reqQuality, isForceRefresh);
         const range = req.headers.range || 'bytes=0-';
 
+        // Instant 0ms head-chunk serve from prewarmStreamHead cache
+        if (!isVideoReq && !isForceRefresh && range === 'bytes=0-') {
+          const cachedHead = streamHeadCache.get(`play_${reqQuality}:${videoId}`);
+          if (cachedHead && cachedHead.expireAt > Date.now() && cachedHead.buf?.length > 0) {
+            const headHeaders = {
+              'Content-Type': cachedHead.contentType,
+              'Content-Length': String(cachedHead.buf.length),
+              'Accept-Ranges': 'bytes',
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges'
+            };
+            if (cachedHead.contentRange) headHeaders['Content-Range'] = cachedHead.contentRange;
+            res.writeHead(cachedHead.status || 206, headHeaders);
+            res.end(cachedHead.buf);
+            return;
+          }
+        }
+
         let gvRes = await fetch(rawUrl, {
           headers: {
             'Range': range,
@@ -768,11 +786,80 @@ function normalizeVideoResolution(res) {
   return '720';
 }
 
+async function extractVideoViaVisionOS(videoId, maxHeight = 720) {
+  const cacheKey = `vid_${maxHeight}:${videoId}`;
+  const now = Date.now();
+  const cached = streamCache.get(cacheKey);
+  if (cached && cached.expireAt > now && cached.url) {
+    return cached.url;
+  }
+  const body = JSON.stringify({
+    context: {
+      client: {
+        clientName: 'VISIONOS',
+        clientVersion: '1.02',
+        deviceMake: 'Apple',
+        deviceModel: 'RealityDevice17,1',
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+        osName: 'visionOS',
+        osVersion: '26.5.23O471',
+        hl: 'en',
+        gl: 'US',
+      }
+    },
+    videoId,
+    contentCheckOk: true,
+    racyCheckOk: true
+  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-YouTube-Client-Name': '101',
+        'X-YouTube-Client-Version': '1.02',
+        'Origin': 'https://www.youtube.com',
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+      },
+      body,
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`VISIONOS player HTTP ${res.status}`);
+    const data = await res.json();
+    const formats = Array.isArray(data?.streamingData?.adaptiveFormats) ? data.streamingData.adaptiveFormats : [];
+    const candidates = formats
+      .filter((f) => f && f.url && typeof f.mimeType === 'string' && f.mimeType.startsWith('video/mp4') && f.mimeType.includes('avc1'))
+      .filter((f) => Number(f.height) > 0 && Number(f.height) <= maxHeight && (Number(f.height) <= 720 || !f.fps || Number(f.fps) <= 30))
+      .sort((a, b) => (Number(b.height) - Number(a.height)) || ((Number(a.fps) || 30) - (Number(b.fps) || 30)));
+    const picked = candidates[0];
+    if (!picked?.url) throw new Error('No H.264 stream in VISIONOS response');
+    streamCache.set(cacheKey, { url: picked.url, expireAt: now + 45 * 60 * 1000 });
+
+    // Also cache the paired audio stream from the same VISIONOS response so videoAudioUrl resolves in 0ms
+    const audioPick = formats
+      .filter((f) => f && f.url && typeof f.mimeType === 'string' && (f.mimeType.startsWith('audio/mp4') || f.mimeType.startsWith('audio/webm')))
+      .sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0))[0];
+    if (audioPick?.url) {
+      streamCache.set(`play_high:${videoId}`, { url: audioPick.url, expireAt: now + 45 * 60 * 1000 });
+    }
+    return picked.url;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function getRawVideoStreamUrl(rawTarget, resolution = '720', skipInnertube = false) {
   const videoId = typeof rawTarget === 'object' && rawTarget !== null && rawTarget.id ? String(rawTarget.id).trim() : String(rawTarget || '').trim();
   const resNum = normalizeVideoResolution(
     typeof rawTarget === 'object' && rawTarget !== null && rawTarget.resolution ? rawTarget.resolution : resolution
   );
+  if (!skipInnertube) {
+    try {
+      return await extractVideoViaVisionOS(videoId, Number(resNum) || 720);
+    } catch (_) {}
+  }
   const formatSelector = `bestvideo[height<=${resNum}][vcodec^=avc1][protocol^=http]/bestvideo[height<=${resNum}][ext=mp4][protocol^=http]/best[height<=${resNum}][ext=mp4][protocol^=http]/bestvideo[height<=${resNum}][protocol^=http]/best[height<=${resNum}][protocol^=http]/bestvideo[height<=${resNum}]/best[height<=${resNum}]/best`;
   return extractStreamUrlWithFormat(videoId, formatSelector, `vid_${resNum}`, `res:${resNum}`, 'high', skipInnertube);
 }
@@ -876,6 +963,47 @@ async function resolveStreamBySearch(query) {
   });
 }
 
+const streamHeadCache = new Map();
+
+async function prewarmStreamHead(rawTarget) {
+  const videoId = typeof rawTarget === 'object' && rawTarget !== null && rawTarget.id ? String(rawTarget.id).trim() : String(rawTarget || '').trim();
+  const q = normalizeAudioQuality(typeof rawTarget === 'object' && rawTarget !== null ? rawTarget.quality : '');
+  if (!videoId) return false;
+  const headKey = `play_${q}:${videoId}`;
+  const now = Date.now();
+  if (streamHeadCache.has(headKey) && streamHeadCache.get(headKey).expireAt > now) return true;
+  try {
+    const rawUrl = await getRawStreamUrl(videoId, q);
+    const res = await fetch(rawUrl, {
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        'Range': 'bytes=0-262143',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+        'Referer': 'https://music.youtube.com/'
+      }
+    });
+    if (res.ok || res.status === 206) {
+      const ab = await res.arrayBuffer();
+      const buf = Buffer.from(ab);
+      if (buf.length > 0) {
+        if (streamHeadCache.size >= 10) {
+          const oldest = streamHeadCache.keys().next().value;
+          if (oldest) streamHeadCache.delete(oldest);
+        }
+        streamHeadCache.set(headKey, {
+          buf,
+          status: res.status,
+          contentType: res.headers.get('content-type') || 'audio/mp4',
+          contentRange: res.headers.get('content-range') || '',
+          expireAt: Date.now() + 10 * 60 * 1000
+        });
+        return true;
+      }
+    }
+  } catch (_) {}
+  return false;
+}
+
 module.exports = {
   getStreamUrl,
   getVideoStreamUrl,
@@ -893,5 +1021,6 @@ module.exports = {
   getNetscapeCookiesFile,
   getAudioCacheDir,
   findCachedAudioFile,
+  prewarmStreamHead,
   setInnertubeProvider
 };

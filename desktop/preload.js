@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
   getTrackComments: (payload) => ipcRenderer.invoke('get-track-comments', payload),
   getMoreTrackComments: (videoId) => ipcRenderer.invoke('get-more-track-comments', videoId),
   postTrackComment: (videoId, text, meta = {}) => ipcRenderer.invoke('post-track-comment', { videoId, text, ...meta }),
+  getSponsorBlockSegments: (videoId) => ipcRenderer.invoke('get-sponsorblock-segments', videoId),
 
   // Playback & Lyrics
   getStreamUrl: (videoId) => ipcRenderer.invoke('get-stream-url', videoId),
@@ -76,6 +77,18 @@ contextBridge.exposeInMainWorld('api', {
   createYtPlaylist: (payload) => ipcRenderer.invoke('create-yt-playlist', payload),
   addToYtPlaylist: (payload) => ipcRenderer.invoke('add-to-yt-playlist', payload),
   removeFromYtPlaylist: (payload) => ipcRenderer.invoke('remove-from-yt-playlist', payload),
+
+  // Spotify Import & Sign-In
+  spotifyGetSession: () => ipcRenderer.invoke('spotify-get-session'),
+  spotifyLoginWindow: () => ipcRenderer.invoke('spotify-login-window'),
+  spotifyLoginCookie: (rawCookie) => ipcRenderer.invoke('spotify-login-cookie', rawCookie),
+  spotifyLogout: () => ipcRenderer.invoke('spotify-logout'),
+  spotifyImportSource: (payload) => ipcRenderer.invoke('spotify-import-source', payload),
+  onSpotifyImportProgress: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('spotify-import-progress', listener);
+    return () => ipcRenderer.removeListener('spotify-import-progress', listener);
+  },
 
   // In-App Auto Updates (Windows & macOS)
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),

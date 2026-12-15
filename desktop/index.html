@@ -148,6 +148,10 @@
     <div class="main-wrapper">
       <!-- Left Sidebar Navigation -->
       <nav class="sidebar">
+        <button type="button" id="rustle-sidebar-search-btn" class="rustle-sidebar-search-pill" title="Search (Ctrl+K)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <span>Search</span>
+        </button>
         <div class="sidebar-nav">
         <m3e-nav-rail id="sidebar-rail" class="sidebar-rail" mode="expanded">
           <m3e-nav-item class="nav-item active" data-view="home" title="Home" aria-label="Home" selected><svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg><span class="nav-label">Home</span></m3e-nav-item>
@@ -160,6 +164,20 @@
           <m3e-nav-item class="nav-item" data-view="stats" title="Stats & Insights" aria-label="Stats & Insights"><svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z" /></svg><span class="nav-label">Stats & Insights</span></m3e-nav-item>
           <m3e-nav-item class="nav-item" data-view="settings" title="Settings" aria-label="Settings"><svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg><span class="nav-label">Settings</span></m3e-nav-item>
         </m3e-nav-rail>
+          <div id="rustle-sidebar-playlists" class="rustle-sidebar-playlists">
+            <div class="rustle-sidebar-pl-header">
+              <span>PLAYLISTS</span>
+              <div class="rustle-sidebar-pl-actions">
+                <button type="button" id="rustle-sidebar-add-playlist" class="rustle-sidebar-pl-add" title="Create Playlist" aria-label="Create Playlist">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                </button>
+                <button type="button" id="rustle-sidebar-pl-toggle" class="rustle-sidebar-pl-add" title="Toggle Playlists" aria-label="Toggle Playlists">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+                </button>
+              </div>
+            </div>
+            <div id="rustle-sidebar-playlist-items" class="rustle-sidebar-pl-items"></div>
+          </div>
         </div>
 
         <!-- User / Login Box & Global Download Status in Sidebar -->
@@ -509,6 +527,11 @@
                   <path
                     d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z" />
                 </svg> Import by Link / ID
+              </m3e-button>
+              <m3e-button id="btn-import-spotify-open" class="btn-subtle spotify-action-btn" variant="tonal">
+                <svg slot="icon" class="btn-svg-icon" viewBox="0 0 24 24" fill="#1ed760">
+                  <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.58 14.42c-.18.3-.57.4-.86.21-2.37-1.45-5.35-1.78-8.86-.97a.62.62 0 1 1-.27-1.22c3.84-.88 7.13-.5 9.78 1.12.3.18.4.57.21.86zm1.22-2.72c-.22.36-.7.48-1.06.25-2.71-1.67-6.85-2.15-10.06-1.18a.75.75 0 0 1-.44-1.44c3.67-1.11 8.23-.58 11.33 1.32.36.22.48.7.23 1.05zm.11-2.83C14.66 8.94 9.3 8.76 6.2 9.7a.9.9 0 0 1-.52-1.72c3.56-1.08 9.48-.87 13.21 1.35a.9.9 0 0 1-.98 1.54z"/>
+                </svg> Import from Spotify
               </m3e-button>
               <m3e-button id="btn-sync-yt-playlists" class="btn-subtle" title="Refresh and Synchronize YouTube Music Playlists" variant="tonal">
                 <svg slot="icon" class="btn-svg-icon" viewBox="0 0 24 24" fill="currentColor">
@@ -1029,6 +1052,37 @@
             </div></m3e-card>
           </div>
 
+          <div class="rustle-settings-tabs" id="rustle-settings-tabs" role="tablist" aria-label="Settings Categories">
+            <button type="button" class="rustle-settings-tab active" data-settings-cat="all" role="tab">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+              <span>General</span>
+            </button>
+            <button type="button" class="rustle-settings-tab" data-settings-cat="account" role="tab">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
+              <span>Account</span>
+            </button>
+            <button type="button" class="rustle-settings-tab" data-settings-cat="appearance" role="tab">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8z"/></svg>
+              <span>Appearance</span>
+            </button>
+            <button type="button" class="rustle-settings-tab" data-settings-cat="player" role="tab">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 9H7V9h10v2zm-4 4H7v-2h6v2zm4-8H7V5h10v2z"/></svg>
+              <span>Player &amp; Lyrics</span>
+            </button>
+            <button type="button" class="rustle-settings-tab" data-settings-cat="audio" role="tab">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1a9 9 0 0 0-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h3c1.66 0 3-1.34 3-3v-7a9 9 0 0 0-9-9z"/></svg>
+              <span>Sound</span>
+            </button>
+            <button type="button" class="rustle-settings-tab" data-settings-cat="aod" role="tab">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+              <span>Always On</span>
+            </button>
+            <button type="button" class="rustle-settings-tab" data-settings-cat="storage" role="tab">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+              <span>Storage</span>
+            </button>
+          </div>
+
           <div class="settings-search-row">
             <div class="settings-search-box">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1089,6 +1143,18 @@
                   <m3e-button id="btn-settings-save-cookie" class="btn-subtle" variant="tonal">Save &amp; Connect Cookie</m3e-button>
                 </div>
               </div>
+
+              <div class="setting-row">
+                <div class="setting-label-col">
+                  <div class="setting-label" id="settings-spotify-name">Spotify Import &amp; Account</div>
+                  <div class="setting-desc" id="settings-spotify-desc">Import public Spotify playlists by link, or sign in to Spotify to transfer your Liked Songs and private playlists.</div>
+                </div>
+                <div class="setting-control-col" style="gap: 8px; flex-wrap: wrap;">
+                  <m3e-button id="btn-settings-spotify-import" class="btn-subtle" variant="tonal">Import from Spotify</m3e-button>
+                  <m3e-button id="btn-settings-spotify-login" class="btn-primary-action" variant="filled">Sign In to Spotify</m3e-button>
+                  <m3e-button id="btn-settings-spotify-logout" class="btn-subtle" style="display: none;" variant="tonal">Disconnect</m3e-button>
+                </div>
+              </div>
             </div>
 
             <!-- Group 1: Appearance, Colors & Layout -->
@@ -1103,6 +1169,18 @@
 
               <div class="setting-row">
                 <div class="setting-label-col">
+                  <div class="setting-label">Quick Experience Switch</div>
+                  <div class="setting-desc">Switch instantly between OpenTune's Material 3 Expressive look and Rustle's Apple Music Liquid Glass interface (keeping all OpenTune features).</div>
+                </div>
+                <div class="setting-control-col" style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <m3e-button id="btn-exp-opentune" class="btn-subtle btn-compact" type="button" variant="tonal" size="extra-small">OpenTune Expressive</m3e-button>
+                  <m3e-button id="btn-exp-rustle" class="btn-subtle btn-compact" type="button" variant="tonal" size="extra-small">Rustle Liquid Glass</m3e-button>
+                  <m3e-button id="btn-exp-rustle-black" class="btn-subtle btn-compact" type="button" variant="tonal" size="extra-small">Rustle Black</m3e-button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label-col">
                   <div class="setting-label">UI Design &amp; Aesthetic Style</div>
                   <div class="setting-desc">Choose your visual aesthetic: iPhone iOS Glass, Frosted Glassmorphism,
                     Liquid Refraction, Tactile Skeuomorphism, Cyberpunk Neon, or Material 3.</div>
@@ -1110,6 +1188,8 @@
                 <div class="setting-control-col">
                   <m3e-form-field variant="filled" class="setting-select-field" hide-subscript="always"><m3e-select id="setting-ui-theme-style">
                     <m3e-option value="default">Material 3 Expressive (Default)</m3e-option>
+                    <m3e-option value="rustle">Rustle (Apple Music Liquid Glass)</m3e-option>
+                    <m3e-option value="rustle-black">Rustle Black (OLED Liquid Glass)</m3e-option>
                     <m3e-option value="ios-glass">Apple iOS Style UI Glass</m3e-option>
                     <m3e-option value="glassmorphism">Glassmorphism (Frosted Glass)</m3e-option>
                     <m3e-option value="liquid-glass">Liquid Glass Refraction</m3e-option>
@@ -1300,6 +1380,19 @@
                   <m3e-switch id="setting-compact-sidebar" icons="selected"></m3e-switch>
                 </div>
               </div>
+
+              <div class="setting-item" data-search="sidebar style rustle floating glass apple music navigation">
+                <div class="setting-info">
+                  <div class="setting-title">Left Sidebar Style</div>
+                  <div class="setting-desc">Switch between OpenTune's Material 3 navigation rail and Rustle's floating Apple Music Liquid Glass sidebar.</div>
+                </div>
+                <div class="setting-control-col">
+                  <m3e-select id="setting-sidebar-style" variant="outlined">
+                    <m3e-option value="default">Material 3 Expressive (Default)</m3e-option>
+                    <m3e-option value="rustle">Rustle Floating Glass</m3e-option>
+                  </m3e-select>
+                </div>
+              </div>
             </div>
 
             <!-- Group 2: Player Design & Synced Lyrics -->
@@ -1332,6 +1425,7 @@
                 <div class="setting-control-col">
                   <m3e-form-field variant="filled" class="setting-select-field" hide-subscript="always"><m3e-select id="setting-player-design">
                     <m3e-option value="expressive">Material 3 Expressive</m3e-option>
+                    <m3e-option value="rustle">Rustle (macOS Liquid Glass)</m3e-option>
                     <m3e-option value="apple">Apple Music Style</m3e-option>
                     <m3e-option value="cinematic">Cinematic Immersion</m3e-option>
                     <m3e-option value="classic">Classic M3 Card</m3e-option>
@@ -1654,6 +1748,16 @@
                 </div>
                 <div class="setting-control-col">
                   <m3e-switch id="setting-skip-silence" icons="selected"></m3e-switch>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label-col">
+                  <div class="setting-label">SponsorBlock (Music Videos)</div>
+                  <div class="setting-desc">Automatically skips non-music intros, skits, and promos in music videos.</div>
+                </div>
+                <div class="setting-control-col">
+                  <m3e-switch id="setting-sponsorblock" icons="selected"></m3e-switch>
                 </div>
               </div>
 
@@ -2340,8 +2444,7 @@
           <!-- Pane 2: Embedded Window -->
           <div id="pane-auth-webview" class="auth-pane" style="display: none;">
             <p style="color: var(--text-secondary); font-size: 0.86rem; margin-bottom: 20px; line-height: 1.5;">
-              Launches an in-app browser window loading YouTube Music with stealth user-agent headers. Note that Google
-              accounts with strict 2FA or passkeys may still request normal browser sign-in.
+              Opens a native Windows Edge WebView2 sign-in window (Rustle-style) for Google &amp; YouTube Music, capturing your full session cookies automatically once signed in.
             </p>
 
             <m3e-button id="modal-google-signin-btn" class="btn-primary-action" style="width: 100%; justify-content: center; margin-bottom: 16px;" variant="filled">
@@ -2512,6 +2615,58 @@
           </div>
         </div>
       
+    </m3e-dialog>
+
+    <!-- Import from Spotify Modal -->
+    <m3e-dialog id="spotify-import-modal" class="app-dialog">
+      <div slot="header" class="modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="#1ed760" aria-hidden="true">
+            <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.58 14.42c-.18.3-.57.4-.86.21-2.37-1.45-5.35-1.78-8.86-.97a.62.62 0 1 1-.27-1.22c3.84-.88 7.13-.5 9.78 1.12.3.18.4.57.21.86zm1.22-2.72c-.22.36-.7.48-1.06.25-2.71-1.67-6.85-2.15-10.06-1.18a.75.75 0 0 1-.44-1.44c3.67-1.11 8.23-.58 11.33 1.32.36.22.48.7.23 1.05zm.11-2.83C14.66 8.94 9.3 8.76 6.2 9.7a.9.9 0 0 1-.52-1.72c3.56-1.08 9.48-.87 13.21 1.35a.9.9 0 0 1-.98 1.54z"/>
+          </svg>
+          <h3>Import Music from Spotify</h3>
+        </div>
+        <m3e-icon-button id="spotify-import-modal-close" class="drawer-close-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></m3e-icon-button>
+      </div>
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="spotify-acct-bar">
+          <div class="spotify-acct-meta">
+            <div class="spotify-acct-title" id="spotify-modal-acct-name">Not signed in to Spotify</div>
+            <div class="spotify-acct-sub" id="spotify-modal-acct-sub">Public playlist links work without login. Sign in to import Liked Songs &amp; private playlists.</div>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <m3e-button id="spotify-modal-login-btn" class="btn-primary-action" type="button" variant="filled" size="small">Sign In</m3e-button>
+            <m3e-button id="spotify-modal-logout-btn" class="btn-subtle" type="button" variant="tonal" size="small" style="display: none;">Sign Out</m3e-button>
+          </div>
+        </div>
+
+        <div id="spotify-library-wrap" style="display: none;">
+          <div style="font-size: 0.78rem; font-weight: 600; opacity: 0.7; margin-bottom: 6px;">YOUR SPOTIFY LIBRARY</div>
+          <div id="spotify-library-list" class="spotify-library-list"></div>
+        </div>
+
+        <m3e-form-field variant="outlined" hide-subscript="always" class="app-field">
+          <label slot="label" for="spotify-import-link-input">Spotify Playlist Link or ID</label>
+          <input type="text" id="spotify-import-link-input" placeholder="https://open.spotify.com/playlist/...">
+        </m3e-form-field>
+
+        <m3e-form-field variant="outlined" hide-subscript="always" class="app-field">
+          <label slot="label" for="spotify-import-name-input">OpenTune Playlist Name (optional)</label>
+          <input type="text" id="spotify-import-name-input" placeholder="Auto-filled from Spotify">
+        </m3e-form-field>
+
+        <div id="spotify-import-progress-wrap" style="display: none;">
+          <div id="spotify-import-status" style="font-size: 0.84rem; margin-bottom: 6px; color: var(--text-secondary);"></div>
+          <div class="spotify-progress-bar">
+            <div id="spotify-import-progress-fill" class="spotify-progress-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <m3e-button id="spotify-import-cancel-btn" class="btn-subtle" type="button" variant="text">Close</m3e-button>
+          <m3e-button id="spotify-import-start-btn" class="btn-primary-action" type="button" variant="filled">Import to OpenTune</m3e-button>
+        </div>
+      </div>
     </m3e-dialog>
 
     <!-- Add to Playlist Modal -->
@@ -2761,7 +2916,9 @@
 
     <!-- Expanded Now Playing Sheet (Slides Up From Bottom Bar) -->
     <div id="now-playing-fullscreen" class="now-playing-fullscreen" style="display: none;">
-      <div id="np-ambient-bg" class="np-ambient-bg"></div>
+      <div id="np-ambient-bg" class="np-ambient-bg">
+        <canvas id="np-kawarp-canvas" class="np-kawarp-canvas" aria-hidden="true"></canvas>
+      </div>
       <div class="np-sheet-grabber" aria-hidden="true"><span></span></div>
       <div class="now-playing-topbar">
         <m3e-button id="btn-collapse-now-playing" class="btn-subtle" title="Collapse Now Playing" variant="tonal">
@@ -2901,6 +3058,12 @@
           <div id="np-lyrics-content" class="lyrics-container">
             <div class="lyrics-empty">No lyrics loaded for this track.</div>
           </div>
+          <m3e-button id="np-best-part-btn" class="lyrics-resync-pill" type="button" style="display: none; right: 126px;" title="Jump to chorus / best part of the song" variant="tonal" size="extra-small">
+            <svg slot="icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2l2.4 7.4h7.6l-6 4.6 2.3 7-6.3-4.6-6.3 4.6 2.3-7-6-4.6h7.6z"/>
+            </svg>
+            Best Part
+          </m3e-button>
           <m3e-button id="np-lyrics-resync-btn" class="lyrics-resync-pill" type="button" style="display: none;" title="Jump back to currently singing lyric" variant="tonal" size="extra-small">
             <svg slot="icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
               <path
@@ -2986,6 +3149,7 @@
                 <div class="progress-thumb"></div>
               </div>
             </div>
+            <button type="button" id="np-timeline-codec-pill" class="np-timeline-codec-pill" title="View Audio & Song Info">OPUS 160 kbps</button>
             <span id="np-time-total" class="time-label">0:00</span>
           </div>
 
@@ -3020,6 +3184,18 @@
               </svg>
               <span id="np-repeat-one-badge" class="repeat-one-badge">1</span>
             </m3e-icon-button>
+          </div>
+
+          <div id="np-volume-row" class="np-volume-row">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M7 9v6h4l5 5V4l-5 5H7z" />
+            </svg>
+            <div id="np-volume-track" class="volume-track" title="Volume">
+              <div id="np-volume-fill" class="volume-fill" style="width: 100%;"></div>
+            </div>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+            </svg>
           </div>
 
           <div class="np-bottom-actions">

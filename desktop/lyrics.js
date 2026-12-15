@@ -69,10 +69,19 @@ function sanitizeTrack(trackName) {
 
 function isTrackTitleMatch(queryTitle, candidateTitle) {
   if (!queryTitle || !candidateTitle) return false;
-  const q = String(queryTitle).toLowerCase().replace(/[^a-z0-9]/g, '');
-  const c = String(candidateTitle).toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (!q || !c) return false;
-  return q.includes(c) || c.includes(q);
+  const norm = (s) => String(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\u0900-\u097F\u0A00-\u0A7F]+/g, ' ').trim();
+  const qStr = norm(queryTitle);
+  const cStr = norm(candidateTitle);
+  if (!qStr || !cStr) return false;
+  const qCompact = qStr.replace(/\s+/g, '');
+  const cCompact = cStr.replace(/\s+/g, '');
+  if (qCompact.includes(cCompact) || cCompact.includes(qCompact)) return true;
+  const qWords = qStr.split(/\s+/).filter(Boolean);
+  const cWords = new Set(cStr.split(/\s+/).filter(Boolean));
+  if (qWords.length === 0 || cWords.size === 0) return false;
+  let overlap = 0;
+  for (const w of qWords) if (cWords.has(w)) overlap++;
+  return overlap / Math.max(qWords.length, cWords.size) >= 0.65;
 }
 
 let lyricsInnertubeProvider = null;
@@ -300,6 +309,37 @@ async function fetchYouTubeMusicLyrics(videoId, trackName = '', artistName = '')
   }
 }
 
+async function fetchSimpMusicLyrics(videoId) {
+  if (!videoId) return [];
+  try {
+    const res = await fetch(`https://api-lyrics.simpmusic.org/v1/${encodeURIComponent(videoId)}`, {
+      headers: { 'User-Agent': 'OpenTune/3.1.19' },
+      signal: AbortSignal.timeout(5500)
+    });
+    if (!res.ok) return [];
+    const payload = await res.json();
+    const list = Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload) ? payload : []);
+    return list.map((item, idx) => {
+      const synced = item.syncedLyrics || item.lrc || '';
+      const plain = item.plainLyrics || item.plainLyric || stripLrcTimestamps(synced);
+      if (!synced && !plain) return null;
+      return {
+        id: `simpmusic:${videoId}:${idx}`,
+        provider: 'SimpMusic',
+        trackName: item.songTitle || item.title || '',
+        artistName: item.artistName || item.artist || '',
+        albumName: item.albumName || '',
+        duration: Number(item.durationSeconds || item.duration) || 0,
+        hasSynced: Boolean(synced),
+        syncedLyrics: synced,
+        plainLyrics: plain
+      };
+    }).filter(Boolean);
+  } catch (_) {
+    return [];
+  }
+}
+
 async function getLyrics(trackName, artistName, durationSec, videoId = '') {
   const cleanTrack = sanitizeTrack(trackName) || (trackName || '').trim();
   const cleanArtist = sanitizeArtist(artistName) || (artistName || '').trim();
@@ -315,7 +355,8 @@ async function getLyrics(trackName, artistName, durationSec, videoId = '') {
       query.set('duration', Math.round(Number(durationSec)));
     }
 
-    let res = await fetch(`https://lrclib.net/api/get?${query.toString()}`, { signal: AbortSignal.timeout(5500) });
+    const lrclibHeaders = { 'User-Agent': 'OpenTune/3.1.19 (https://github.com/opentune)' };
+    let res = await fetch(`https://lrclib.net/api/get?${query.toString()}`, { headers: lrclibHeaders, signal: AbortSignal.timeout(5500) });
     if (res.ok) {
       const data = await res.json();
       if (data.syncedLyrics) {
@@ -330,26 +371,47 @@ async function getLyrics(trackName, artistName, durationSec, videoId = '') {
       }
     }
 
-    const searchRes = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(cleanTrack + ' ' + cleanArtist)}`, { signal: AbortSignal.timeout(5500) });
-    if (searchRes.ok) {
-      const items = await searchRes.json();
-      if (Array.isArray(items) && items.length > 0) {
-        const matching = items.filter(it => isTrackTitleMatch(cleanTrack, it.trackName));
-        if (matching.length > 0) {
-          let bestItem = matching.find(it => it.syncedLyrics && durationSec && Math.abs((it.duration || 0) - durationSec) <= 6);
-          if (!bestItem) bestItem = matching.find(it => it.syncedLyrics) || matching[0];
-          if (bestItem?.syncedLyrics) {
-            return {
-              synced: parseLrc(bestItem.syncedLyrics),
-              plain: bestItem.plainLyrics || stripLrcTimestamps(bestItem.syncedLyrics),
-              source: 'LRCLIB'
-            };
-          }
-          if (bestItem?.plainLyrics && !plainFallback) {
-            plainFallback = { synced: [], plain: bestItem.plainLyrics, source: 'LRCLIB' };
-          }
-        }
+    const pickLrclibItem = (items) => {
+      if (!Array.isArray(items) || items.length === 0) return null;
+      const dur = Number(durationSec) || 0;
+      const matching = items.filter((it) =>
+        isTrackTitleMatch(cleanTrack, it.trackName) ||
+        (dur > 0 && Number(it.duration) > 0 && Math.abs(Number(it.duration) - dur) <= 4)
+      );
+      if (matching.length === 0) return null;
+      if (dur > 0) {
+        matching.sort((a, b) => {
+          const syncDiff = (b.syncedLyrics ? 1 : 0) - (a.syncedLyrics ? 1 : 0);
+          if (syncDiff !== 0) return syncDiff;
+          return Math.abs((Number(a.duration) || dur) - dur) - Math.abs((Number(b.duration) || dur) - dur);
+        });
       }
+      return matching.find(it => it.syncedLyrics) || matching[0];
+    };
+
+    const structuredParams = new URLSearchParams({ track_name: cleanTrack });
+    if (cleanArtist) structuredParams.set('artist_name', cleanArtist);
+    const [structRes, wideRes] = await Promise.allSettled([
+      fetch(`https://lrclib.net/api/search?${structuredParams.toString()}`, { headers: lrclibHeaders, signal: AbortSignal.timeout(5500) }),
+      fetch(`https://lrclib.net/api/search?q=${encodeURIComponent((cleanTrack + ' ' + cleanArtist).trim())}`, { headers: lrclibHeaders, signal: AbortSignal.timeout(5500) })
+    ]);
+    const combinedLrclib = [];
+    for (const r of [structRes, wideRes]) {
+      if (r.status === 'fulfilled' && r.value.ok) {
+        const arr = await r.value.json().catch(() => []);
+        if (Array.isArray(arr)) combinedLrclib.push(...arr);
+      }
+    }
+    const bestItem = pickLrclibItem(combinedLrclib);
+    if (bestItem?.syncedLyrics) {
+      return {
+        synced: parseLrc(bestItem.syncedLyrics),
+        plain: bestItem.plainLyrics || stripLrcTimestamps(bestItem.syncedLyrics),
+        source: 'LRCLIB'
+      };
+    }
+    if (bestItem?.plainLyrics && !plainFallback) {
+      plainFallback = { synced: [], plain: bestItem.plainLyrics, source: 'LRCLIB' };
     }
   } catch (err) {
     console.warn('LRCLIB lyrics fetch warning:', err.message);
@@ -359,6 +421,7 @@ async function getLyrics(trackName, artistName, durationSec, videoId = '') {
   try {
     const providerSettled = await Promise.allSettled([
       fetchBetterLyrics(cleanTrack, cleanArtist),
+      videoId ? fetchSimpMusicLyrics(videoId) : Promise.resolve([]),
       fetchKuGouLyrics(`${cleanTrack} ${cleanArtist}`, cleanTrack, cleanArtist),
       fetchNetEaseLyrics(`${cleanTrack} ${cleanArtist}`, cleanTrack, cleanArtist),
       videoId ? fetchYouTubeMusicLyrics(videoId, cleanTrack, cleanArtist) : Promise.resolve([]),
@@ -427,6 +490,7 @@ async function searchLyrics(payload) {
   const settled = await Promise.allSettled([
     lrclibSearch(),
     fetchBetterLyrics(effectiveTrack, effectiveArtist),
+    videoId ? fetchSimpMusicLyrics(videoId) : Promise.resolve([]),
     fetchKuGouLyrics(query, effectiveTrack, effectiveArtist),
     fetchNetEaseLyrics(query, effectiveTrack, effectiveArtist),
     videoId ? fetchYouTubeMusicLyrics(videoId, effectiveTrack, effectiveArtist) : Promise.resolve([]),
