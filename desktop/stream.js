@@ -314,9 +314,13 @@ async function extractStreamViaInnertube(videoId, quality = 'standard') {
     const clientsToTry = isGuest ? ['ANDROID_VR', 'TV', 'IOS', 'ANDROID'] : ['ANDROID_VR', 'TV', undefined];
     for (const client of clientsToTry) {
       try {
-        const info = client
-          ? await yt.getBasicInfo(videoId, { client })
-          : await yt.getBasicInfo(videoId);
+        const infoPromise = client
+          ? yt.getBasicInfo(videoId, { client })
+          : yt.getBasicInfo(videoId);
+        const info = await Promise.race([
+          infoPromise,
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Innertube timeout')), 4500))
+        ]);
         if (info?.playability_status?.status && info.playability_status.status !== 'OK') continue;
         const allFormats = [
           ...(info?.streaming_data?.adaptive_formats || []),
@@ -399,9 +403,13 @@ async function extractVideoViaInnertube(videoId, resolution = '720') {
     const clientsToTry = isGuest ? ['ANDROID_VR', 'TV', 'IOS', 'ANDROID'] : ['ANDROID_VR', 'TV', undefined];
     for (const client of clientsToTry) {
       try {
-        const info = client
-          ? await yt.getBasicInfo(videoId, { client })
-          : await yt.getBasicInfo(videoId);
+        const infoPromise = client
+          ? yt.getBasicInfo(videoId, { client })
+          : yt.getBasicInfo(videoId);
+        const info = await Promise.race([
+          infoPromise,
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Innertube timeout')), 4500))
+        ]);
         if (info?.playability_status?.status && info.playability_status.status !== 'OK') continue;
         const allFormats = [
           ...(info?.streaming_data?.adaptive_formats || []),
@@ -649,7 +657,7 @@ function ensureStreamProxy() {
         let rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes) : await getRawStreamUrl(videoId, reqQuality, isForceRefresh);
         const range = req.headers.range || 'bytes=0-';
 
-        // Instant 0ms head-chunk serve from prewarmStreamHead cache, followed by seamless tail stream
+        // Instant head-chunk serve from prewarmStreamHead cache, only flushing once tail stream is confirmed open
         if (!isVideoReq && !isForceRefresh && range === 'bytes=0-') {
           const cachedHead = streamHeadCache.get(`play_${reqQuality}:${videoId}`);
           const crMatch = cachedHead?.contentRange?.match(/bytes\s+0-\d+\/(\d+)/i);
@@ -661,24 +669,26 @@ function ensureStreamProxy() {
               'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
               'Referer': 'https://music.youtube.com/'
             };
-            const headHeaders = {
-              'Content-Type': cachedHead.contentType,
-              'Content-Length': String(totalBytes),
-              'Content-Range': `bytes 0-${totalBytes - 1}/${totalBytes}`,
-              'Accept-Ranges': 'bytes',
-              'Access-Control-Allow-Origin': '*',
-              'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges'
-            };
-            res.writeHead(req.headers.range ? 206 : 200, headHeaders);
-            res.write(cachedHead.buf);
             try {
-              let tailRes = await fetch(rawUrl, { headers: tailHeaders });
+              let tailRes = await fetch(rawUrl, { headers: tailHeaders, signal: AbortSignal.timeout(8000) });
               if (tailRes.status === 403 || tailRes.status === 410) {
                 streamCache.delete(`play_${reqQuality}:${videoId}`);
                 rawUrl = await getRawStreamUrl(videoId, reqQuality, false);
-                tailRes = await fetch(rawUrl, { headers: tailHeaders });
+                tailRes = await fetch(rawUrl, { headers: tailHeaders, signal: AbortSignal.timeout(8000) });
               }
               if (tailRes.body && (tailRes.ok || tailRes.status === 206)) {
+                const headHeaders = {
+                  'Content-Type': cachedHead.contentType,
+                  'Content-Length': String(totalBytes),
+                  'Accept-Ranges': 'bytes',
+                  'Access-Control-Allow-Origin': '*',
+                  'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges'
+                };
+                if (req.headers.range) {
+                  headHeaders['Content-Range'] = `bytes 0-${totalBytes - 1}/${totalBytes}`;
+                }
+                res.writeHead(req.headers.range ? 206 : 200, headHeaders);
+                res.write(cachedHead.buf);
                 const tailStream = Readable.fromWeb(tailRes.body);
                 tailStream.on('error', () => { try { res.destroy(); } catch (_) {} });
                 req.on('close', () => { try { tailStream.destroy(); } catch (_) {} });
@@ -686,34 +696,34 @@ function ensureStreamProxy() {
                 return;
               }
             } catch (_) {}
-            try { res.end(); } catch (_) {}
-            return;
+            streamHeadCache.delete(`play_${reqQuality}:${videoId}`);
           }
         }
 
-        let gvRes = await fetch(rawUrl, {
-          headers: {
-            'Range': range,
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
-            'Referer': 'https://music.youtube.com/'
-          }
-        });
+        const upstreamHeaders = {
+          'Range': range,
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+          'Referer': 'https://music.youtube.com/'
+        };
+        let gvRes;
+        try {
+          gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
+        } catch (_) {
+          streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
+          rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes, false) : await getRawStreamUrl(videoId, reqQuality, false);
+          gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
+        }
 
         // If googlevideo returned 403 or 410, first refresh via fast Innertube (ANDROID_VR), then yt-dlp if still 403/410
         if (gvRes.status === 403 || gvRes.status === 410) {
           console.warn(`[OpenTune Proxy] Stream URL expired/forbidden (${gvRes.status}) for ${videoId}. Refreshing stream...`);
-          const refreshHeaders = {
-            'Range': range,
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
-            'Referer': 'https://music.youtube.com/'
-          };
           streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
           rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes, false) : await getRawStreamUrl(videoId, reqQuality, false);
-          gvRes = await fetch(rawUrl, { headers: refreshHeaders });
+          gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
           if (gvRes.status === 403 || gvRes.status === 410) {
             streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
             rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes, true) : await getRawStreamUrl(videoId, reqQuality, true);
-            gvRes = await fetch(rawUrl, { headers: refreshHeaders });
+            gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
           }
         }
 

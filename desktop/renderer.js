@@ -8045,12 +8045,15 @@ async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
   }
 
   try {
-    const res = await window.api.getVideoStreamUrl({
-      id: videoId,
-      title: track?.title || '',
-      artist: track?.artist || '',
-      resolution
-    });
+    const res = await Promise.race([
+      window.api.getVideoStreamUrl({
+        id: videoId,
+        title: track?.title || '',
+        artist: track?.artist || '',
+        resolution
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Video stream request timed out')), 10000))
+    ]);
     if (reqToken !== nativeVideoReqToken || !isVideoMode || state.currentTrack?.id !== videoId) return;
     if (!res?.success || !res.url) throw new Error(res?.error || 'No video stream');
 
@@ -8076,7 +8079,30 @@ async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
       }, { signal });
     }
 
-    const hideLoading = () => { if (loadingPill) loadingPill.style.display = 'none'; };
+    const loadWatchdog = setTimeout(() => {
+      if (reqToken !== nativeVideoReqToken || !isVideoMode) return;
+      if (nativeVideo.readyState < 2) {
+        hideLoading();
+        if (resolution === '1080' || resolution === 'auto') {
+          if (resSelect) resSelect.value = '720';
+          loadSyncedNativeVideo(track, '720');
+        } else if (resolution !== '360') {
+          if (resSelect) resSelect.value = '360';
+          loadSyncedNativeVideo(track, '360');
+        } else {
+          nativeVideo.style.display = 'none';
+          if (videoFrame) {
+            videoFrame.style.display = 'block';
+            videoFrame.src = getVideoEmbedUrl(videoId, Math.floor(audio.currentTime || 0));
+          }
+        }
+      }
+    }, 10000);
+    signal.addEventListener('abort', () => clearTimeout(loadWatchdog), { once: true });
+    const hideLoading = () => {
+      clearTimeout(loadWatchdog);
+      if (loadingPill) loadingPill.style.display = 'none';
+    };
     const syncNow = (forceSeek = false) => {
       if (!isVideoMode || reqToken !== nativeVideoReqToken) return;
 
@@ -8134,6 +8160,7 @@ async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
       }
       syncNow(true);
     }, { once: true, signal });
+    nativeVideo.addEventListener('loadeddata', () => { hideLoading(); syncNow(false); }, { signal });
     nativeVideo.addEventListener('canplay', () => { hideLoading(); syncNow(false); if (state.isPlaying && isVideoTimelineIndependent) startVisualAnimLoop(); }, { signal });
     nativeVideo.addEventListener('playing', () => { hideLoading(); if (isVideoTimelineIndependent) startVisualAnimLoop(); }, { signal });
     nativeVideo.addEventListener('pause', () => {
@@ -8156,7 +8183,7 @@ async function loadSyncedNativeVideo(trackOrId, resolutionOverride = null) {
     nativeVideo.addEventListener('error', () => {
       hideLoading();
       if (reqToken !== nativeVideoReqToken || !isVideoMode) return;
-      if (resolution === '1080') {
+      if (resolution === '1080' || resolution === 'auto') {
         if (resSelect) resSelect.value = '720';
         showToast('1080p stream unavailable for this video, switching to 720p');
         loadSyncedNativeVideo(track, '720');
@@ -11553,6 +11580,16 @@ function initAppUpdaterUI() {
   }
 
   const APP_CHANGELOG = [
+    {
+      version: '3.1.24',
+      date: '2026-12-15',
+      title: 'Stream Timeout, Proxy Tail Safety & Stuck Video Loader Fix',
+      items: [
+        'Added 4.5s per-client Innertube timeouts and 12s proxy upstream timeouts with automatic URL refresh so stalled streams recover immediately instead of hanging or skipping.',
+        'Hardened prewarmStreamHead proxy streaming to verify the tail response before flushing headers, preventing truncated audio streams.',
+        'Added 10s video stream & buffer watchdog timers plus loadeddata handling so Video mode never gets stuck on "Loading official video..." and steps down gracefully from 1080p -> 720p -> 360p -> embed.'
+      ]
+    },
     {
       version: '3.1.23',
       date: '2026-12-15',
