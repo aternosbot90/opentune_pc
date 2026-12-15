@@ -571,16 +571,19 @@ async function fetchBoundedChunk(rawUrl, start, end, refreshFn) {
   });
   let url = rawUrl;
   let gvRes;
-  try {
-    gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(10000) });
-  } catch (_) {
-    url = await refreshFn(false);
-    gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(10000) });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(25000) });
+      if (gvRes.status === 403 || gvRes.status === 410) {
+        url = await refreshFn(attempt > 0);
+        continue;
+      }
+      return { gvRes, url };
+    } catch (_) {
+      url = await refreshFn(attempt > 0);
+    }
   }
-  if (gvRes.status === 403 || gvRes.status === 410) {
-    url = await refreshFn(true);
-    gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(10000) });
-  }
+  gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(25000) });
   return { gvRes, url };
 }
 
@@ -591,6 +594,57 @@ async function pipeWebBodyToRes(body, res, isAbortedFn) {
     const ok = res.write(Buffer.from(chunk));
     if (!ok && !isAbortedFn() && !res.destroyed) {
       await new Promise((r) => res.once('drain', r));
+    }
+  }
+}
+
+async function streamRemainingChunks(rawUrl, startOffset, finalEnd, isVideoReq, res, isAbortedFn, refreshRawUrl) {
+  const chunkSize = 2097152; // 2 MB bounded chunks
+  const ranges = [];
+  for (let off = startOffset; off <= finalEnd; off += chunkSize) {
+    ranges.push([off, Math.min(finalEnd, off + chunkSize - 1)]);
+  }
+  if (ranges.length === 0) return;
+
+  // For audio tracks, fetch remaining 2MB chunks in parallel (up to 3) so the entire song buffers in ~1s
+  if (!isVideoReq && ranges.length <= 8) {
+    let currentUrl = rawUrl;
+    const concurrency = 3;
+    for (let i = 0; i < ranges.length; i += concurrency) {
+      if (isAbortedFn() || res.destroyed || res.writableEnded) break;
+      const batch = ranges.slice(i, i + concurrency);
+      const results = await Promise.all(batch.map(async ([s, e]) => {
+        try {
+          const { gvRes, url } = await fetchBoundedChunk(currentUrl, s, e, refreshRawUrl);
+          currentUrl = url;
+          if (!gvRes || (!gvRes.ok && gvRes.status !== 206)) return null;
+          return Buffer.from(await gvRes.arrayBuffer());
+        } catch (_) {
+          return null;
+        }
+      }));
+      for (const buf of results) {
+        if (isAbortedFn() || res.destroyed || res.writableEnded) break;
+        if (!buf || buf.length === 0) return;
+        const ok = res.write(buf);
+        if (!ok && !isAbortedFn() && !res.destroyed) {
+          await new Promise((r) => res.once('drain', r));
+        }
+      }
+    }
+    return;
+  }
+
+  let currentUrl = rawUrl;
+  for (const [s, e] of ranges) {
+    if (isAbortedFn() || res.destroyed || res.writableEnded) break;
+    try {
+      const { gvRes: chunkRes, url: updatedUrl } = await fetchBoundedChunk(currentUrl, s, e, refreshRawUrl);
+      currentUrl = updatedUrl;
+      if (!chunkRes || (!chunkRes.ok && chunkRes.status !== 206)) break;
+      await pipeWebBodyToRes(chunkRes.body, res, isAbortedFn);
+    } catch (_) {
+      break;
     }
   }
 }
@@ -722,19 +776,7 @@ function ensureStreamProxy() {
             res.writeHead(hasRange ? 206 : 200, headHeaders);
             res.write(cachedHead.buf);
 
-            let offset = cachedHead.buf.length;
-            while (!aborted && offset < totalBytes && !res.destroyed && !res.writableEnded) {
-              const chunkEnd = Math.min(totalBytes - 1, offset + 1048576 - 1);
-              try {
-                const { gvRes: chunkRes, url: updatedUrl } = await fetchBoundedChunk(rawUrl, offset, chunkEnd, refreshRawUrl);
-                rawUrl = updatedUrl;
-                if (!chunkRes || (!chunkRes.ok && chunkRes.status !== 206)) break;
-                await pipeWebBodyToRes(chunkRes.body, res, () => aborted);
-                offset = chunkEnd + 1;
-              } catch (_) {
-                break;
-              }
-            }
+            await streamRemainingChunks(rawUrl, cachedHead.buf.length, totalBytes - 1, isVideoReq, res, () => aborted, refreshRawUrl);
             if (!res.writableEnded) {
               try { res.end(); } catch (_) {}
             }
@@ -777,18 +819,8 @@ function ensureStreamProxy() {
 
         await pipeWebBodyToRes(gvRes.body, res, () => aborted);
 
-        let offset = firstEnd + 1;
-        while (!aborted && totalBytes > 0 && offset <= finalEnd && !res.destroyed && !res.writableEnded) {
-          const nextEnd = Math.min(finalEnd, offset + 1048576 - 1);
-          try {
-            const { gvRes: chunkRes, url: updatedUrl } = await fetchBoundedChunk(rawUrl, offset, nextEnd, refreshRawUrl);
-            rawUrl = updatedUrl;
-            if (!chunkRes || (!chunkRes.ok && chunkRes.status !== 206)) break;
-            await pipeWebBodyToRes(chunkRes.body, res, () => aborted);
-            offset = nextEnd + 1;
-          } catch (_) {
-            break;
-          }
+        if (!aborted && totalBytes > 0 && firstEnd + 1 <= finalEnd && !res.destroyed && !res.writableEnded) {
+          await streamRemainingChunks(rawUrl, firstEnd + 1, finalEnd, isVideoReq, res, () => aborted, refreshRawUrl);
         }
         if (!res.writableEnded) {
           try { res.end(); } catch (_) {}

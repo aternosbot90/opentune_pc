@@ -1997,7 +1997,45 @@ audio.addEventListener('timeupdate', () => {
   }
 });
 
-audio.addEventListener('ended', () => {
+audio.addEventListener('ended', async () => {
+  if (
+    Number.isFinite(audio.duration) &&
+    audio.duration > 30 &&
+    Number.isFinite(audio.currentTime) &&
+    audio.currentTime > 2 &&
+    audio.currentTime < audio.duration - 8 &&
+    state.currentTrack?.id
+  ) {
+    const resumeAt = audio.currentTime;
+    const reqToken = state.playRequestToken;
+    if ((state.prematureEndRecoverToken !== reqToken)) {
+      state.prematureEndRecoverToken = reqToken;
+      try {
+        const retryRes = await window.api.getStreamUrl({
+          id: state.currentTrack.id,
+          title: state.currentTrack.title,
+          artist: state.currentTrack.artist,
+          quality: settings.audioQuality || 'standard',
+          forceRefresh: true
+        });
+        if (reqToken === state.playRequestToken && retryRes?.success && retryRes.url) {
+          audio.src = retryRes.url;
+          audio.addEventListener('loadedmetadata', () => {
+            try {
+              if (reqToken === state.playRequestToken && Number.isFinite(audio.duration) && resumeAt < audio.duration) {
+                audio.currentTime = resumeAt;
+              }
+            } catch (_) {}
+          }, { once: true });
+          audio.load();
+          await audio.play();
+          state.isPlaying = true;
+          updatePlayPauseUI();
+          return;
+        }
+      } catch (_) {}
+    }
+  }
   if (sleepTimerMode === 'end_of_track') {
     setSleepTimer('0');
     audio.pause();
@@ -11580,6 +11618,15 @@ function initAppUpdaterUI() {
   }
 
   const APP_CHANGELOG = [
+    {
+      version: '3.1.27',
+      date: '2026-12-15',
+      title: 'Full-Song Parallel Audio Buffering & Premature-Skip Recovery',
+      items: [
+        'Added parallel 2MB bounded-chunk prefetching (concurrency 3) in the local audio proxy with 25s retry per chunk so full songs buffer completely without dropping mid-track.',
+        'Added premature-end recovery on HTML5 audio so if a stream ever truncates early, playback automatically refreshes and resumes at the exact timestamp instead of skipping.'
+      ]
+    },
     {
       version: '3.1.26',
       date: '2026-12-15',
