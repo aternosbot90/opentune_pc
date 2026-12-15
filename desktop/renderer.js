@@ -17,6 +17,9 @@ let currentPlaybackSpeed = 1.0;
 function cleanArtistName(raw) {
   if (!raw || typeof raw !== 'string') return '';
   let cleaned = raw
+    .replace(/\s*[•|·\-–—]\s*\d[\d.,]*\s*[KMB]?(?:\s*(?:views?|plays?))?\b/gi, '')
+    .replace(/\b\d[\d.,]*\s*[KMB]?\s*(?:views?|plays?)\b/gi, '')
+    .replace(/\s+\d+(?:[.,]\d+)?\s*[KMB]\b/gi, '')
     .replace(/\s*[-–—:]\s*topic\b/gi, '')
     .replace(/\s*\(topic\)\s*/gi, '')
     .replace(/\bTopic\b/gi, '')
@@ -1433,11 +1436,16 @@ audio.addEventListener('error', async (e) => {
   if (!audio.getAttribute('src')) return;
   console.error('HTML5 audio error:', errMsg || e);
 
-  // Retry once via yt-dlp / fresh extraction before skipping
+  // Retry up to twice via fresh extraction before skipping, preserving playback position
   const track = state.currentTrack;
   const reqToken = state.playRequestToken;
-  if (track?.id && state.retriedPlayToken !== reqToken) {
+  const resumeTime = (Number.isFinite(audio.currentTime) && audio.currentTime > 1) ? audio.currentTime : 0;
+  if (state.retriedPlayToken !== reqToken) {
     state.retriedPlayToken = reqToken;
+    state.retriedPlayCount = 0;
+  }
+  if (track?.id && (state.retriedPlayCount || 0) < 2) {
+    state.retriedPlayCount = (state.retriedPlayCount || 0) + 1;
     try {
       const retryRes = await window.api.getStreamUrl({
         id: track.id,
@@ -1448,6 +1456,16 @@ audio.addEventListener('error', async (e) => {
       });
       if (reqToken === state.playRequestToken && retryRes?.success && retryRes.url) {
         audio.src = retryRes.url;
+        if (resumeTime > 0) {
+          const onMeta = () => {
+            try {
+              if (reqToken === state.playRequestToken && Number.isFinite(audio.duration) && resumeTime < audio.duration) {
+                audio.currentTime = resumeTime;
+              }
+            } catch (_) {}
+          };
+          audio.addEventListener('loadedmetadata', onMeta, { once: true });
+        }
         audio.load();
         await audio.play();
         state.isLoadingTrack = false;
@@ -1996,7 +2014,7 @@ audio.addEventListener('ended', () => {
   }
 });
 
-function handleSeekFromClientX(clientX, trackEl, rectOverride = null) {
+function handleSeekFromClientX(clientX, trackEl, rectOverride = null, commit = true) {
   if (!trackEl) return;
   const activeMedia = (typeof getActiveMedia === 'function') ? getActiveMedia() : audio;
   const targetDuration = (activeMedia && Number.isFinite(activeMedia.duration) && activeMedia.duration > 0)
@@ -2005,8 +2023,21 @@ function handleSeekFromClientX(clientX, trackEl, rectOverride = null) {
   if (!targetDuration) return;
   const rect = rectOverride || trackEl.getBoundingClientRect();
   if (!rect.width) return;
-  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  const newTime = ratio * targetDuration;
+  const ratio = Math.max(0, Math.min(0.996, (clientX - rect.left) / rect.width));
+  const newTime = Math.min(Math.max(0, targetDuration - 0.35), ratio * targetDuration);
+  if (!commit) {
+    const pct = `${ratio * 100}%`;
+    if (progressFill) progressFill.style.width = pct;
+    const npFill = document.getElementById('np-progress-fill');
+    if (npFill) npFill.style.width = pct;
+    const npVidFill = document.getElementById('np-video-seek-fill');
+    if (npVidFill) npVidFill.style.width = pct;
+    const curStr = formatTime(newTime);
+    if (timeCurrentEl) timeCurrentEl.textContent = curStr;
+    const npCur = document.getElementById('np-time-current');
+    if (npCur) npCur.textContent = curStr;
+    return;
+  }
   if (isVideoMode && isVideoTimelineIndependent) {
     const nativeVideo = document.getElementById('np-native-video');
     const videoAudio = document.getElementById('np-video-audio');
@@ -2044,17 +2075,17 @@ function attachSmoothSeek(trackEl) {
     isScrubbingSeek = true;
     activeRect = trackEl.getBoundingClientRect();
     try { trackEl.setPointerCapture(e.pointerId); } catch (_) {}
-    handleSeekFromClientX(e.clientX, trackEl, activeRect);
+    handleSeekFromClientX(e.clientX, trackEl, activeRect, false);
   });
 
   trackEl.addEventListener('pointermove', (e) => {
     if (!isScrubbingSeek) return;
-    handleSeekFromClientX(e.clientX, trackEl, activeRect);
+    handleSeekFromClientX(e.clientX, trackEl, activeRect, false);
   });
 
   const endScrub = (e) => {
     if (!isScrubbingSeek) return;
-    handleSeekFromClientX(e.clientX, trackEl, activeRect);
+    handleSeekFromClientX(e.clientX, trackEl, activeRect, true);
     isScrubbingSeek = false;
     activeRect = null;
     try { trackEl.releasePointerCapture(e.pointerId); } catch (_) {}
@@ -11522,6 +11553,18 @@ function initAppUpdaterUI() {
   }
 
   const APP_CHANGELOG = [
+    {
+      version: '3.1.23',
+      date: '2026-12-15',
+      title: 'Fast Playback, 30s Skip Fix, 1080p Official Video & Google-Login Comments',
+      items: [
+        'Switched Innertube audio/video extraction to ANDROID_VR first (~450ms) and fixed prewarmStreamHead proxy tail streaming so songs never truncate or auto-skip at 30–32 seconds.',
+        'Fixed timeline scrub auto-skip by committing seek positions on pointerup and resuming mid-song retries at the exact playback timestamp.',
+        'Improved official music video matching (parallel paired/search lookup with caching) and upgraded Auto video quality to target 1080p with avc1/vp9 codec priority.',
+        'Fixed YouTube Music comments loading and posting after Google login using direct WEB_REMIX SAPISIDHASH requests.',
+        'Improved Rustle lyrics readability for unsynced/intro lines and stripped duplicate view counts from artist names.'
+      ]
+    },
     {
       version: '3.1.22',
       date: '2026-12-15',

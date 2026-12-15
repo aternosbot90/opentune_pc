@@ -391,30 +391,45 @@ ipcMain.handle('get-stream-url', async (_event, payload) => {
   }
 });
 
+const officialVideoResolvedCache = new Map();
+
 ipcMain.handle('get-video-stream-url', async (_event, payload) => {
   const videoId = typeof payload === 'object' && payload !== null && payload.id ? String(payload.id).trim() : String(payload || '').trim();
   const title = typeof payload === 'object' && payload !== null && payload.title ? String(payload.title).trim() : '';
   const artist = typeof payload === 'object' && payload !== null && payload.artist ? String(payload.artist).trim() : '';
-  const resolution = typeof payload === 'object' && payload !== null && payload.resolution ? String(payload.resolution).trim() : '720';
+  const resolution = typeof payload === 'object' && payload !== null && payload.resolution ? String(payload.resolution).trim() : '1080';
   if (!videoId) return { success: false, error: 'Missing track videoId' };
   try {
     let targetVideoId = videoId;
     let videoOffsetSec = 0;
-    if (typeof ytMusic?.getPairedMusicVideo === 'function') {
-      const paired = await Promise.race([
-        ytMusic.getPairedMusicVideo(videoId).catch(() => null),
-        new Promise((r) => setTimeout(() => r(null), 1500))
-      ]);
+    const cachedResolved = officialVideoResolvedCache.get(videoId);
+    if (cachedResolved) {
+      targetVideoId = cachedResolved.videoId;
+      videoOffsetSec = cachedResolved.videoOffsetSec;
+    } else {
+      const pairedPromise = (typeof ytMusic?.getPairedMusicVideo === 'function')
+        ? Promise.race([
+            ytMusic.getPairedMusicVideo(videoId).catch(() => null),
+            new Promise((r) => setTimeout(() => r(null), 2500))
+          ])
+        : Promise.resolve(null);
+      const searchPromise = (title && typeof ytMusic?.findOfficialMusicVideo === 'function')
+        ? Promise.race([
+            ytMusic.findOfficialMusicVideo(videoId, title, artist).catch(() => videoId),
+            new Promise((r) => setTimeout(() => r(videoId), 3500))
+          ])
+        : Promise.resolve(videoId);
+
+      const [paired, searchedId] = await Promise.all([pairedPromise, searchPromise]);
       if (paired?.videoId) {
         targetVideoId = paired.videoId;
         videoOffsetSec = (Number(paired.offsetMs) || 0) / 1000;
+      } else if (searchedId && searchedId !== videoId) {
+        targetVideoId = searchedId;
       }
-    }
-    if (targetVideoId === videoId && title && typeof ytMusic?.findOfficialMusicVideo === 'function') {
-      targetVideoId = await Promise.race([
-        ytMusic.findOfficialMusicVideo(videoId, title, artist).catch(() => videoId),
-        new Promise((r) => setTimeout(() => r(videoId), 2000))
-      ]) || videoId;
+      if (targetVideoId !== videoId) {
+        officialVideoResolvedCache.set(videoId, { videoId: targetVideoId, videoOffsetSec });
+      }
     }
     if (typeof streamService.getVideoStreamUrl === 'function') {
       let finalId = targetVideoId;

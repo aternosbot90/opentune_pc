@@ -7700,29 +7700,34 @@ body.is-playing #now-playing-fullscreen[data-player-design="rustle"] .np-cover-c
   letter-spacing: -0.025em;
   padding: 10px 6px;
   margin-bottom: 18px;
-  color: rgba(255, 255, 255, .26);
-  filter: blur(2.6px);
+  color: rgba(255, 255, 255, .56);
+  filter: blur(0.9px);
   transition: filter .48s cubic-bezier(.42, 0, .58, 1), color .36s ease, transform .38s cubic-bezier(.22, 1, .36, 1), opacity .42s ease;
 }
+#now-playing-fullscreen[data-player-design="rustle"] .lyrics-container:not(:has(.lyrics-line.active)) .lyrics-line {
+  color: rgba(255, 255, 255, .86);
+  filter: none;
+  opacity: 1;
+}
 #now-playing-fullscreen[data-player-design="rustle"] .lyrics-line.dist-1 {
-  filter: blur(1.4px);
-  color: rgba(255, 255, 255, .42);
+  filter: blur(0.6px);
+  color: rgba(255, 255, 255, .64);
 }
 #now-playing-fullscreen[data-player-design="rustle"] .lyrics-line.dist-2 {
-  filter: blur(2.6px);
-  color: rgba(255, 255, 255, .3);
+  filter: blur(1.2px);
+  color: rgba(255, 255, 255, .48);
 }
 #now-playing-fullscreen[data-player-design="rustle"] .lyrics-line.dist-far {
-  filter: blur(4px);
-  color: rgba(255, 255, 255, .2);
+  filter: blur(1.8px);
+  color: rgba(255, 255, 255, .36);
 }
 #now-playing-fullscreen[data-player-design="rustle"] .lyrics-line.past {
-  opacity: .22;
-  filter: blur(3.2px);
+  opacity: .52;
+  filter: blur(1.1px);
 }
 #now-playing-fullscreen[data-player-design="rustle"] .lyrics-line.active {
   --lyric-active: #ffffff;
-  --lyric-upcoming: rgba(255, 255, 255, .44);
+  --lyric-upcoming: rgba(255, 255, 255, .54);
   --lyric-active-shadow: rgba(255, 255, 255, .34);
   color: #ffffff !important;
   opacity: 1 !important;
@@ -7736,7 +7741,7 @@ body.is-playing #now-playing-fullscreen[data-player-design="rustle"] .np-cover-c
   transform: translateY(-0.5px);
 }
 #now-playing-fullscreen[data-player-design="rustle"] .lyrics-line.active .lyric-word.upcoming {
-  color: rgba(255, 255, 255, .44) !important;
+  color: rgba(255, 255, 255, .54) !important;
 }
 #now-playing-fullscreen[data-player-design="rustle"] .lyrics-line.active .lyric-word.word-active {
   transform: translateY(-2.5px) scale(1.03);
