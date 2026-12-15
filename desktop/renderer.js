@@ -11581,6 +11581,15 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.26',
+      date: '2026-12-15',
+      title: 'Bounded-Chunk Proxy Streaming (Fixes 403 & Instant Start)',
+      items: [
+        'Fixed googlevideo.com 403 Forbidden errors on ANDROID_VR audio and 1080p video streams by translating open-ended Range: bytes=0- requests into bounded 512KB/1MB upstream range chunks.',
+        'Restored instant (~500ms) audio and 1080p video startup with zero 403 refresh loops or "Stream unavailable" skips.'
+      ]
+    },
+    {
       version: '3.1.25',
       date: '2026-12-15',
       title: 'Instant Playback & IPv4 403 Stream Fix',

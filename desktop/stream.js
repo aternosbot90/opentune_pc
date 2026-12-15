@@ -563,6 +563,38 @@ async function extractStreamUrlWithFormat(rawTarget, formatSelector = 'bestaudio
   return job;
 }
 
+async function fetchBoundedChunk(rawUrl, start, end, refreshFn) {
+  const mkHeaders = (s, e) => ({
+    'Range': `bytes=${s}-${e}`,
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+    'Referer': 'https://music.youtube.com/'
+  });
+  let url = rawUrl;
+  let gvRes;
+  try {
+    gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(10000) });
+  } catch (_) {
+    url = await refreshFn(false);
+    gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(10000) });
+  }
+  if (gvRes.status === 403 || gvRes.status === 410) {
+    url = await refreshFn(true);
+    gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(10000) });
+  }
+  return { gvRes, url };
+}
+
+async function pipeWebBodyToRes(body, res, isAbortedFn) {
+  if (!body) return;
+  for await (const chunk of body) {
+    if (isAbortedFn() || res.destroyed || res.writableEnded) break;
+    const ok = res.write(Buffer.from(chunk));
+    if (!ok && !isAbortedFn() && !res.destroyed) {
+      await new Promise((r) => res.once('drain', r));
+    }
+  }
+}
+
 function ensureStreamProxy() {
   if (proxyPort > 0) return Promise.resolve(proxyPort);
   if (proxyInitPromise) return proxyInitPromise;
@@ -656,72 +688,73 @@ function ensureStreamProxy() {
         const reqRes = normalizeVideoResolution(reqUrlObj.searchParams.get('res'));
         const isForceRefresh = Number(reqUrlObj.searchParams.get('r') || 0) > 0;
         let rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes) : await getRawStreamUrl(videoId, reqQuality, isForceRefresh);
-        const range = req.headers.range || 'bytes=0-';
+        const hasRange = Boolean(req.headers.range);
+        const rangeMatch = String(req.headers.range || '').match(/bytes=(\d+)-(\d*)/i);
+        const reqStart = rangeMatch ? parseInt(rangeMatch[1], 10) : 0;
+        const reqEnd = (rangeMatch && rangeMatch[2]) ? parseInt(rangeMatch[2], 10) : null;
 
-        // Instant head-chunk serve from prewarmStreamHead cache, only flushing once tail stream is confirmed open
-        if (!isVideoReq && !isForceRefresh && range === 'bytes=0-') {
+        let aborted = false;
+        req.on('close', () => { aborted = true; });
+        res.on('error', () => { aborted = true; });
+
+        const refreshRawUrl = async (forceYtDlp = false) => {
+          streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
+          rawUrl = isVideoReq
+            ? await getRawVideoStreamUrl(videoId, reqRes, forceYtDlp)
+            : await getRawStreamUrl(videoId, reqQuality, forceYtDlp);
+          return rawUrl;
+        };
+
+        // Instant 0ms head-chunk serve from prewarmStreamHead cache + bounded chunk tail loop
+        if (!isVideoReq && !isForceRefresh && reqStart === 0 && reqEnd === null) {
           const cachedHead = streamHeadCache.get(`play_${reqQuality}:${videoId}`);
           const crMatch = cachedHead?.contentRange?.match(/bytes\s+0-\d+\/(\d+)/i);
           const totalBytes = crMatch ? parseInt(crMatch[1], 10) : 0;
           if (cachedHead && cachedHead.expireAt > Date.now() && cachedHead.buf?.length > 0 && totalBytes > cachedHead.buf.length) {
-            const tailRange = `bytes=${cachedHead.buf.length}-`;
-            const tailHeaders = {
-              'Range': tailRange,
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
-              'Referer': 'https://music.youtube.com/'
+            const headHeaders = {
+              'Content-Type': cachedHead.contentType,
+              'Content-Length': String(totalBytes),
+              'Accept-Ranges': 'bytes',
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges'
             };
-            try {
-              let tailRes = await fetch(rawUrl, { headers: tailHeaders, signal: AbortSignal.timeout(8000) });
-              if (tailRes.status === 403 || tailRes.status === 410) {
-                streamCache.delete(`play_${reqQuality}:${videoId}`);
-                rawUrl = await getRawStreamUrl(videoId, reqQuality, false);
-                tailRes = await fetch(rawUrl, { headers: tailHeaders, signal: AbortSignal.timeout(8000) });
+            if (hasRange) headHeaders['Content-Range'] = `bytes 0-${totalBytes - 1}/${totalBytes}`;
+            res.writeHead(hasRange ? 206 : 200, headHeaders);
+            res.write(cachedHead.buf);
+
+            let offset = cachedHead.buf.length;
+            while (!aborted && offset < totalBytes && !res.destroyed && !res.writableEnded) {
+              const chunkEnd = Math.min(totalBytes - 1, offset + 1048576 - 1);
+              try {
+                const { gvRes: chunkRes, url: updatedUrl } = await fetchBoundedChunk(rawUrl, offset, chunkEnd, refreshRawUrl);
+                rawUrl = updatedUrl;
+                if (!chunkRes || (!chunkRes.ok && chunkRes.status !== 206)) break;
+                await pipeWebBodyToRes(chunkRes.body, res, () => aborted);
+                offset = chunkEnd + 1;
+              } catch (_) {
+                break;
               }
-              if (tailRes.body && (tailRes.ok || tailRes.status === 206)) {
-                const headHeaders = {
-                  'Content-Type': cachedHead.contentType,
-                  'Content-Length': String(totalBytes),
-                  'Accept-Ranges': 'bytes',
-                  'Access-Control-Allow-Origin': '*',
-                  'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges'
-                };
-                if (req.headers.range) {
-                  headHeaders['Content-Range'] = `bytes 0-${totalBytes - 1}/${totalBytes}`;
-                }
-                res.writeHead(req.headers.range ? 206 : 200, headHeaders);
-                res.write(cachedHead.buf);
-                const tailStream = Readable.fromWeb(tailRes.body);
-                tailStream.on('error', () => { try { res.destroy(); } catch (_) {} });
-                req.on('close', () => { try { tailStream.destroy(); } catch (_) {} });
-                tailStream.pipe(res);
-                return;
-              }
-            } catch (_) {}
-            streamHeadCache.delete(`play_${reqQuality}:${videoId}`);
+            }
+            if (!res.writableEnded) {
+              try { res.end(); } catch (_) {}
+            }
+            return;
           }
         }
 
-        const upstreamHeaders = {
-          'Range': range,
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
-          'Referer': 'https://music.youtube.com/'
-        };
-        let gvRes;
-        try {
-          gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
-        } catch (_) {
-          streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
-          rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes, false) : await getRawStreamUrl(videoId, reqQuality, false);
-          gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
-        }
+        // First bounded chunk (512KB) — googlevideo ANDROID_VR requires bounded ranges and rejects open-ended bytes=0- with 403
+        const firstChunkSize = 524288;
+        const firstEnd = reqEnd !== null ? Math.min(reqEnd, reqStart + firstChunkSize - 1) : (reqStart + firstChunkSize - 1);
+        const firstFetch = await fetchBoundedChunk(rawUrl, reqStart, firstEnd, refreshRawUrl);
+        rawUrl = firstFetch.url;
+        const gvRes = firstFetch.gvRes;
 
-        // If googlevideo returned 403 or 410, try yt-dlp (--force-ipv4) directly instead of looping on the same Innertube URL
-        if (gvRes.status === 403 || gvRes.status === 410) {
-          console.warn(`[OpenTune Proxy] Stream URL expired/forbidden (${gvRes.status}) for ${videoId}. Refreshing via yt-dlp...`);
-          streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
-          rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes, true) : await getRawStreamUrl(videoId, reqQuality, true);
-          gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
-        }
+        const crHeader = gvRes.headers.get('content-range') || '';
+        const crTotalMatch = crHeader.match(/bytes\s+\d+-\d+\/(\d+)/i);
+        const totalBytes = crTotalMatch ? parseInt(crTotalMatch[1], 10) : 0;
+        const finalEnd = reqEnd !== null
+          ? (totalBytes > 0 ? Math.min(reqEnd, totalBytes - 1) : reqEnd)
+          : (totalBytes > 0 ? totalBytes - 1 : firstEnd);
 
         const headers = {
           'Content-Type': gvRes.headers.get('content-type') || (isVideoReq ? 'video/mp4' : 'audio/webm'),
@@ -730,35 +763,35 @@ function ensureStreamProxy() {
           'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges'
         };
 
-        if (gvRes.headers.has('content-length')) {
-          headers['Content-Length'] = gvRes.headers.get('content-length');
-        }
-        if (gvRes.headers.has('content-range')) {
-          headers['Content-Range'] = gvRes.headers.get('content-range');
-        }
-
-        res.writeHead(gvRes.status, headers);
-
-        if (gvRes.body) {
-          const nodeStream = Readable.fromWeb(gvRes.body);
-
-          nodeStream.on('error', (streamErr) => {
-            console.warn('Audio upstream stream notice (handled):', streamErr.message);
-            try { res.destroy(); } catch (_) {}
-          });
-
-          res.on('error', (resErr) => {
-            console.warn('Audio client stream notice (handled):', resErr.message);
-            try { nodeStream.destroy(); } catch (_) {}
-          });
-
-          req.on('close', () => {
-            try { nodeStream.destroy(); } catch (_) {}
-          });
-
-          nodeStream.pipe(res);
+        if (totalBytes > 0 && gvRes.status === 206) {
+          headers['Content-Length'] = String(Math.max(0, finalEnd - reqStart + 1));
+          if (hasRange) {
+            headers['Content-Range'] = `bytes ${reqStart}-${finalEnd}/${totalBytes}`;
+          }
+          res.writeHead(hasRange ? 206 : 200, headers);
         } else {
-          if (!res.writableEnded) res.end();
+          if (gvRes.headers.has('content-length')) headers['Content-Length'] = gvRes.headers.get('content-length');
+          if (crHeader) headers['Content-Range'] = crHeader;
+          res.writeHead(gvRes.status, headers);
+        }
+
+        await pipeWebBodyToRes(gvRes.body, res, () => aborted);
+
+        let offset = firstEnd + 1;
+        while (!aborted && totalBytes > 0 && offset <= finalEnd && !res.destroyed && !res.writableEnded) {
+          const nextEnd = Math.min(finalEnd, offset + 1048576 - 1);
+          try {
+            const { gvRes: chunkRes, url: updatedUrl } = await fetchBoundedChunk(rawUrl, offset, nextEnd, refreshRawUrl);
+            rawUrl = updatedUrl;
+            if (!chunkRes || (!chunkRes.ok && chunkRes.status !== 206)) break;
+            await pipeWebBodyToRes(chunkRes.body, res, () => aborted);
+            offset = nextEnd + 1;
+          } catch (_) {
+            break;
+          }
+        }
+        if (!res.writableEnded) {
+          try { res.end(); } catch (_) {}
         }
       } catch (err) {
         console.error('Audio proxy stream error (handled):', err.message);
