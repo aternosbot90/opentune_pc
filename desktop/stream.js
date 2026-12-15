@@ -494,7 +494,8 @@ async function extractStreamUrlWithFormat(rawTarget, formatSelector = 'bestaudio
         '--no-playlist',
         '--no-warnings',
         '--no-check-certificates',
-        '--socket-timeout', '12'
+        '--force-ipv4',
+        '--socket-timeout', '10'
       ];
 
       const cookieFile = getNetscapeCookiesFile();
@@ -714,17 +715,12 @@ function ensureStreamProxy() {
           gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
         }
 
-        // If googlevideo returned 403 or 410, first refresh via fast Innertube (ANDROID_VR), then yt-dlp if still 403/410
+        // If googlevideo returned 403 or 410, try yt-dlp (--force-ipv4) directly instead of looping on the same Innertube URL
         if (gvRes.status === 403 || gvRes.status === 410) {
-          console.warn(`[OpenTune Proxy] Stream URL expired/forbidden (${gvRes.status}) for ${videoId}. Refreshing stream...`);
+          console.warn(`[OpenTune Proxy] Stream URL expired/forbidden (${gvRes.status}) for ${videoId}. Refreshing via yt-dlp...`);
           streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
-          rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes, false) : await getRawStreamUrl(videoId, reqQuality, false);
+          rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes, true) : await getRawStreamUrl(videoId, reqQuality, true);
           gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
-          if (gvRes.status === 403 || gvRes.status === 410) {
-            streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
-            rawUrl = isVideoReq ? await getRawVideoStreamUrl(videoId, reqRes, true) : await getRawStreamUrl(videoId, reqQuality, true);
-            gvRes = await fetch(rawUrl, { headers: upstreamHeaders, signal: AbortSignal.timeout(12000) });
-          }
         }
 
         const headers = {

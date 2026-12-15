@@ -33,6 +33,7 @@ function innertubeFetch(input, init = {}, redirectCount = 0) {
     const req = lib.request(url, {
       method,
       headers,
+      family: 4,
       maxHeaderSize: 131072
     }, (res) => {
       const status = res.statusCode || 200;

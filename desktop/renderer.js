@@ -11581,6 +11581,15 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.25',
+      date: '2026-12-15',
+      title: 'Instant Playback & IPv4 403 Stream Fix',
+      items: [
+        'Enforced IPv4-first DNS resolution and consistent IPv4 socket binding across Innertube, the local stream proxy, and yt-dlp (--force-ipv4) to eliminate dual-stack 403 Forbidden errors and slow IPv6 connection stalls.',
+        'Updated proxy 403/410 recovery to refresh via yt-dlp --force-ipv4 directly instead of looping on the same Innertube URL.'
+      ]
+    },
+    {
       version: '3.1.24',
       date: '2026-12-15',
       title: 'Stream Timeout, Proxy Tail Safety & Stuck Video Loader Fix',

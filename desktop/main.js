@@ -1,3 +1,7 @@
+const dns = require('dns');
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
+}
 const { app, BrowserWindow, ipcMain, session, shell, dialog, screen } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
