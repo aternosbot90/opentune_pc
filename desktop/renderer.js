@@ -11523,6 +11523,14 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.22',
+      date: '2026-12-15',
+      title: 'WebView2 Sign-In Hotfix',
+      items: [
+        'Fixed ReferenceError: os is not defined when launching the native WebView2 YouTube Music sign-in window.'
+      ]
+    },
+    {
       version: '3.1.21',
       date: '2026-12-15',
       title: 'Packaged Build Hotfix (Spotify Module)',

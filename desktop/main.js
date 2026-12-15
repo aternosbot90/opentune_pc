@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, session, shell, dialog, screen } = require(
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
+const os = require('os');
 const { spawn } = require('child_process');
 const { Readable } = require('stream');
 
