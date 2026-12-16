@@ -156,6 +156,17 @@ class MainActivity : AppCompatActivity() {
                             for (i in 0 until arr.length()) vids.add(arr.optString(i, ""))
                             api.addToYtPlaylist(pid, vids)
                         }
+                        "removeFromYtPlaylist" -> {
+                            val obj = arg0 as? JSONObject
+                            val pid = obj?.optString("playlistId", "") ?: ""
+                            val arr = obj?.optJSONArray("videoIds") ?: JSONArray()
+                            val sarr = obj?.optJSONArray("setVideoIds") ?: JSONArray()
+                            val vids = mutableListOf<String>()
+                            val svids = mutableListOf<String>()
+                            for (i in 0 until arr.length()) vids.add(arr.optString(i, ""))
+                            for (i in 0 until sarr.length()) svids.add(sarr.optString(i, ""))
+                            api.removeFromYtPlaylist(pid, vids, svids)
+                        }
                         "getAccountProfile", "getSavedSession" -> api.getAccountProfile()
                         "logout" -> {
                             api.clearCookie()

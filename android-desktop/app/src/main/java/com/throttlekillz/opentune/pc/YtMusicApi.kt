@@ -582,6 +582,33 @@ class YtMusicApi(private val context: Context) {
         return JSONObject().put("success", ok)
     }
 
+    fun removeFromYtPlaylist(playlistId: String, videoIds: List<String>, setVideoIds: List<String>): JSONObject {
+        if (getCookie().isBlank()) {
+            return JSONObject().put("success", false).put("error", "Sign in to Google to edit YouTube Music playlists")
+        }
+        val cleanId = playlistId.removePrefix("VL").trim()
+        if (cleanId.isBlank() || (videoIds.isEmpty() && setVideoIds.isEmpty())) {
+            return JSONObject().put("success", false).put("error", "Missing playlistId or videoIds")
+        }
+        val actions = JSONArray()
+        for (sid in setVideoIds) {
+            if (sid.isNotBlank()) {
+                actions.put(JSONObject().put("action", "ACTION_REMOVE_VIDEO").put("setVideoId", sid))
+            }
+        }
+        if (actions.length() == 0) {
+            for (vid in videoIds) {
+                if (vid.isNotBlank()) {
+                    actions.put(JSONObject().put("action", "ACTION_REMOVE_VIDEO").put("removedVideoId", vid))
+                }
+            }
+        }
+        val res = postMusic("browse/edit_playlist", JSONObject().put("playlistId", cleanId).put("actions", actions))
+        val status = res?.optString("status", "") ?: ""
+        val ok = status.equals("STATUS_SUCCEEDED", ignoreCase = true) || (res != null && !res.has("error"))
+        return JSONObject().put("success", ok)
+    }
+
     fun checkForUpdates(): JSONObject {
         return try {
             val req = Request.Builder()

@@ -4864,6 +4864,8 @@ async function openOnlinePlaylist(playlistId) {
     thumbEl.src = upgradeCover(pl.thumbnail, 800);
 
     const cleanYtId = String(playlistId || '').replace(/^VL/, '');
+    state.activePlaylistId = cleanYtId;
+    state.isCurrentPlaylistLocal = false;
     const existingLocal = getLocalPlaylists().find(lp => lp.remoteId === cleanYtId);
     if (importBtn) {
       if (existingLocal) {
@@ -4882,11 +4884,7 @@ async function openOnlinePlaylist(playlistId) {
       return;
     }
 
-    const fragment = document.createDocumentFragment();
-    pl.tracks.forEach((track, idx) => {
-      fragment.appendChild(createTrackRow(track, track.trackNumber || (idx + 1), pl.tracks));
-    });
-    list.appendChild(fragment);
+    renderPlaylistTrackList(pl.tracks, false);
 
     if (playBtn) {
       playBtn.onclick = () => {
@@ -5309,9 +5307,9 @@ function showContextMenu(e, track) {
   if (!selectBtn) {
     selectBtn = document.createElement('div');
     selectBtn.id = 'ctx-select-song';
-    selectBtn.className = 'context-item';
+    selectBtn.className = 'context-menu-item';
     selectBtn.innerHTML = `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
       <span>Select Song</span>
     `;
     selectBtn.addEventListener('click', () => {
@@ -5325,9 +5323,9 @@ function showContextMenu(e, track) {
   if (!rmPlCtxBtn) {
     rmPlCtxBtn = document.createElement('div');
     rmPlCtxBtn.id = 'ctx-remove-from-playlist';
-    rmPlCtxBtn.className = 'context-item';
+    rmPlCtxBtn.className = 'context-menu-item';
     rmPlCtxBtn.innerHTML = `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
       <span>Remove from Playlist</span>
     `;
     rmPlCtxBtn.addEventListener('click', () => {
@@ -7897,7 +7895,36 @@ document.getElementById('import-playlist-confirm-btn')?.addEventListener('click'
   }
 });
 
-// Add to Playlist Modal (supports single track or batch array + duplicate check)
+// Add to Playlist Modal (supports single track or batch array + duplicate check for local & YT playlists)
+const ytPlaylistTracksCache = new Map();
+
+function normalizeTrackMatchKey(t) {
+  if (!t) return '';
+  const title = String(t.title || '').toLowerCase().replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, '').trim();
+  const artist = cleanArtistName(t.artist || '').toLowerCase().trim();
+  return title ? `${artist}::${title}` : '';
+}
+
+function splitPlaylistDuplicates(existingTracks, candidateTracks) {
+  const existingIds = new Set();
+  const existingKeys = new Set();
+  for (const t of (Array.isArray(existingTracks) ? existingTracks : [])) {
+    if (t?.id) existingIds.add(t.id);
+    if (t?.alternativeId) existingIds.add(t.alternativeId);
+    const k = normalizeTrackMatchKey(t);
+    if (k) existingKeys.add(k);
+  }
+  const duplicates = [];
+  const nonDuplicates = [];
+  for (const cand of candidateTracks) {
+    const k = normalizeTrackMatchKey(cand);
+    const isDup = existingIds.has(cand.id) || (cand.alternativeId && existingIds.has(cand.alternativeId)) || (k && existingKeys.has(k));
+    if (isDup) duplicates.push(cand);
+    else nonDuplicates.push(cand);
+  }
+  return { duplicates, nonDuplicates };
+}
+
 function openAddToPlaylistModal(trackOrTracks) {
   const tracksList = (Array.isArray(trackOrTracks) ? trackOrTracks : [trackOrTracks]).filter(t => t && t.id);
   if (tracksList.length === 0) return;
@@ -7977,9 +8004,7 @@ function openAddToPlaylistModal(trackOrTracks) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'add-to-playlist-item';
-      const existingIds = new Set((Array.isArray(pl.tracks) ? pl.tracks : []).map(t => t.id));
-      const duplicates = tracksList.filter(t => existingIds.has(t.id));
-      const nonDuplicates = tracksList.filter(t => !existingIds.has(t.id));
+      const { duplicates, nonDuplicates } = splitPlaylistDuplicates(pl.tracks, tracksList);
       const alreadyIn = duplicates.length > 0;
       const thumbUrl = pl.thumbnail && !String(pl.thumbnail).includes('assets/icon.png')
         ? upgradeCover(pl.thumbnail, 120)
@@ -8021,7 +8046,8 @@ function openAddToPlaylistModal(trackOrTracks) {
             e.stopPropagation();
             commitToLocalPlaylist(pl, nonDuplicates);
           });
-          btn.insertAdjacentElement('afterend', prompt);
+          list.prepend(prompt);
+          list.scrollTop = 0;
         } else {
           commitToLocalPlaylist(pl, tracksList);
         }
@@ -8053,18 +8079,27 @@ function openAddToPlaylistModal(trackOrTracks) {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
           </span>
         `;
-        btn.addEventListener('click', async () => {
+        const commitYtPlaylist = async (toAdd) => {
           closeAppDialog(modal);
+          if (!toAdd || toAdd.length === 0) {
+            showToast('Skipped duplicate', 'info');
+            return;
+          }
           try {
+            const cleanPid = String(ytPl.id).replace(/^VL/, '');
             const res = await window.api.addToYtPlaylist({
-              playlistId: String(ytPl.id).replace(/^VL/, ''),
-              videoIds: tracksList.map(t => t.id)
+              playlistId: cleanPid,
+              videoIds: toAdd.map(t => t.id)
             });
             if (res?.success) {
+              const cached = ytPlaylistTracksCache.get(cleanPid);
+              if (Array.isArray(cached)) {
+                ytPlaylistTracksCache.set(cleanPid, [...cached, ...toAdd]);
+              }
               showToast(
-                tracksList.length === 1
-                  ? `Added "${tracksList[0].title}" to "${ytPl.title}" on YouTube Music`
-                  : `Added ${tracksList.length} songs to "${ytPl.title}" on YouTube Music`,
+                toAdd.length === 1
+                  ? `Added "${toAdd[0].title}" to "${ytPl.title}" on YouTube Music`
+                  : `Added ${toAdd.length} songs to "${ytPl.title}" on YouTube Music`,
                 'success'
               );
               if (tracksList.length > 1) clearMultiSelect();
@@ -8073,6 +8108,56 @@ function openAddToPlaylistModal(trackOrTracks) {
             }
           } catch (err) {
             showToast(err?.message || 'Failed to add to YouTube Music playlist', 'error');
+          }
+        };
+
+        btn.addEventListener('click', async () => {
+          const cleanPid = String(ytPl.id).replace(/^VL/, '');
+          let existingTracks = ytPlaylistTracksCache.get(cleanPid);
+          if (!existingTracks && typeof window.api?.getPlaylist === 'function') {
+            btn.disabled = true;
+            const subEl = btn.querySelector('.add-to-playlist-sub');
+            const prevSub = subEl ? subEl.textContent : '';
+            if (subEl) subEl.textContent = 'Checking for duplicates...';
+            try {
+              const det = await window.api.getPlaylist(cleanPid);
+              existingTracks = Array.isArray(det?.tracks) ? det.tracks : [];
+              ytPlaylistTracksCache.set(cleanPid, existingTracks);
+            } catch (_) {
+              existingTracks = [];
+            } finally {
+              btn.disabled = false;
+              if (subEl) subEl.textContent = prevSub;
+            }
+          }
+          const { duplicates, nonDuplicates } = splitPlaylistDuplicates(existingTracks || [], tracksList);
+          if (duplicates.length > 0) {
+            list.querySelectorAll('.add-pl-dup-prompt').forEach(el => el.remove());
+            const prompt = document.createElement('div');
+            prompt.className = 'add-pl-dup-prompt';
+            prompt.innerHTML = `
+              <div class="add-pl-dup-msg">
+                ${tracksList.length === 1
+                  ? `"${escapeHtmlSafe(tracksList[0].title)}" is already in "${escapeHtmlSafe(ytPl.title)}".`
+                  : `${duplicates.length} of ${tracksList.length} selected songs are already in "${escapeHtmlSafe(ytPl.title)}".`}
+              </div>
+              <div class="add-pl-dup-actions">
+                <button type="button" class="multi-select-btn primary" data-dup-act="add">Add Duplicate</button>
+                <button type="button" class="multi-select-btn" data-dup-act="skip">${nonDuplicates.length > 0 ? 'Skip Duplicates' : 'Skip'}</button>
+              </div>
+            `;
+            prompt.querySelector('[data-dup-act="add"]')?.addEventListener('click', (e) => {
+              e.stopPropagation();
+              commitYtPlaylist(tracksList);
+            });
+            prompt.querySelector('[data-dup-act="skip"]')?.addEventListener('click', (e) => {
+              e.stopPropagation();
+              commitYtPlaylist(nonDuplicates);
+            });
+            list.prepend(prompt);
+            list.scrollTop = 0;
+          } else {
+            commitYtPlaylist(tracksList);
           }
         });
         list.appendChild(btn);
