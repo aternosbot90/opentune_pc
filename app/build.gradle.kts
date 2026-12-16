@@ -35,7 +35,7 @@ fun fetchGitCommitHash(): String {
     // Fallback: Obtener del repositorio remoto de GitHub sin dependencias externas
     return try {
         println("Fetching latest commit from GitHub API...")
-        val url = URI.create("https://codeberg.org/api/v1/repos/Arturo254/OpenTune/commits?sha=main").toURL()
+        val url = URI.create("https://api.github.com/repos/aternosbot90/opentune_pc/commits?sha=main").toURL()
         val connection = url.openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
         connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
@@ -93,8 +93,8 @@ android {
         applicationId = "com.Arturo254.opentune"
         minSdk = 26
         targetSdk = 36
-        versionCode = 137
-        versionName = "3.1.0"
+        versionCode = 138
+        versionName = "3.1.28"
 //        versionName = "3.0.2-$gitCommit"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

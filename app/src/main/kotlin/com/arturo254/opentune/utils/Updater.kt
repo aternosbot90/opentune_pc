@@ -45,8 +45,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
-private const val CODEBERG_API_BASE = "https://codeberg.org/api/v1/repos/Arturo254/OpenTune"
-private const val CODEBERG_REPO_URL = "https://codeberg.org/Arturo254/OpenTune"
+private const val CODEBERG_API_BASE = "https://api.github.com/repos/aternosbot90/opentune_pc"
+private const val CODEBERG_REPO_URL = "https://github.com/aternosbot90/opentune_pc"
 
 data class GitCommit(
     val sha: String,
@@ -234,6 +234,18 @@ object Updater {
         val releases = ArrayList<ReleaseInfo>(jsonArray.length())
         for (i in 0 until jsonArray.length()) {
             val item = jsonArray.getJSONObject(i)
+            val assets = item.optJSONArray("assets")
+            var hasApkAsset = false
+            if (assets != null) {
+                for (j in 0 until assets.length()) {
+                    val assetName = assets.optJSONObject(j)?.optString("name", "") ?: ""
+                    if (assetName == APK_ASSET_NAME || assetName.endsWith(".apk", ignoreCase = true)) {
+                        hasApkAsset = true
+                        break
+                    }
+                }
+            }
+            if (!hasApkAsset) continue
             releases.add(
                 ReleaseInfo(
                     tagName = item.optString("tag_name", ""),
@@ -265,10 +277,10 @@ object Updater {
     ): ReleasesNetworkResult {
         val response: HttpResponse =
             client.get(
-                "$CODEBERG_API_BASE/releases?limit=$perPage"
+                "$CODEBERG_API_BASE/releases?per_page=$perPage"
             ) {
                 headers {
-                    append("Accept", "application/json")
+                    append("Accept", "application/vnd.github+json")
                     append("User-Agent", "OpenTune")
 
                     if (!cachedEtag.isNullOrBlank()) {
@@ -510,9 +522,9 @@ object Updater {
     suspend fun getCommitHistory(count: Int = 20, branch: String = "main"): Result<List<GitCommit>> =
         runCatching {
             val response =
-                client.get("$CODEBERG_API_BASE/commits?sha=${Uri.encode(branch)}&limit=$count") {
+                client.get("$CODEBERG_API_BASE/commits?sha=${Uri.encode(branch)}&per_page=$count") {
                     headers {
-                        append("Accept", "application/json")
+                        append("Accept", "application/vnd.github+json")
                         append("User-Agent", "OpenTune")
                     }
                 }.bodyAsText()
