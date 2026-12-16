@@ -534,7 +534,7 @@ body {
   border-radius: var(--radius-2xl);
   box-shadow: var(--md-sys-elevation-4);
   padding: 8px;
-  max-height: 360px;
+  max-height: min(72vh, 540px);
   overflow-y: auto;
   overflow-x: hidden;
   z-index: 300;
@@ -8915,4 +8915,102 @@ body[data-ui-theme="rustle-black"] .music-card:active,
 body[data-ui-theme="rustle"] .nav-btn:active,
 body[data-ui-theme="rustle-black"] .nav-btn:active {
   transform: scale(0.965);
+}
+
+/* Multi-Select Track Checkboxes & Floating Batch Action Bar */
+.track-col-num {
+  position: relative;
+}
+.track-select-cb {
+  display: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent, var(--md-sys-color-primary, #fa2d48));
+  cursor: pointer;
+  margin: 0;
+}
+.track-row:hover .track-num-text,
+.track-row.multi-selected .track-num-text,
+body.multi-select-mode .track-row .track-num-text {
+  display: none;
+}
+.track-row:hover .track-select-cb,
+.track-row.multi-selected .track-select-cb,
+body.multi-select-mode .track-row .track-select-cb {
+  display: inline-block;
+}
+.track-row.multi-selected {
+  background: color-mix(in srgb, var(--accent, var(--md-sys-color-primary, #fa2d48)) 14%, transparent) !important;
+}
+.multi-select-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  z-index: 2100;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high, #1c1d24) 92%, transparent);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.52);
+  max-width: calc(100vw - 24px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.multi-select-bar.open {
+  display: flex;
+}
+.multi-select-count {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary, #fff);
+  padding: 0 6px;
+}
+.multi-select-btn {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary, #fff);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+.multi-select-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.multi-select-btn.primary {
+  background: var(--accent, var(--md-sys-color-primary, #fa2d48));
+  color: #111;
+  border-color: transparent;
+}
+.add-pl-dup-prompt {
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.add-pl-dup-msg {
+  font-size: 0.84rem;
+  color: var(--text-primary, #fff);
+  line-height: 1.35;
+}
+.add-pl-dup-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }

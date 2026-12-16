@@ -3957,7 +3957,7 @@ async function fetchAndShowSearchSuggestions(query) {
     if (queries.length > 0 || items.length > 0) {
       suggestionsDropdown.innerHTML = '';
       const lowerQ = query.toLowerCase();
-      queries.slice(0, 6).forEach(s => {
+      queries.slice(0, 8).forEach(s => {
         const sObj = typeof s === 'string' ? { text: s, isHistory: false } : (s || {});
         const sStr = String(sObj.text || '');
         if (!sStr) return;
@@ -3982,7 +3982,7 @@ async function fetchAndShowSearchSuggestions(query) {
         div.className = 'suggestion-divider';
         suggestionsDropdown.appendChild(div);
       }
-      items.slice(0, 5).forEach(entry => {
+      items.slice(0, 10).forEach(entry => {
         const row = document.createElement('div');
         row.className = 'suggestion-item suggestion-rich-item';
         const isRound = entry.itemType === 'artist' || Boolean(entry.round);
@@ -4017,6 +4017,13 @@ async function fetchAndShowSearchSuggestions(query) {
             playTrack(entry, items.filter((x) => x.itemType !== 'artist' && x.itemType !== 'album' && x.itemType !== 'playlist'));
           }
         });
+        if (entry.itemType !== 'artist' && entry.itemType !== 'album' && entry.itemType !== 'playlist') {
+          row.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            showContextMenu(e, entry);
+          });
+        }
         suggestionsDropdown.appendChild(row);
       });
       suggestionsDropdown.style.display = 'block';
@@ -5043,10 +5050,97 @@ function updateTrackRowStats(trackId, stats) {
 }
 
 // Track Row Component with Clickable Artist & Album Links, Like, Views & Likes Badges, and Viewport-Safe Context Menu
+const multiSelectTracks = new Map();
+
+function ensureMultiSelectBar() {
+  let bar = document.getElementById('multi-select-bar');
+  if (bar) return bar;
+  bar = document.createElement('div');
+  bar.id = 'multi-select-bar';
+  bar.className = 'multi-select-bar';
+  bar.innerHTML = `
+    <span class="multi-select-count" id="multi-select-count">0 selected</span>
+    <button type="button" class="multi-select-btn" id="multi-select-all-btn">Select Visible</button>
+    <button type="button" class="multi-select-btn primary" id="multi-select-playlist-btn">Add to Playlist</button>
+    <button type="button" class="multi-select-btn" id="multi-select-remove-pl-btn" style="display:none;">Remove from Playlist</button>
+    <button type="button" class="multi-select-btn" id="multi-select-download-btn">Download</button>
+    <button type="button" class="multi-select-btn" id="multi-select-clear-btn">Cancel</button>
+  `;
+  document.body.appendChild(bar);
+  bar.querySelector('#multi-select-all-btn')?.addEventListener('click', selectAllVisibleTracks);
+  bar.querySelector('#multi-select-playlist-btn')?.addEventListener('click', () => {
+    const selected = Array.from(multiSelectTracks.values());
+    if (selected.length > 0) openAddToPlaylistModal(selected);
+  });
+  bar.querySelector('#multi-select-remove-pl-btn')?.addEventListener('click', () => {
+    const selected = Array.from(multiSelectTracks.values());
+    if (selected.length > 0) {
+      removeTracksFromActivePlaylist(selected);
+      clearMultiSelect();
+    }
+  });
+  bar.querySelector('#multi-select-download-btn')?.addEventListener('click', () => {
+    const selected = Array.from(multiSelectTracks.values());
+    if (selected.length > 0) {
+      startBatchDownload(`Selected (${selected.length})`, selected);
+      clearMultiSelect();
+    }
+  });
+  bar.querySelector('#multi-select-clear-btn')?.addEventListener('click', clearMultiSelect);
+  return bar;
+}
+
+function updateMultiSelectBar() {
+  const bar = ensureMultiSelectBar();
+  const count = multiSelectTracks.size;
+  document.body.classList.toggle('multi-select-mode', count > 0);
+  bar.classList.toggle('open', count > 0);
+  const countEl = bar.querySelector('#multi-select-count');
+  if (countEl) countEl.textContent = `${count} selected`;
+  const rmPlBtn = bar.querySelector('#multi-select-remove-pl-btn');
+  if (rmPlBtn) {
+    const inPlDetail = document.getElementById('view-playlist-detail')?.classList.contains('active') && Boolean(state.activePlaylistId);
+    rmPlBtn.style.display = inPlDetail ? 'inline-flex' : 'none';
+  }
+  document.querySelectorAll('.track-row').forEach((row) => {
+    const isSel = multiSelectTracks.has(row.dataset.trackId);
+    row.classList.toggle('multi-selected', isSel);
+    const cb = row.querySelector('.track-select-cb');
+    if (cb) cb.checked = isSel;
+  });
+}
+
+function toggleMultiSelectTrack(track, forceState = null) {
+  if (!track || !track.id) return;
+  const shouldSelect = forceState !== null ? Boolean(forceState) : !multiSelectTracks.has(track.id);
+  if (shouldSelect) {
+    multiSelectTracks.set(track.id, track);
+  } else {
+    multiSelectTracks.delete(track.id);
+  }
+  updateMultiSelectBar();
+}
+
+function selectAllVisibleTracks() {
+  const activeView = document.querySelector('.view.active') || document;
+  activeView.querySelectorAll('.track-row').forEach((row) => {
+    if (row._trackRef && row._trackRef.id) {
+      multiSelectTracks.set(row._trackRef.id, row._trackRef);
+    }
+  });
+  updateMultiSelectBar();
+}
+
+function clearMultiSelect() {
+  multiSelectTracks.clear();
+  updateMultiSelectBar();
+}
+
 function createTrackRow(track, number, playlistQueue) {
   const tr = document.createElement('tr');
   tr.dataset.trackId = track.id;
-  tr.className = `track-row ${state.currentTrack?.id === track.id ? 'active' : ''}`;
+  tr._trackRef = track;
+  tr.className = `track-row ${state.currentTrack?.id === track.id ? 'active' : ''}${multiSelectTracks.has(track.id) ? ' multi-selected' : ''}`;
   const isLiked = state.likedSongs.has(track.id);
   const isDownloaded = typeof sessionDownloadedIds !== 'undefined' && sessionDownloadedIds.has(track.id);
 
@@ -5105,7 +5199,10 @@ function createTrackRow(track, number, playlistQueue) {
   const isVideoThumb = isYtVideoThumb(thumbSrc);
 
   tr.innerHTML = `
-    <td class="track-col-num">${number}</td>
+    <td class="track-col-num">
+      <span class="track-num-text">${number}</span>
+      <input type="checkbox" class="track-select-cb" title="Select song" aria-label="Select song" ${multiSelectTracks.has(track.id) ? 'checked' : ''}>
+    </td>
     <td class="track-col-title">
       <img class="track-thumb ${isVideoThumb ? 'yt-crop-letterbox' : ''}" src="${thumbSrc}" loading="lazy" onerror="this.onerror=null;this.src='assets/icon.png';" title="${track.album ? 'Open album: ' + escapeHtmlSafe(track.album) : ''}">
       <div class="track-info">
@@ -5157,8 +5254,20 @@ function createTrackRow(track, number, playlistQueue) {
     });
   }
 
+  const selectCb = tr.querySelector('.track-select-cb');
+  if (selectCb) {
+    selectCb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleMultiSelectTrack(track, selectCb.checked);
+    });
+  }
+
   tr.addEventListener('click', (e) => {
-    if (e.target.closest('.track-action-btn, .clickable-artist-link, .clickable-album-link')) return;
+    if (e.target.closest('.track-action-btn, .clickable-artist-link, .clickable-album-link, .track-select-cb')) return;
+    if (document.body.classList.contains('multi-select-mode')) {
+      toggleMultiSelectTrack(track);
+      return;
+    }
     playTrack(track, playlistQueue);
   });
 
@@ -5195,6 +5304,40 @@ function showContextMenu(e, track) {
   const menu = document.getElementById('song-context-menu');
   if (!menu) return;
   if (menu.parentElement !== document.body) document.body.appendChild(menu);
+
+  let selectBtn = document.getElementById('ctx-select-song');
+  if (!selectBtn) {
+    selectBtn = document.createElement('div');
+    selectBtn.id = 'ctx-select-song';
+    selectBtn.className = 'context-item';
+    selectBtn.innerHTML = `
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+      <span>Select Song</span>
+    `;
+    selectBtn.addEventListener('click', () => {
+      menu.style.display = 'none';
+      if (state.selectedContextTrack) toggleMultiSelectTrack(state.selectedContextTrack);
+    });
+    menu.appendChild(selectBtn);
+  }
+
+  let rmPlCtxBtn = document.getElementById('ctx-remove-from-playlist');
+  if (!rmPlCtxBtn) {
+    rmPlCtxBtn = document.createElement('div');
+    rmPlCtxBtn.id = 'ctx-remove-from-playlist';
+    rmPlCtxBtn.className = 'context-item';
+    rmPlCtxBtn.innerHTML = `
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+      <span>Remove from Playlist</span>
+    `;
+    rmPlCtxBtn.addEventListener('click', () => {
+      menu.style.display = 'none';
+      if (state.selectedContextTrack) removeTracksFromActivePlaylist([state.selectedContextTrack]);
+    });
+    menu.appendChild(rmPlCtxBtn);
+  }
+  const inPlaylistView = document.getElementById('view-playlist-detail')?.classList.contains('active') && Boolean(state.activePlaylistId);
+  rmPlCtxBtn.style.display = inPlaylistView ? 'flex' : 'none';
 
   const isLiked = Boolean(state.likedSongs?.has(track.id));
   const likeText = document.getElementById('ctx-like-text');
@@ -7188,6 +7331,42 @@ async function loadPlaylists({ skipDiskScan = false, ytPlaylistsOverride = null 
   }
 }
 
+async function removeTracksFromActivePlaylist(tracksToRemove) {
+  const list = (Array.isArray(tracksToRemove) ? tracksToRemove : [tracksToRemove]).filter(t => t && t.id);
+  if (!state.activePlaylistId || list.length === 0) return;
+
+  if (state.isCurrentPlaylistLocal) {
+    for (const tr of list) {
+      await removeTrackFromLocalPlaylist(state.activePlaylistId, tr);
+    }
+    return;
+  }
+
+  const removeIds = new Set(list.map(t => t.id));
+  const setVideoIds = list.map(t => t.setVideoId).filter(Boolean);
+  try {
+    if (typeof window.api?.removeFromYtPlaylist === 'function') {
+      const res = await window.api.removeFromYtPlaylist({
+        playlistId: String(state.activePlaylistId).replace(/^VL/, ''),
+        videoIds: Array.from(removeIds),
+        setVideoIds: setVideoIds.length > 0 ? setVideoIds : undefined
+      });
+      if (res && res.success === false) {
+        showToast(res.error || 'Could not remove from YouTube Music playlist', 'error');
+        return;
+      }
+    }
+    state.currentPlaylistTracks = (state.currentPlaylistTracks || []).filter(t => !removeIds.has(t.id));
+    filterCurrentPlaylist(true);
+    showToast(
+      list.length === 1 ? `Removed "${list[0].title}" from playlist` : `Removed ${list.length} songs from playlist`,
+      'info'
+    );
+  } catch (err) {
+    showToast(err?.message || 'Failed to remove song from playlist', 'error');
+  }
+}
+
 function renderPlaylistTrackList(tracks, isLocal, totalCount = null) {
   const list = document.getElementById('detail-playlist-tracks-list');
   if (!list) return;
@@ -7210,7 +7389,7 @@ function renderPlaylistTrackList(tracks, isLocal, totalCount = null) {
     const originalIdx = allTracks.indexOf(track);
     const displayNumber = originalIdx >= 0 ? originalIdx + 1 : idx + 1;
     const row = createTrackRow(track, displayNumber, allTracks);
-    if (isLocal && state.activePlaylistId) {
+    if (state.activePlaylistId) {
       const actCell = row.querySelector('.track-col-actions');
       if (actCell) {
         const rmBtn = document.createElement('button');
@@ -7219,7 +7398,7 @@ function renderPlaylistTrackList(tracks, isLocal, totalCount = null) {
         rmBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
         rmBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
-          removeTrackFromLocalPlaylist(state.activePlaylistId, track);
+          removeTracksFromActivePlaylist([track]);
         });
         actCell.prepend(rmBtn);
       }
@@ -7718,14 +7897,63 @@ document.getElementById('import-playlist-confirm-btn')?.addEventListener('click'
   }
 });
 
-// Add to Playlist Modal
-function openAddToPlaylistModal(track) {
+// Add to Playlist Modal (supports single track or batch array + duplicate check)
+function openAddToPlaylistModal(trackOrTracks) {
+  const tracksList = (Array.isArray(trackOrTracks) ? trackOrTracks : [trackOrTracks]).filter(t => t && t.id);
+  if (tracksList.length === 0) return;
+
   const modal = document.getElementById('add-to-playlist-modal');
   const list = document.getElementById('add-to-playlist-list');
   const titleLabel = document.getElementById('add-to-playlist-song-title');
   if (!modal || !list) return;
 
-  if (titleLabel) titleLabel.textContent = `Add "${track.title}" to:`;
+  if (titleLabel) {
+    titleLabel.textContent = tracksList.length === 1
+      ? `Add "${tracksList[0].title}" to:`
+      : `Add ${tracksList.length} selected songs to:`;
+  }
+
+  const commitToLocalPlaylist = (pl, toAdd) => {
+    if (!toAdd || toAdd.length === 0) {
+      showToast('Skipped duplicate', 'info');
+      closeAppDialog(modal);
+      return;
+    }
+    const localPls = getLocalPlaylists();
+    const target = localPls.find(p => p.id === pl.id);
+    if (!target) return;
+    target.tracks = target.tracks || [];
+    for (const tr of toAdd) {
+      target.tracks.push(tr);
+      if (target.tracks.length === 1 && tr.thumbnail) target.thumbnail = tr.thumbnail;
+    }
+    saveLocalPlaylists(localPls);
+    if (target.remoteId && target.autoSync !== false) {
+      const vids = toAdd.map(t => t.id);
+      window.api.addToYtPlaylist({
+        playlistId: target.remoteId,
+        videoIds: vids
+      }).then((res) => {
+        if (res?.success) {
+          const updatedPls = getLocalPlaylists();
+          const targetPl = updatedPls.find(p => p.id === target.id);
+          if (targetPl) {
+            targetPl.syncedIds = [...new Set([...(targetPl.syncedIds || []), ...vids])];
+            targetPl.lastSyncedAt = Date.now();
+            saveLocalPlaylists(updatedPls);
+          }
+        }
+      }).catch(() => {});
+    }
+    showToast(
+      toAdd.length === 1
+        ? `Added "${toAdd[0].title}" to "${target.title}"`
+        : `Added ${toAdd.length} songs to "${target.title}"`,
+      'success'
+    );
+    if (tracksList.length > 1) clearMultiSelect();
+    closeAppDialog(modal);
+  };
 
   const renderModalList = (ytList) => {
     list.innerHTML = '';
@@ -7749,7 +7977,10 @@ function openAddToPlaylistModal(track) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'add-to-playlist-item';
-      const alreadyIn = Array.isArray(pl.tracks) && pl.tracks.some(t => t.id === track.id);
+      const existingIds = new Set((Array.isArray(pl.tracks) ? pl.tracks : []).map(t => t.id));
+      const duplicates = tracksList.filter(t => existingIds.has(t.id));
+      const nonDuplicates = tracksList.filter(t => !existingIds.has(t.id));
+      const alreadyIn = duplicates.length > 0;
       const thumbUrl = pl.thumbnail && !String(pl.thumbnail).includes('assets/icon.png')
         ? upgradeCover(pl.thumbnail, 120)
         : 'assets/icon.png';
@@ -7758,7 +7989,7 @@ function openAddToPlaylistModal(track) {
         <img class="add-to-playlist-thumb" src="${thumbUrl}" alt="" onerror="this.onerror=null;this.src='assets/icon.png';">
         <span class="add-to-playlist-meta">
           <span class="add-to-playlist-name">${escapeHtmlSafe(pl.title || 'Untitled Playlist')}</span>
-          <span class="add-to-playlist-sub">${count} ${count === 1 ? 'track' : 'tracks'}${pl.remoteId && pl.autoSync !== false ? ' • Synced' : ''}</span>
+          <span class="add-to-playlist-sub">${count} ${count === 1 ? 'track' : 'tracks'}${pl.remoteId && pl.autoSync !== false ? ' • Synced' : ''}${alreadyIn ? ' • Already added' : ''}</span>
         </span>
         <span class="add-to-playlist-status ${alreadyIn ? 'added' : ''}" title="${alreadyIn ? 'Already in playlist' : 'Add to playlist'}">
           ${alreadyIn
@@ -7767,30 +7998,33 @@ function openAddToPlaylistModal(track) {
         </span>
       `;
       btn.addEventListener('click', () => {
-        pl.tracks = pl.tracks || [];
-        if (!pl.tracks.some(t => t.id === track.id)) {
-          pl.tracks.push(track);
-          if (pl.tracks.length === 1) pl.thumbnail = track.thumbnail;
-          saveLocalPlaylists(localPls);
-          if (pl.remoteId && pl.autoSync !== false) {
-            window.api.addToYtPlaylist({
-              playlistId: pl.remoteId,
-              videoIds: [track.id]
-            }).then((res) => {
-              if (res?.success) {
-                const updatedPls = getLocalPlaylists();
-                const targetPl = updatedPls.find(p => p.id === pl.id);
-                if (targetPl) {
-                  targetPl.syncedIds = [...new Set([...(targetPl.syncedIds || []), track.id])];
-                  targetPl.lastSyncedAt = Date.now();
-                  saveLocalPlaylists(updatedPls);
-                }
-              }
-            }).catch(() => {});
-          }
-          showToast(`Added "${track.title}" to "${pl.title}"`, 'success');
+        if (duplicates.length > 0) {
+          list.querySelectorAll('.add-pl-dup-prompt').forEach(el => el.remove());
+          const prompt = document.createElement('div');
+          prompt.className = 'add-pl-dup-prompt';
+          prompt.innerHTML = `
+            <div class="add-pl-dup-msg">
+              ${tracksList.length === 1
+                ? `"${escapeHtmlSafe(tracksList[0].title)}" is already in "${escapeHtmlSafe(pl.title)}".`
+                : `${duplicates.length} of ${tracksList.length} selected songs are already in "${escapeHtmlSafe(pl.title)}".`}
+            </div>
+            <div class="add-pl-dup-actions">
+              <button type="button" class="multi-select-btn primary" data-dup-act="add">Add Duplicate</button>
+              <button type="button" class="multi-select-btn" data-dup-act="skip">${nonDuplicates.length > 0 ? 'Skip Duplicates' : 'Skip'}</button>
+            </div>
+          `;
+          prompt.querySelector('[data-dup-act="add"]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            commitToLocalPlaylist(pl, tracksList);
+          });
+          prompt.querySelector('[data-dup-act="skip"]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            commitToLocalPlaylist(pl, nonDuplicates);
+          });
+          btn.insertAdjacentElement('afterend', prompt);
+        } else {
+          commitToLocalPlaylist(pl, tracksList);
         }
-        closeAppDialog(modal);
       });
       list.appendChild(btn);
     });
@@ -7824,10 +8058,16 @@ function openAddToPlaylistModal(track) {
           try {
             const res = await window.api.addToYtPlaylist({
               playlistId: String(ytPl.id).replace(/^VL/, ''),
-              videoIds: [track.id]
+              videoIds: tracksList.map(t => t.id)
             });
             if (res?.success) {
-              showToast(`Added "${track.title}" to "${ytPl.title}" on YouTube Music`, 'success');
+              showToast(
+                tracksList.length === 1
+                  ? `Added "${tracksList[0].title}" to "${ytPl.title}" on YouTube Music`
+                  : `Added ${tracksList.length} songs to "${ytPl.title}" on YouTube Music`,
+                'success'
+              );
+              if (tracksList.length > 1) clearMultiSelect();
             } else {
               showToast(res?.error || 'Sign in to Google to add to YouTube Music playlists', 'error');
             }
