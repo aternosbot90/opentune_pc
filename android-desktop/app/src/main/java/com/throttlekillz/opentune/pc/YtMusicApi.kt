@@ -1,0 +1,793 @@
+package com.throttlekillz.opentune.pc
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.FileProvider
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+class YtMusicApi(private val context: Context) {
+    private val prefs = context.getSharedPreferences("opentune_pc_prefs", Context.MODE_PRIVATE)
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    @Volatile private var visitorData: String = prefs.getString("visitor_data", "") ?: ""
+
+    fun getCookie(): String = prefs.getString("yt_cookie", "") ?: ""
+    fun setCookie(c: String) {
+        prefs.edit().putString("yt_cookie", c).apply()
+    }
+    fun clearCookie() {
+        prefs.edit().remove("yt_cookie").remove("profile_json").apply()
+    }
+
+    fun getSpotifyCookie(): String = prefs.getString("sp_cookie", "") ?: ""
+    fun setSpotifyCookie(c: String) {
+        prefs.edit().putString("sp_cookie", c).apply()
+    }
+    fun clearSpotifyCookie() {
+        prefs.edit().remove("sp_cookie").apply()
+    }
+
+    fun ensureVisitorData(): String {
+        if (visitorData.isNotBlank()) return visitorData
+        try {
+            val req = Request.Builder()
+                .url("https://music.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
+                .post(
+                    JSONObject()
+                        .put("context", JSONObject().put("client", clientObj()))
+                        .toString()
+                        .toRequestBody("application/json".toMediaType())
+                )
+                .header("Content-Type", "application/json")
+                .header("Origin", "https://music.youtube.com")
+                .header("User-Agent", DESKTOP_UA)
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val vd = JSONObject(resp.body?.string() ?: "{}")
+                        .optJSONObject("responseContext")
+                        ?.optString("visitorData", "") ?: ""
+                    if (vd.isNotBlank()) {
+                        visitorData = vd
+                        prefs.edit().putString("visitor_data", vd).apply()
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return visitorData
+    }
+
+    private fun clientObj(): JSONObject = JSONObject()
+        .put("clientName", "WEB_REMIX")
+        .put("clientVersion", "1.20241127.01.00")
+        .put("hl", "en")
+        .put("gl", "US")
+
+    private fun buildHeaders(withCookie: Boolean = true): Map<String, String> {
+        val h = mutableMapOf(
+            "Content-Type" to "application/json",
+            "User-Agent" to DESKTOP_UA,
+            "Origin" to "https://music.youtube.com",
+            "Referer" to "https://music.youtube.com/",
+            "X-YouTube-Client-Name" to "67",
+            "X-YouTube-Client-Version" to "1.20241127.01.00"
+        )
+        val vd = ensureVisitorData()
+        if (vd.isNotBlank()) h["X-Goog-Visitor-Id"] = vd
+        val cookie = if (withCookie) getCookie() else ""
+        if (cookie.isNotBlank()) {
+            h["Cookie"] = cookie
+            val sapisid = Regex("(?:__Secure-3PAPISID|SAPISID)=([^;\\s]+)").find(cookie)?.groupValues?.getOrNull(1)
+            if (!sapisid.isNullOrBlank()) {
+                val ts = System.currentTimeMillis() / 1000L
+                val raw = "$ts $sapisid https://music.youtube.com"
+                val sha1 = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+                h["Authorization"] = "SAPISIDHASH ${ts}_$sha1"
+            }
+        }
+        return h
+    }
+
+    private fun postMusic(endpoint: String, body: JSONObject, withCookie: Boolean = true): JSONObject? {
+        val fullBody = JSONObject(body.toString()).put("context", JSONObject().put("client", clientObj()))
+        val reqBuilder = Request.Builder()
+            .url("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
+            .post(fullBody.toString().toRequestBody("application/json".toMediaType()))
+        for ((k, v) in buildHeaders(withCookie)) reqBuilder.header(k, v)
+        return try {
+            http.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    if (withCookie && getCookie().isNotBlank() && (resp.code == 401 || resp.code == 403 || resp.code == 400)) {
+                        return postMusic(endpoint, body, false)
+                    }
+                    return null
+                }
+                JSONObject(resp.body?.string() ?: return null)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun postWeb(endpoint: String, body: JSONObject, withCookie: Boolean = true): JSONObject? {
+        val webClient = JSONObject()
+            .put("clientName", "WEB")
+            .put("clientVersion", "2.20241126.01.00")
+            .put("hl", "en")
+            .put("gl", "US")
+        val fullBody = JSONObject(body.toString()).put("context", JSONObject().put("client", webClient))
+        val reqBuilder = Request.Builder()
+            .url("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
+            .post(fullBody.toString().toRequestBody("application/json".toMediaType()))
+            .header("Content-Type", "application/json")
+            .header("User-Agent", DESKTOP_UA)
+            .header("Origin", "https://www.youtube.com")
+            .header("Referer", "https://www.youtube.com/")
+            .header("X-YouTube-Client-Name", "1")
+            .header("X-YouTube-Client-Version", "2.20241126.01.00")
+        val cookie = if (withCookie) getCookie() else ""
+        if (cookie.isNotBlank()) {
+            reqBuilder.header("Cookie", cookie)
+            reqBuilder.header("X-Goog-AuthUser", "0")
+            val sapisid = Regex("(?:__Secure-3PAPISID|SAPISID)=([^;\\s]+)").find(cookie)?.groupValues?.getOrNull(1)
+            if (!sapisid.isNullOrBlank()) {
+                val ts = System.currentTimeMillis() / 1000L
+                val raw = "$ts $sapisid https://www.youtube.com"
+                val sha1 = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+                reqBuilder.header("Authorization", "SAPISIDHASH ${ts}_$sha1")
+            }
+        }
+        return try {
+            http.newCall(reqBuilder.build()).execute().use { resp ->
+                val text = resp.body?.string() ?: return null
+                if (!resp.isSuccessful) {
+                    if (withCookie && getCookie().isNotBlank() && (resp.code == 401 || resp.code == 403 || resp.code == 400)) {
+                        return postWeb(endpoint, body, false)
+                    }
+                    return null
+                }
+                JSONObject(text)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getAccountProfile(): JSONObject {
+        val cookie = getCookie()
+        if (cookie.isBlank()) return JSONObject().put("isLoggedIn", false)
+        val res = postMusic("account/account_menu", JSONObject())
+        val header = findKey(res, "activeAccountHeaderRenderer") as? JSONObject
+        val name = runsText(header?.optJSONObject("accountName")).ifBlank { "YouTube User" }
+        val email = runsText(header?.optJSONObject("email"))
+        val avatar = bestThumb(header?.optJSONObject("accountPhoto"))
+        return JSONObject()
+            .put("isLoggedIn", true)
+            .put("name", name)
+            .put("email", email)
+            .put("avatar", avatar.ifBlank { "assets/icon.png" })
+    }
+
+    fun getHomeFeed(): JSONArray {
+        val shelves = JSONArray()
+        val res = postMusic("browse", JSONObject().put("browseId", "FEmusic_home"))
+        if (res != null) {
+            val allCarousels = mutableListOf<JSONObject>()
+            collectObjects(res, "musicCarouselShelfRenderer", allCarousels)
+            if (allCarousels.isEmpty()) {
+                collectObjects(res, "musicShelfRenderer", allCarousels)
+            }
+            for (carousel in allCarousels) {
+                val title = runsText(carousel.optJSONObject("header")?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")?.optJSONObject("title"))
+                    .ifBlank { runsText(carousel.optJSONObject("title")) }
+                    .ifBlank { "Recommended" }
+                val items = parseShelfItems(carousel.optJSONArray("contents") ?: JSONArray())
+                if (items.length() > 0) {
+                    shelves.put(JSONObject().put("title", title).put("items", items))
+                }
+            }
+        }
+        if (shelves.length() == 0) {
+            val fallback = searchMusic("Top trending music hits", "songs").optJSONArray("results") ?: JSONArray()
+            if (fallback.length() > 0) {
+                shelves.put(JSONObject().put("title", "Quick picks").put("items", fallback))
+            }
+        }
+        return shelves
+    }
+
+    fun searchMusic(query: String, filter: String = "all"): JSONObject {
+        val body = JSONObject().put("query", query)
+        val params = when (filter.lowercase()) {
+            "songs" -> "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "videos" -> "EgWKAQIQAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "albums" -> "EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "artists" -> "EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "playlists" -> "EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D"
+            else -> ""
+        }
+        if (params.isNotBlank()) body.put("params", java.net.URLDecoder.decode(params, "UTF-8"))
+        val res = postMusic("search", body) ?: return JSONObject().put("results", JSONArray())
+        val results = JSONArray()
+        val tabs = findKey(res, "tabRenderer")
+        val allShelves = mutableListOf<JSONObject>()
+        collectObjects(res, "musicShelfRenderer", allShelves)
+        for (shelf in allShelves) {
+            val parsed = parseShelfItems(shelf.optJSONArray("contents") ?: JSONArray())
+            for (k in 0 until parsed.length()) results.put(parsed.getJSONObject(k))
+        }
+        return JSONObject().put("results", results)
+    }
+
+    fun getSearchSuggestions(query: String): JSONObject {
+        val res = postMusic("music/get_search_suggestions", JSONObject().put("input", query))
+            ?: return JSONObject().put("queries", JSONArray()).put("items", JSONArray())
+        val queries = JSONArray()
+        val items = JSONArray()
+        val sugSections = mutableListOf<JSONObject>()
+        collectObjects(res, "searchSuggestionsSectionRenderer", sugSections)
+        for (sec in sugSections) {
+            val arr = sec.optJSONArray("contents") ?: continue
+            for (i in 0 until arr.length()) {
+                val c = arr.optJSONObject(i) ?: continue
+                c.optJSONObject("searchSuggestionRenderer")?.let { sr ->
+                    val q = runsText(sr.optJSONObject("suggestion"))
+                    if (q.isNotBlank()) queries.put(q)
+                }
+                c.optJSONObject("musicResponsiveListItemRenderer")?.let { m ->
+                    parseResponsiveItem(m)?.let { items.put(it) }
+                }
+            }
+        }
+        return JSONObject().put("queries", queries).put("items", items)
+    }
+
+    fun getPlaylistDetails(playlistId: String): JSONObject {
+        val browseId = if (playlistId.startsWith("VL")) playlistId else "VL$playlistId"
+        val res = postMusic("browse", JSONObject().put("browseId", browseId))
+            ?: return JSONObject().put("tracks", JSONArray())
+        val header = findKey(res, "musicResponsiveHeaderRenderer") as? JSONObject
+            ?: findKey(res, "musicDetailHeaderRenderer") as? JSONObject
+        val title = runsText(header?.optJSONObject("title")).ifBlank { "Playlist" }
+        val subtitle = runsText(header?.optJSONObject("subtitle"))
+        val thumb = bestThumb(header?.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail"))
+        val tracks = JSONArray()
+        val shelves = mutableListOf<JSONObject>()
+        collectObjects(res, "musicPlaylistShelfRenderer", shelves)
+        collectObjects(res, "musicShelfRenderer", shelves)
+        for (s in shelves) {
+            val arr = parseShelfItems(s.optJSONArray("contents") ?: JSONArray())
+            for (i in 0 until arr.length()) tracks.put(arr.getJSONObject(i))
+        }
+        return JSONObject()
+            .put("id", playlistId)
+            .put("title", title)
+            .put("subtitle", subtitle)
+            .put("thumbnail", thumb)
+            .put("tracks", tracks)
+    }
+
+    fun getAlbumDetails(browseId: String): JSONObject {
+        val res = postMusic("browse", JSONObject().put("browseId", browseId))
+            ?: return JSONObject().put("tracks", JSONArray())
+        val header = findKey(res, "musicResponsiveHeaderRenderer") as? JSONObject
+            ?: findKey(res, "musicDetailHeaderRenderer") as? JSONObject
+        val title = runsText(header?.optJSONObject("title")).ifBlank { "Album" }
+        val subtitle = runsText(header?.optJSONObject("subtitle"))
+        val thumb = bestThumb(header?.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail"))
+        val tracks = JSONArray()
+        val shelves = mutableListOf<JSONObject>()
+        collectObjects(res, "musicShelfRenderer", shelves)
+        for (s in shelves) {
+            val arr = parseShelfItems(s.optJSONArray("contents") ?: JSONArray())
+            for (i in 0 until arr.length()) {
+                val t = arr.getJSONObject(i)
+                if (t.optString("thumbnail").isBlank() && thumb.isNotBlank()) t.put("thumbnail", thumb)
+                if (t.optString("album").isBlank()) t.put("album", title)
+                tracks.put(t)
+            }
+        }
+        return JSONObject()
+            .put("id", browseId)
+            .put("title", title)
+            .put("artist", subtitle)
+            .put("thumbnail", thumb)
+            .put("tracks", tracks)
+    }
+
+    fun getArtistDetails(channelId: String): JSONObject {
+        val res = postMusic("browse", JSONObject().put("browseId", channelId))
+            ?: return JSONObject().put("songs", JSONArray())
+        val header = findKey(res, "musicImmersiveHeaderRenderer") as? JSONObject
+            ?: findKey(res, "musicVisualHeaderRenderer") as? JSONObject
+        val name = runsText(header?.optJSONObject("title")).ifBlank { "Artist" }
+        val thumb = bestThumb(header?.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail"))
+        val songs = JSONArray()
+        val shelves = mutableListOf<JSONObject>()
+        collectObjects(res, "musicShelfRenderer", shelves)
+        for (s in shelves) {
+            val arr = parseShelfItems(s.optJSONArray("contents") ?: JSONArray())
+            for (i in 0 until arr.length()) songs.put(arr.getJSONObject(i))
+        }
+        return JSONObject()
+            .put("id", channelId)
+            .put("name", name)
+            .put("thumbnail", thumb)
+            .put("songs", songs)
+            .put("albums", JSONArray())
+            .put("singles", JSONArray())
+    }
+
+    private fun parseCommentsPage(page: JSONObject, videoId: String): Pair<JSONObject, String> {
+        val mutations = page.optJSONObject("frameworkUpdates")?.optJSONObject("entityBatchUpdate")?.optJSONArray("mutations") ?: JSONArray()
+        val entities = mutableMapOf<String, JSONObject>()
+        for (i in 0 until mutations.length()) {
+            val m = mutations.optJSONObject(i) ?: continue
+            val k = m.optString("entityKey", "")
+            val p = m.optJSONObject("payload")
+            if (k.isNotBlank() && p != null) entities[k] = p
+        }
+        val items = findKey(page, "continuationItems") as? JSONArray ?: JSONArray()
+        var totalCount = "0"
+        var createCommentParams = (findKey(page, "createCommentParams") as? String) ?: ""
+        val comments = JSONArray()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            item.optJSONObject("commentsHeaderRenderer")?.let { h ->
+                totalCount = runsText(h.optJSONObject("countText")).ifBlank { totalCount }
+                if (createCommentParams.isBlank()) {
+                    createCommentParams = (findKey(h, "createCommentParams") as? String) ?: ""
+                }
+            }
+            val vm = item.optJSONObject("commentThreadRenderer")?.optJSONObject("commentViewModel")?.optJSONObject("commentViewModel") ?: continue
+            val payload = entities[vm.optString("commentKey")]?.optJSONObject("commentEntityPayload") ?: continue
+            val props = payload.optJSONObject("properties") ?: continue
+            val author = payload.optJSONObject("author") ?: JSONObject()
+            val toolbar = payload.optJSONObject("toolbar") ?: JSONObject()
+            val text = props.optJSONObject("content")?.optString("content", "") ?: ""
+            if (text.isNotBlank()) {
+                comments.put(
+                    JSONObject()
+                        .put("id", props.optString("commentId", ""))
+                        .put("author", author.optString("displayName", "YouTube User"))
+                        .put("authorAvatar", author.optString("avatarThumbnailUrl", "assets/icon.png"))
+                        .put("text", text)
+                        .put("publishedTime", props.optString("publishedTime", ""))
+                        .put("likeCount", toolbar.optString("likeCountNotliked", "0"))
+                )
+            }
+        }
+        val out = JSONObject()
+            .put("videoId", videoId)
+            .put("totalCount", if (totalCount == "0" && comments.length() > 0) comments.length().toString() else totalCount)
+            .put("comments", comments)
+            .put("hasMore", false)
+        return Pair(out, createCommentParams)
+    }
+
+    private fun fetchCommentsForId(videoId: String): Pair<JSONObject, String> {
+        if (videoId.isBlank()) {
+            return Pair(JSONObject().put("videoId", "").put("totalCount", "0").put("comments", JSONArray()).put("hasMore", false), "")
+        }
+        // 1. Try WEB_REMIX next comments tab
+        val watch = postMusic("next", JSONObject().put("videoId", videoId).put("isAudioOnly", true))
+        val tabs = watch?.optJSONObject("contents")
+            ?.optJSONObject("singleColumnMusicWatchNextResultsRenderer")
+            ?.optJSONObject("tabbedRenderer")
+            ?.optJSONObject("watchNextTabbedResultsRenderer")
+            ?.optJSONArray("tabs") ?: JSONArray()
+        var token = ""
+        for (i in 0 until tabs.length()) {
+            val tr = tabs.optJSONObject(i)?.optJSONObject("tabRenderer") ?: continue
+            val t = tr.optString("title", "").lowercase()
+            if (t.contains("comment")) {
+                token = (findKey(tr, "continuation") as? String) ?: (findKey(tr, "token") as? String) ?: ""
+                if (token.isNotBlank()) break
+            }
+        }
+        if (token.isNotBlank()) {
+            val page = postMusic("next", JSONObject().put("continuation", token))
+            if (page != null) {
+                val parsed = parseCommentsPage(page, videoId)
+                if (parsed.first.optJSONArray("comments")?.length() ?: 0 > 0) return parsed
+            }
+        }
+        // 2. Fallback to www.youtube.com WEB engagementPanels (also provides createCommentParams)
+        val webWatch = postWeb("next", JSONObject().put("videoId", videoId))
+        val panels = webWatch?.optJSONArray("engagementPanels") ?: JSONArray()
+        var webToken = ""
+        for (i in 0 until panels.length()) {
+            val panel = panels.optJSONObject(i)?.optJSONObject("engagementPanelSectionListRenderer") ?: continue
+            if (panel.optString("panelIdentifier", "").contains("comment")) {
+                webToken = (findKey(panel, "token") as? String) ?: ""
+                if (webToken.isNotBlank()) break
+            }
+        }
+        if (webToken.isNotBlank()) {
+            val webPage = postWeb("next", JSONObject().put("continuation", webToken))
+            if (webPage != null) return parseCommentsPage(webPage, videoId)
+        }
+        return Pair(JSONObject().put("videoId", videoId).put("totalCount", "0").put("comments", JSONArray()).put("hasMore", false), "")
+    }
+
+    fun getTrackComments(
+        videoId: String,
+        resolvedVideoId: String = "",
+        title: String = "",
+        artist: String = "",
+        preferOfficialVideo: Boolean = false
+    ): JSONObject {
+        val candidates = linkedSetOf<String>()
+        if (preferOfficialVideo && resolvedVideoId.isNotBlank()) candidates.add(resolvedVideoId)
+        if (videoId.isNotBlank()) candidates.add(videoId)
+        if (resolvedVideoId.isNotBlank()) candidates.add(resolvedVideoId)
+
+        for (cand in candidates) {
+            val (res, _) = fetchCommentsForId(cand)
+            if ((res.optJSONArray("comments")?.length() ?: 0) > 0) return res
+        }
+
+        if (title.isNotBlank()) {
+            val q = "$title $artist official music video".trim()
+            val vids = searchMusic(q, "videos").optJSONArray("results")
+            val topVid = vids?.optJSONObject(0)?.optString("id", "") ?: ""
+            if (topVid.isNotBlank() && !candidates.contains(topVid)) {
+                val (res, _) = fetchCommentsForId(topVid)
+                if ((res.optJSONArray("comments")?.length() ?: 0) > 0) return res
+            }
+        }
+
+        return JSONObject().put("videoId", videoId).put("totalCount", "0").put("comments", JSONArray()).put("hasMore", false)
+    }
+
+    fun postTrackComment(videoId: String, text: String, title: String = "", artist: String = ""): JSONObject {
+        val cookie = getCookie()
+        if (cookie.isBlank()) {
+            return JSONObject().put("success", false).put("error", "Please sign in with Google to post comments")
+        }
+        val trimmed = text.trim()
+        if (trimmed.isBlank()) {
+            return JSONObject().put("success", false).put("error", "Please enter a comment")
+        }
+
+        val candidates = linkedSetOf<String>()
+        if (videoId.isNotBlank()) candidates.add(videoId)
+        if (title.isNotBlank()) {
+            val vids = searchMusic("$title $artist official music video".trim(), "videos").optJSONArray("results")
+            val topVid = vids?.optJSONObject(0)?.optString("id", "") ?: ""
+            if (topVid.isNotBlank()) candidates.add(topVid)
+        }
+
+        for (cand in candidates) {
+            val webWatch = postWeb("next", JSONObject().put("videoId", cand))
+            val panels = webWatch?.optJSONArray("engagementPanels") ?: JSONArray()
+            var webToken = ""
+            for (i in 0 until panels.length()) {
+                val panel = panels.optJSONObject(i)?.optJSONObject("engagementPanelSectionListRenderer") ?: continue
+                if (panel.optString("panelIdentifier", "").contains("comment")) {
+                    webToken = (findKey(panel, "token") as? String) ?: ""
+                    if (webToken.isNotBlank()) break
+                }
+            }
+            if (webToken.isBlank()) continue
+            val webPage = postWeb("next", JSONObject().put("continuation", webToken)) ?: continue
+            val createParams = (findKey(webPage, "createCommentParams") as? String) ?: ""
+            if (createParams.isBlank()) continue
+
+            val postBody = JSONObject()
+                .put("createCommentParams", createParams)
+                .put("commentText", trimmed)
+            val posted = postWeb("comment/create_comment", postBody)
+            if (posted != null && !posted.has("error")) {
+                return JSONObject().put("success", true).put("videoId", cand)
+            }
+        }
+
+        return JSONObject().put("success", false).put("error", "Could not post comment on this video")
+    }
+
+    fun getLyrics(title: String, artist: String, durationSec: Int = 0): JSONObject {
+        val cleanTitle = title.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
+        val q = URLEncoder.encode("$cleanTitle $artist".trim(), "UTF-8")
+        try {
+            val req = Request.Builder()
+                .url("https://lrclib.net/api/search?q=$q")
+                .header("User-Agent", "OpenTunePC/3.1.28")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val arr = JSONArray(resp.body?.string() ?: "[]")
+                    if (arr.length() > 0) {
+                        val best = arr.getJSONObject(0)
+                        return JSONObject()
+                            .put("synced", best.optString("syncedLyrics", ""))
+                            .put("plain", best.optString("plainLyrics", ""))
+                            .put("provider", "LRCLIB")
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return JSONObject().put("synced", "").put("plain", "").put("provider", "")
+    }
+
+    fun getLibraryPlaylists(): JSONObject {
+        if (getCookie().isBlank()) return JSONObject().put("playlists", JSONArray())
+        val res = postMusic("browse", JSONObject().put("browseId", "FEmusic_liked_playlists"))
+            ?: return JSONObject().put("playlists", JSONArray())
+        val items = mutableListOf<JSONObject>()
+        collectObjects(res, "musicTwoRowItemRenderer", items)
+        val out = JSONArray()
+        for (item in items) {
+            parseTwoRowItem(item)?.let { out.put(it) }
+        }
+        if (out.length() == 0) {
+            val listItems = mutableListOf<JSONObject>()
+            collectObjects(res, "musicResponsiveListItemRenderer", listItems)
+            for (item in listItems) {
+                parseResponsiveItem(item)?.let { out.put(it) }
+            }
+        }
+        return JSONObject().put("playlists", out)
+    }
+
+    fun getLikedSongs(): JSONObject {
+        return getPlaylistDetails("LM")
+    }
+
+    fun getLibrary(): JSONObject {
+        val playlists = getLibraryPlaylists().optJSONArray("playlists") ?: JSONArray()
+        val liked = if (getCookie().isNotBlank()) {
+            getLikedSongs().optJSONArray("tracks") ?: JSONArray()
+        } else {
+            JSONArray()
+        }
+        return JSONObject()
+            .put("playlists", playlists)
+            .put("likedSongs", liked)
+    }
+
+    fun addToYtPlaylist(playlistId: String, videoIds: List<String>): JSONObject {
+        if (getCookie().isBlank()) {
+            return JSONObject().put("success", false).put("error", "Sign in to Google to add to YouTube Music playlists")
+        }
+        val cleanId = playlistId.removePrefix("VL").trim()
+        if (cleanId.isBlank() || videoIds.isEmpty()) {
+            return JSONObject().put("success", false).put("error", "Missing playlistId or videoIds")
+        }
+        val actions = JSONArray()
+        for (vid in videoIds) {
+            if (vid.isNotBlank()) {
+                actions.put(JSONObject().put("action", "ACTION_ADD_VIDEO").put("addedVideoId", vid))
+            }
+        }
+        val res = postMusic("browse/edit_playlist", JSONObject().put("playlistId", cleanId).put("actions", actions))
+        val status = res?.optString("status", "") ?: ""
+        val ok = status.equals("STATUS_SUCCEEDED", ignoreCase = true) || (res != null && !res.has("error"))
+        return JSONObject().put("success", ok)
+    }
+
+    fun checkForUpdates(): JSONObject {
+        return try {
+            val req = Request.Builder()
+                .url("https://api.github.com/repos/aternosbot90/opentune_pc/releases?per_page=10")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "OpenTunePC-Android")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return JSONObject().put("updateAvailable", false).put("error", "HTTP ${resp.code}")
+                val arr = JSONArray(resp.body?.string() ?: "[]")
+                for (i in 0 until arr.length()) {
+                    val rel = arr.getJSONObject(i)
+                    val assets = rel.optJSONArray("assets") ?: continue
+                    var apkUrl = ""
+                    var apkName = ""
+                    for (j in 0 until assets.length()) {
+                        val a = assets.getJSONObject(j)
+                        val name = a.optString("name", "")
+                        if (name.endsWith(".apk", ignoreCase = true)) {
+                            apkUrl = a.optString("browser_download_url", "")
+                            apkName = name
+                            break
+                        }
+                    }
+                    if (apkUrl.isNotBlank()) {
+                        val tag = rel.optString("tag_name", "").removePrefix("v")
+                        val current = BuildConfig.VERSION_NAME
+                        val newer = compareSemVer(tag, current) > 0
+                        return JSONObject()
+                            .put("updateAvailable", newer)
+                            .put("currentVersion", current)
+                            .put("latestVersion", tag)
+                            .put("apkUrl", apkUrl)
+                            .put("apkName", apkName)
+                            .put("releaseNotes", rel.optString("body", ""))
+                    }
+                }
+                JSONObject().put("updateAvailable", false).put("currentVersion", BuildConfig.VERSION_NAME)
+            }
+        } catch (e: Exception) {
+            JSONObject().put("updateAvailable", false).put("error", e.message ?: "Update check failed")
+        }
+    }
+
+    fun downloadAndInstallApk(apkUrl: String, fileName: String = "OpenTune-PC-update.apk"): JSONObject {
+        return try {
+            val outFile = File(context.cacheDir, fileName.ifBlank { "OpenTune-PC-update.apk" })
+            val req = Request.Builder().url(apkUrl).header("User-Agent", "OpenTunePC-Android").build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return JSONObject().put("success", false).put("error", "HTTP ${resp.code}")
+                val body = resp.body ?: return JSONObject().put("success", false).put("error", "Empty response")
+                FileOutputStream(outFile).use { fos ->
+                    body.byteStream().copyTo(fos)
+                }
+            }
+            val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", outFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            JSONObject().put("success", true)
+        } catch (e: Exception) {
+            JSONObject().put("success", false).put("error", e.message ?: "Install failed")
+        }
+    }
+
+    private fun compareSemVer(a: String, b: String): Int {
+        val pa = a.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
+        val pb = b.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
+        val maxLen = maxOf(pa.size, pb.size)
+        for (i in 0 until maxLen) {
+            val va = pa.getOrElse(i) { 0 }
+            val vb = pb.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
+
+    private fun parseShelfItems(arr: JSONArray): JSONArray {
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            obj.optJSONObject("musicResponsiveListItemRenderer")?.let { m ->
+                parseResponsiveItem(m)?.let { out.put(it) }
+            }
+            obj.optJSONObject("musicTwoRowItemRenderer")?.let { m ->
+                parseTwoRowItem(m)?.let { out.put(it) }
+            }
+        }
+        return out
+    }
+
+    private fun parseResponsiveItem(m: JSONObject): JSONObject? {
+        val videoId = m.optJSONObject("playlistItemData")?.optString("videoId", "")
+            ?.ifBlank { (findKey(m.optJSONObject("overlay"), "videoId") as? String) ?: "" }
+            ?: ""
+        val navBrowse = m.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId", "") ?: ""
+        val flex = m.optJSONArray("flexColumns") ?: JSONArray()
+        val title = runsText(flex.optJSONObject(0)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text"))
+        val sub = runsText(flex.optJSONObject(1)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text"))
+        if (title.isBlank()) return null
+        val thumb = bestThumb(m.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail"))
+        val type = when {
+            videoId.isNotBlank() -> "song"
+            navBrowse.startsWith("MPREb") || navBrowse.startsWith("OLAK") -> "album"
+            navBrowse.startsWith("UC") -> "artist"
+            navBrowse.startsWith("VL") || navBrowse.startsWith("PL") -> "playlist"
+            else -> "song"
+        }
+        return JSONObject()
+            .put("id", videoId.ifBlank { navBrowse })
+            .put("browseId", navBrowse)
+            .put("playlistId", if (type == "playlist") navBrowse else "")
+            .put("title", title)
+            .put("artist", sub)
+            .put("thumbnail", thumb)
+            .put("type", type)
+    }
+
+    private fun parseTwoRowItem(m: JSONObject): JSONObject? {
+        val title = runsText(m.optJSONObject("title"))
+        val sub = runsText(m.optJSONObject("subtitle"))
+        if (title.isBlank()) return null
+        val ep = m.optJSONObject("navigationEndpoint")
+        val videoId = ep?.optJSONObject("watchEndpoint")?.optString("videoId", "") ?: ""
+        val browseId = ep?.optJSONObject("browseEndpoint")?.optString("browseId", "") ?: ""
+        val thumb = bestThumb(m.optJSONObject("thumbnailRenderer")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail"))
+        val type = when {
+            videoId.isNotBlank() -> "song"
+            browseId.startsWith("MPREb") || browseId.startsWith("OLAK") -> "album"
+            browseId.startsWith("UC") -> "artist"
+            else -> "playlist"
+        }
+        return JSONObject()
+            .put("id", videoId.ifBlank { browseId })
+            .put("browseId", browseId)
+            .put("playlistId", if (type == "playlist") browseId else "")
+            .put("title", title)
+            .put("artist", sub)
+            .put("thumbnail", thumb)
+            .put("type", type)
+    }
+
+    private fun runsText(obj: JSONObject?): String {
+        if (obj == null) return ""
+        val simple = obj.optString("simpleText", "")
+        if (simple.isNotBlank()) return simple
+        val runs = obj.optJSONArray("runs") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until runs.length()) {
+            sb.append(runs.optJSONObject(i)?.optString("text", "") ?: "")
+        }
+        return sb.toString().trim()
+    }
+
+    private fun bestThumb(thumbObj: JSONObject?): String {
+        val arr = thumbObj?.optJSONArray("thumbnails") ?: return ""
+        if (arr.length() == 0) return ""
+        return arr.optJSONObject(arr.length() - 1)?.optString("url", "") ?: ""
+    }
+
+    private fun findKey(obj: Any?, key: String, depth: Int = 0): Any? {
+        if (obj == null || depth > 14) return null
+        when (obj) {
+            is JSONObject -> {
+                if (obj.has(key)) return obj.get(key)
+                val it = obj.keys()
+                while (it.hasNext()) {
+                    val found = findKey(obj.opt(it.next()), key, depth + 1)
+                    if (found != null) return found
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until obj.length()) {
+                    val found = findKey(obj.opt(i), key, depth + 1)
+                    if (found != null) return found
+                }
+            }
+        }
+        return null
+    }
+
+    private fun collectObjects(obj: Any?, key: String, out: MutableList<JSONObject>, depth: Int = 0) {
+        if (obj == null || depth > 14) return
+        when (obj) {
+            is JSONObject -> {
+                if (obj.has(key)) {
+                    obj.optJSONObject(key)?.let { out.add(it) }
+                }
+                val it = obj.keys()
+                while (it.hasNext()) {
+                    collectObjects(obj.opt(it.next()), key, out, depth + 1)
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until obj.length()) {
+                    collectObjects(obj.opt(i), key, out, depth + 1)
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val DESKTOP_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    }
+}

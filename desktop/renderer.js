@@ -6924,8 +6924,7 @@ function renderPlaylistsSections(localPls, ytPlaylists) {
         e.preventDefault();
         e.stopPropagation();
         if (confirm(`Delete playlist "${pl.title}" from OpenTune?`)) {
-          const remaining = getLocalPlaylists().filter(p => p.id !== pl.id);
-          saveLocalPlaylists(remaining);
+          const remaining = deleteLocalPlaylistEntry(pl);
           renderPlaylistsSections(remaining, cachedYtPlaylists);
           showToast(`Deleted "${pl.title}"`, 'info');
         }
@@ -7018,9 +7017,38 @@ setTimeout(async () => {
   } catch (_) {}
 }, 450);
 
+function getDeletedPlaylistKeys() {
+  try {
+    const arr = JSON.parse(localStorage.getItem('opentune_deleted_playlist_keys') || '[]');
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function markPlaylistDeleted(pl) {
+  if (!pl) return;
+  const set = getDeletedPlaylistKeys();
+  if (pl.id) set.add(String(pl.id));
+  if (String(pl.id || '').startsWith('local_dir_') && pl.title) {
+    set.add(`dir:${String(pl.title).trim().toLowerCase()}`);
+  }
+  try {
+    localStorage.setItem('opentune_deleted_playlist_keys', JSON.stringify(Array.from(set)));
+  } catch (_) {}
+}
+
+function deleteLocalPlaylistEntry(pl) {
+  markPlaylistDeleted(pl);
+  const remaining = getLocalPlaylists().filter(p => p.id !== pl.id);
+  saveLocalPlaylists(remaining);
+  return remaining;
+}
+
 async function loadPlaylists({ skipDiskScan = false, ytPlaylistsOverride = null } = {}) {
   const container = document.getElementById('playlists-grid');
   if (!container) return;
+  const deletedKeys = getDeletedPlaylistKeys();
 
   if (!skipDiskScan) {
     // 1. Automatically discover downloaded playlists from disk and merge into local playlists
@@ -7031,6 +7059,10 @@ async function loadPlaylists({ skipDiskScan = false, ytPlaylistsOverride = null 
           const localPls = getLocalPlaylists();
           let changed = false;
           for (const pl of scanned) {
+            const dirKey = pl.title ? `dir:${String(pl.title).trim().toLowerCase()}` : '';
+            if (deletedKeys.has(String(pl.id)) || (dirKey && deletedKeys.has(dirKey))) {
+              continue;
+            }
             const idx = localPls.findIndex(p => p.id === pl.id || p.title.toLowerCase() === pl.title.toLowerCase());
             if (idx >= 0) {
               const targetPl = localPls[idx];
@@ -7080,7 +7112,7 @@ async function loadPlaylists({ skipDiskScan = false, ytPlaylistsOverride = null 
 
     // 2. Automatically discover cached songs from disk and expose "Offline Cached Music" playlist
     try {
-      if (typeof window.api?.getCachedTracks === 'function') {
+      if (!deletedKeys.has('offline_cached_music_playlist') && typeof window.api?.getCachedTracks === 'function') {
         const cachedTracks = await window.api.getCachedTracks();
         if (Array.isArray(cachedTracks) && cachedTracks.length > 0) {
           const localPls = getLocalPlaylists();
@@ -7477,8 +7509,7 @@ function openPlaylistDetail(playlist, isLocal = false, skipBackgroundSync = fals
     deleteBtn.style.display = isLocal ? 'inline-flex' : 'none';
     deleteBtn.onclick = () => {
       if (confirm(`Delete playlist "${playlist.title}" from OpenTune?`)) {
-        const pls = getLocalPlaylists().filter(p => p.id !== playlist.id);
-        saveLocalPlaylists(pls);
+        deleteLocalPlaylistEntry(playlist);
         navigateTo('playlists');
       }
     };
@@ -7695,12 +7726,25 @@ function openAddToPlaylistModal(track) {
   if (!modal || !list) return;
 
   if (titleLabel) titleLabel.textContent = `Add "${track.title}" to:`;
-  list.innerHTML = '';
 
-  const localPls = getLocalPlaylists();
-  if (localPls.length === 0) {
-    list.innerHTML = '<p style="font-size:0.85rem; color:var(--text-muted); padding:10px;">No playlists created yet. Create one from the Playlists tab!</p>';
-  } else {
+  const renderModalList = (ytList) => {
+    list.innerHTML = '';
+    const localPls = getLocalPlaylists();
+    const linkedRemoteIds = new Set(
+      localPls.map(p => String(p.remoteId || '').replace(/^VL/, '')).filter(Boolean)
+    );
+    const ytPls = (Array.isArray(ytList) ? ytList : []).filter(p => {
+      if (!p || !p.id) return false;
+      const cleanId = String(p.id).replace(/^VL/, '');
+      if (cleanId === 'LM' || cleanId === 'SE') return false;
+      return !linkedRemoteIds.has(cleanId);
+    });
+
+    if (localPls.length === 0 && ytPls.length === 0) {
+      list.innerHTML = '<p style="font-size:0.85rem; color:var(--text-muted); padding:10px;">No playlists created yet. Create one from the Playlists tab!</p>';
+      return;
+    }
+
     localPls.forEach(pl => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -7744,14 +7788,81 @@ function openAddToPlaylistModal(track) {
               }
             }).catch(() => {});
           }
+          showToast(`Added "${track.title}" to "${pl.title}"`, 'success');
         }
         closeAppDialog(modal);
       });
       list.appendChild(btn);
     });
+
+    if (ytPls.length > 0) {
+      const sep = document.createElement('div');
+      sep.style.cssText = 'font-size:0.72rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted);padding:10px 6px 4px;opacity:0.8;';
+      sep.textContent = 'YouTube Music Playlists';
+      list.appendChild(sep);
+
+      ytPls.forEach(ytPl => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'add-to-playlist-item';
+        const thumbUrl = ytPl.thumbnail && !String(ytPl.thumbnail).includes('assets/icon.png')
+          ? upgradeCover(ytPl.thumbnail, 120)
+          : 'assets/icon.png';
+        const subText = ytPl.subtitle || (ytPl.trackCount ? `${ytPl.trackCount} tracks` : 'YouTube Music');
+        btn.innerHTML = `
+          <img class="add-to-playlist-thumb" src="${thumbUrl}" alt="" onerror="this.onerror=null;this.src='assets/icon.png';">
+          <span class="add-to-playlist-meta">
+            <span class="add-to-playlist-name">${escapeHtmlSafe(ytPl.title || 'Untitled Playlist')}</span>
+            <span class="add-to-playlist-sub">${escapeHtmlSafe(subText)} • YT Music</span>
+          </span>
+          <span class="add-to-playlist-status" title="Add to YouTube Music playlist">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+          </span>
+        `;
+        btn.addEventListener('click', async () => {
+          closeAppDialog(modal);
+          try {
+            const res = await window.api.addToYtPlaylist({
+              playlistId: String(ytPl.id).replace(/^VL/, ''),
+              videoIds: [track.id]
+            });
+            if (res?.success) {
+              showToast(`Added "${track.title}" to "${ytPl.title}" on YouTube Music`, 'success');
+            } else {
+              showToast(res?.error || 'Sign in to Google to add to YouTube Music playlists', 'error');
+            }
+          } catch (err) {
+            showToast(err?.message || 'Failed to add to YouTube Music playlist', 'error');
+          }
+        });
+        list.appendChild(btn);
+      });
+    }
+  };
+
+  let initialYt = Array.isArray(cachedYtPlaylists) && cachedYtPlaylists.length > 0 ? cachedYtPlaylists : [];
+  if (initialYt.length === 0) {
+    try {
+      const stored = JSON.parse(localStorage.getItem('opentune_cached_yt_playlists') || '[]');
+      if (Array.isArray(stored) && stored.length > 0) {
+        initialYt = stored;
+        cachedYtPlaylists = stored;
+      }
+    } catch (_) {}
   }
 
+  renderModalList(initialYt);
   openAppDialog(modal);
+
+  if (initialYt.length === 0 && navigator.onLine && typeof getSharedLibrary === 'function') {
+    getSharedLibrary().then((lib) => {
+      if (Array.isArray(lib?.playlists) && lib.playlists.length > 0) {
+        cachedYtPlaylists = lib.playlists;
+        try { localStorage.setItem('opentune_cached_yt_playlists', JSON.stringify(lib.playlists)); } catch (_) {}
+        renderModalList(lib.playlists);
+      }
+    }).catch(() => {});
+  }
 }
 
 document.getElementById('add-to-playlist-close')?.addEventListener('click', () => {
