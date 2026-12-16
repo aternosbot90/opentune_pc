@@ -9014,3 +9014,96 @@ body.multi-select-mode .track-row .track-select-cb {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+
+/* Playlist Detail "You might also like" Suggestions */
+.playlist-suggestions-section {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.playlist-suggestions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.playlist-suggestions-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-primary, #fff);
+  margin: 0;
+}
+.playlist-suggestions-sub {
+  font-size: 0.82rem;
+  color: var(--text-muted, rgba(255, 255, 255, 0.6));
+  margin: 2px 0 0;
+}
+.playlist-suggestions-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 10px;
+}
+.playlist-suggestion-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.playlist-suggestion-row:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.playlist-suggestion-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.playlist-suggestion-meta {
+  flex: 1;
+  min-width: 0;
+}
+.playlist-suggestion-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary, #fff);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.playlist-suggestion-artist {
+  font-size: 0.78rem;
+  color: var(--text-muted, rgba(255, 255, 255, 0.62));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.playlist-suggestion-add-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary, #fff);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+.playlist-suggestion-add-btn:hover:not(:disabled) {
+  background: var(--accent, var(--md-sys-color-primary, #fa2d48));
+  color: #111;
+  border-color: transparent;
+}
+.playlist-suggestion-add-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

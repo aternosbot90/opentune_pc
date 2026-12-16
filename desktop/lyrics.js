@@ -147,45 +147,137 @@ function stripLrcTimestamps(lrc) {
   return String(lrc || '').replace(/\[\d{2}:\d{2}(?:\.\d{1,3})?\]/g, '').trim();
 }
 
-async function fetchBetterLyrics(trackName, artistName) {
+function withTimeout(promise, ms, fallback = []) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
+  ]);
+}
+
+async function fetchBetterLyricsSingle(trackName, artistName) {
   if (!trackName) return [];
-  const res = await fetch(
-    `https://lyrics-api.boidu.dev/getLyrics?s=${encodeURIComponent(trackName)}&a=${encodeURIComponent(artistName || '')}`,
-    { signal: AbortSignal.timeout(5500), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.14' } }
-  );
-  if (!res.ok) return [];
-  const data = await res.json();
-  const ttml = data?.ttml || '';
-  if (!ttml) return [];
-  const { syncedLyrics, plainLyrics } = parseTtmlToLrc(ttml);
-  if (!syncedLyrics && !plainLyrics) return [];
-  return [{
-    id: `betterlyrics:${trackName}:${artistName}`,
-    provider: 'BetterLyrics',
-    trackName: trackName,
-    artistName: artistName || 'Unknown Artist',
-    albumName: 'Apple Music TTML',
-    duration: 0,
-    hasSynced: Boolean(syncedLyrics),
-    syncedLyrics,
-    plainLyrics
-  }];
+  try {
+    const res = await fetch(
+      `https://lyrics-api.boidu.dev/getLyrics?s=${encodeURIComponent(trackName)}&a=${encodeURIComponent(artistName || '')}`,
+      { signal: AbortSignal.timeout(3500), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.32' } }
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const ttml = data?.ttml || '';
+    if (!ttml) return [];
+    const { syncedLyrics, plainLyrics } = parseTtmlToLrc(ttml);
+    if (!syncedLyrics && !plainLyrics) return [];
+    return [{
+      id: `betterlyrics:${trackName}:${artistName}`,
+      provider: 'BetterLyrics',
+      trackName,
+      artistName: artistName || 'Unknown Artist',
+      albumName: 'Apple Music TTML',
+      duration: 0,
+      hasSynced: Boolean(syncedLyrics),
+      syncedLyrics,
+      plainLyrics
+    }];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function fetchBetterLyrics(trackName, artistName, rawQuery = '') {
+  if (!trackName && !rawQuery) return [];
+  const primaryArtist = String(artistName || '').split(/[,&]|feat\.?/i)[0].trim();
+  if (trackName && artistName) {
+    const attempts = [fetchBetterLyricsSingle(trackName, artistName)];
+    if (primaryArtist && primaryArtist !== artistName) {
+      attempts.push(fetchBetterLyricsSingle(trackName, primaryArtist));
+    }
+    const settled = await Promise.allSettled(attempts);
+    for (const r of settled) {
+      if (r.status === 'fulfilled' && r.value.length > 0) return r.value;
+    }
+  }
+  const suggestQ = String(rawQuery || `${trackName} ${artistName}`).trim();
+  if (suggestQ) {
+    try {
+      const sugRes = await fetch(
+        `https://api.lyrics.ovh/suggest/${encodeURIComponent(suggestQ)}`,
+        { signal: AbortSignal.timeout(3000), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.32' } }
+      );
+      if (sugRes.ok) {
+        const sugJson = await sugRes.json();
+        const top = Array.isArray(sugJson?.data) ? sugJson.data.slice(0, 2) : [];
+        const hits = await Promise.allSettled(
+          top
+            .map(item => ({ sTitle: item?.title_short || item?.title || '', sArtist: item?.artist?.name || '' }))
+            .filter(x => x.sTitle && x.sArtist)
+            .map(x => fetchBetterLyricsSingle(x.sTitle, x.sArtist))
+        );
+        for (const r of hits) {
+          if (r.status === 'fulfilled' && r.value.length > 0) return r.value;
+        }
+      }
+    } catch (_) {}
+  }
+  return [];
 }
 
 async function fetchKuGouLyrics(query, trackName = '', artistName = '') {
   const kw = String(query || `${trackName} ${artistName}`).trim();
   if (!kw) return [];
-  const searchRes = await fetch(
-    `https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${encodeURIComponent(kw)}`,
-    { signal: AbortSignal.timeout(5500), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.14' } }
-  );
-  if (!searchRes.ok) return [];
-  const searchJson = await searchRes.json();
-  const candidates = Array.isArray(searchJson?.candidates) ? searchJson.candidates.slice(0, 3) : [];
-  if (candidates.length === 0) return [];
+
+  const candidates = [];
+  // 1. Search KuGou song catalog via mobilecdn (HTTP) to get track hashes, then fetch lyric candidates by hash
+  try {
+    const songRes = await fetch(
+      `http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(kw)}&page=1&pagesize=3`,
+      { signal: AbortSignal.timeout(5500), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.32' } }
+    );
+    if (songRes.ok) {
+      const songJson = await songRes.json();
+      const songs = Array.isArray(songJson?.data?.info) ? songJson.data.info.slice(0, 3) : [];
+      const hashLists = await Promise.allSettled(songs.filter(s => s?.hash).map(async (s) => {
+        const lr = await fetch(
+          `https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&hash=${encodeURIComponent(s.hash)}`,
+          { signal: AbortSignal.timeout(4500) }
+        );
+        if (!lr.ok) return [];
+        const lj = await lr.json();
+        return Array.isArray(lj?.candidates) ? lj.candidates.slice(0, 2) : [];
+      }));
+      for (const r of hashLists) {
+        if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+          candidates.push(...r.value);
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 2. Direct keyword fallback
+  if (candidates.length === 0) {
+    try {
+      const searchRes = await fetch(
+        `https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${encodeURIComponent(kw)}`,
+        { signal: AbortSignal.timeout(5500), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.32' } }
+      );
+      if (searchRes.ok) {
+        const searchJson = await searchRes.json();
+        if (Array.isArray(searchJson?.candidates)) {
+          candidates.push(...searchJson.candidates.slice(0, 3));
+        }
+      }
+    } catch (_) {}
+  }
+
+  const seenIds = new Set();
+  const uniqueCandidates = candidates.filter(c => {
+    if (!c?.id || !c?.accesskey || seenIds.has(c.id)) return false;
+    seenIds.add(c.id);
+    return true;
+  }).slice(0, 4);
+  if (uniqueCandidates.length === 0) return [];
 
   const results = [];
-  await Promise.allSettled(candidates.map(async (cand) => {
+  await Promise.allSettled(uniqueCandidates.map(async (cand) => {
     const dlRes = await fetch(
       `https://lyrics.kugou.com/download?ver=1&client=pc&id=${cand.id}&accesskey=${cand.accesskey}&fmt=lrc&charset=utf8`,
       { signal: AbortSignal.timeout(5000) }
@@ -256,27 +348,69 @@ async function fetchNetEaseLyrics(query, trackName = '', artistName = '') {
   return results;
 }
 
-async function fetchLyricsOvh(trackName, artistName) {
-  if (!trackName || !artistName) return [];
-  const res = await fetch(
-    `https://api.lyrics.ovh/v1/${encodeURIComponent(artistName)}/${encodeURIComponent(trackName)}`,
-    { signal: AbortSignal.timeout(5000), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.14' } }
-  );
-  if (!res.ok) return [];
-  const data = await res.json();
-  const plain = String(data?.lyrics || '').trim();
-  if (!plain) return [];
-  return [{
-    id: `lyricsovh:${trackName}:${artistName}`,
-    provider: 'Lyrics.ovh',
-    trackName,
-    artistName,
-    albumName: 'Lyrics.ovh',
-    duration: 0,
-    hasSynced: false,
-    syncedLyrics: '',
-    plainLyrics: plain
-  }];
+async function fetchLyricsOvhSingle(trackName, artistName) {
+  if (!trackName || !artistName) return null;
+  try {
+    const res = await fetch(
+      `https://api.lyrics.ovh/v1/${encodeURIComponent(artistName)}/${encodeURIComponent(trackName)}`,
+      { signal: AbortSignal.timeout(5500), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.32' } }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const plain = String(data?.lyrics || '').trim();
+    if (!plain) return null;
+    return {
+      id: `lyricsovh:${trackName}:${artistName}`,
+      provider: 'Lyrics.ovh',
+      trackName,
+      artistName,
+      albumName: 'Lyrics.ovh',
+      duration: 0,
+      hasSynced: false,
+      syncedLyrics: '',
+      plainLyrics: plain
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchLyricsOvh(trackName, artistName, rawQuery = '') {
+  const primaryArtist = String(artistName || '').split(/[,&]|feat\.?/i)[0].trim();
+  if (trackName && artistName) {
+    const direct = await fetchLyricsOvhSingle(trackName, artistName);
+    if (direct) return [direct];
+    if (primaryArtist && primaryArtist !== artistName) {
+      const prim = await fetchLyricsOvhSingle(trackName, primaryArtist);
+      if (prim) return [prim];
+    }
+  }
+  const suggestQ = String(rawQuery || `${trackName} ${artistName}`).trim();
+  if (!suggestQ) return [];
+  try {
+    const sugRes = await fetch(
+      `https://api.lyrics.ovh/suggest/${encodeURIComponent(suggestQ)}`,
+      { signal: AbortSignal.timeout(5000), headers: { 'User-Agent': 'OpenTune-Desktop/3.1.32' } }
+    );
+    if (!sugRes.ok) return [];
+    const sugJson = await sugRes.json();
+    const candidates = Array.isArray(sugJson?.data) ? sugJson.data.slice(0, 3) : [];
+    const seen = new Set();
+    const out = [];
+    for (const item of candidates) {
+      const sTitle = item?.title_short || item?.title || '';
+      const sArtist = item?.artist?.name || '';
+      const key = `${sArtist.toLowerCase()}::${sTitle.toLowerCase()}`;
+      if (!sTitle || !sArtist || seen.has(key)) continue;
+      seen.add(key);
+      const hit = await fetchLyricsOvhSingle(sTitle, sArtist);
+      if (hit) out.push(hit);
+      if (out.length >= 2) break;
+    }
+    return out;
+  } catch (_) {
+    return [];
+  }
 }
 
 async function fetchYouTubeMusicLyrics(videoId, trackName = '', artistName = '') {
@@ -488,13 +622,13 @@ async function searchLyrics(payload) {
   };
 
   const settled = await Promise.allSettled([
-    lrclibSearch(),
-    fetchBetterLyrics(effectiveTrack, effectiveArtist),
-    videoId ? fetchSimpMusicLyrics(videoId) : Promise.resolve([]),
-    fetchKuGouLyrics(query, effectiveTrack, effectiveArtist),
-    fetchNetEaseLyrics(query, effectiveTrack, effectiveArtist),
-    videoId ? fetchYouTubeMusicLyrics(videoId, effectiveTrack, effectiveArtist) : Promise.resolve([]),
-    effectiveArtist ? fetchLyricsOvh(effectiveTrack, effectiveArtist) : Promise.resolve([])
+    withTimeout(lrclibSearch(), 6000, []),
+    withTimeout(fetchBetterLyrics(effectiveTrack, effectiveArtist, query), 6500, []),
+    videoId ? withTimeout(fetchSimpMusicLyrics(videoId), 5000, []) : Promise.resolve([]),
+    withTimeout(fetchKuGouLyrics(query, effectiveTrack, effectiveArtist), 6500, []),
+    withTimeout(fetchNetEaseLyrics(query, effectiveTrack, effectiveArtist), 6000, []),
+    videoId ? withTimeout(fetchYouTubeMusicLyrics(videoId, effectiveTrack, effectiveArtist), 5500, []) : Promise.resolve([]),
+    withTimeout(fetchLyricsOvh(effectiveTrack, effectiveArtist, query), 6500, [])
   ]);
 
   const combined = settled.flatMap(r => (r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []));

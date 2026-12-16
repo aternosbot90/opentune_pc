@@ -258,6 +258,24 @@ class YtMusicApi(private val context: Context) {
         return JSONObject().put("queries", queries).put("items", items)
     }
 
+    private fun extractContinuationToken(container: JSONObject?): String {
+        if (container == null) return ""
+        val conts = container.optJSONArray("continuations")
+        if (conts != null && conts.length() > 0) {
+            val tok = conts.optJSONObject(0)?.optJSONObject("nextContinuationData")?.optString("continuation", "") ?: ""
+            if (tok.isNotBlank()) return tok
+        }
+        val items = container.optJSONArray("contents") ?: container.optJSONArray("continuationItems")
+        if (items != null) {
+            for (i in 0 until items.length()) {
+                val cir = items.optJSONObject(i)?.optJSONObject("continuationItemRenderer") ?: continue
+                val tok = cir.optJSONObject("continuationEndpoint")?.optJSONObject("continuationCommand")?.optString("token", "") ?: ""
+                if (tok.isNotBlank()) return tok
+            }
+        }
+        return ""
+    }
+
     fun getPlaylistDetails(playlistId: String): JSONObject {
         val browseId = if (playlistId.startsWith("VL")) playlistId else "VL$playlistId"
         val res = postMusic("browse", JSONObject().put("browseId", browseId))
@@ -271,9 +289,69 @@ class YtMusicApi(private val context: Context) {
         val shelves = mutableListOf<JSONObject>()
         collectObjects(res, "musicPlaylistShelfRenderer", shelves)
         collectObjects(res, "musicShelfRenderer", shelves)
+        var nextToken = ""
         for (s in shelves) {
             val arr = parseShelfItems(s.optJSONArray("contents") ?: JSONArray())
             for (i in 0 until arr.length()) tracks.put(arr.getJSONObject(i))
+            if (nextToken.isBlank()) nextToken = extractContinuationToken(s)
+        }
+        if (nextToken.isBlank()) {
+            val secLists = mutableListOf<JSONObject>()
+            collectObjects(res, "sectionListRenderer", secLists)
+            for (sl in secLists) {
+                nextToken = extractContinuationToken(sl)
+                if (nextToken.isNotBlank()) break
+            }
+        }
+        if (nextToken.isBlank()) {
+            nextToken = (findKey(res, "nextContinuationData") as? JSONObject)?.optString("continuation", "") ?: ""
+        }
+        var pages = 0
+        while (nextToken.isNotBlank() && pages < 20) {
+            pages++
+            val contRes = postMusic("browse", JSONObject().put("continuation", nextToken)) ?: break
+            var added = 0
+            val contShelves = mutableListOf<JSONObject>()
+            collectObjects(contRes, "musicPlaylistShelfContinuation", contShelves)
+            collectObjects(contRes, "musicShelfContinuation", contShelves)
+            collectObjects(contRes, "musicPlaylistShelfRenderer", contShelves)
+            var newToken = ""
+            for (cs in contShelves) {
+                val arr = parseShelfItems(cs.optJSONArray("contents") ?: JSONArray())
+                for (i in 0 until arr.length()) {
+                    tracks.put(arr.getJSONObject(i))
+                    added++
+                }
+                if (newToken.isBlank()) newToken = extractContinuationToken(cs)
+            }
+            val actions = contRes.optJSONArray("onResponseReceivedActions")
+            if (actions != null) {
+                for (a in 0 until actions.length()) {
+                    val cItems = actions.optJSONObject(a)
+                        ?.optJSONObject("appendContinuationItemsAction")
+                        ?.optJSONArray("continuationItems") ?: continue
+                    val arr = parseShelfItems(cItems)
+                    for (i in 0 until arr.length()) {
+                        tracks.put(arr.getJSONObject(i))
+                        added++
+                    }
+                    if (newToken.isBlank()) {
+                        for (i in 0 until cItems.length()) {
+                            val tok = cItems.optJSONObject(i)
+                                ?.optJSONObject("continuationItemRenderer")
+                                ?.optJSONObject("continuationEndpoint")
+                                ?.optJSONObject("continuationCommand")
+                                ?.optString("token", "") ?: ""
+                            if (tok.isNotBlank()) { newToken = tok; break }
+                        }
+                    }
+                }
+            }
+            if (newToken.isBlank()) {
+                newToken = (findKey(contRes, "nextContinuationData") as? JSONObject)?.optString("continuation", "") ?: ""
+            }
+            if (newToken == nextToken || (added == 0 && newToken.isBlank())) break
+            nextToken = newToken
         }
         return JSONObject()
             .put("id", playlistId)
@@ -704,11 +782,15 @@ class YtMusicApi(private val context: Context) {
     }
 
     private fun parseResponsiveItem(m: JSONObject): JSONObject? {
-        val videoId = m.optJSONObject("playlistItemData")?.optString("videoId", "")
-            ?.ifBlank { (findKey(m.optJSONObject("overlay"), "videoId") as? String) ?: "" }
-            ?: ""
-        val navBrowse = m.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId", "") ?: ""
+        val playlistItemData = m.optJSONObject("playlistItemData")
+        val setVideoId = playlistItemData?.optString("playlistSetVideoId", "") ?: ""
         val flex = m.optJSONArray("flexColumns") ?: JSONArray()
+        val videoId = (playlistItemData?.optString("videoId", "") ?: "")
+            .ifBlank { (findKey(m.optJSONObject("overlay"), "videoId") as? String) ?: "" }
+            .ifBlank { (findKey(flex.optJSONObject(0), "videoId") as? String) ?: "" }
+            .ifBlank { m.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")?.optString("videoId", "") ?: "" }
+            .ifBlank { (findKey(m.optJSONObject("menu"), "videoId") as? String) ?: "" }
+        val navBrowse = m.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId", "") ?: ""
         val title = runsText(flex.optJSONObject(0)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text"))
         val sub = runsText(flex.optJSONObject(1)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text"))
         if (title.isBlank()) return null
@@ -722,6 +804,7 @@ class YtMusicApi(private val context: Context) {
         }
         return JSONObject()
             .put("id", videoId.ifBlank { navBrowse })
+            .put("setVideoId", setVideoId)
             .put("browseId", navBrowse)
             .put("playlistId", if (type == "playlist") navBrowse else "")
             .put("title", title)

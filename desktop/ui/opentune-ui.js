@@ -45,11 +45,16 @@
     }
   }
 
-  function syncRailMode() {
+  let lastRailTargetMode = null;
+  function syncRailMode(force = false) {
     if (!rail) return;
     const isMobileViewport = window.innerWidth <= 820;
     const compact = !isMobileViewport && document.body.classList.contains('compact-sidebar');
     const targetMode = compact ? 'compact' : 'expanded';
+    if (!force && targetMode === lastRailTargetMode && rail.getAttribute('mode') === targetMode) {
+      return;
+    }
+    lastRailTargetMode = targetMode;
     rail.mode = targetMode;
     rail.setAttribute('mode', targetMode);
 
@@ -60,7 +65,7 @@
           it.setAttribute('orientation', 'vertical');
         } else {
           it.orientation = 'horizontal';
-          it.removeAttribute('orientation');
+          it.setAttribute('orientation', 'horizontal');
         }
       });
       injectRailShadowStyles();
@@ -72,9 +77,9 @@
     }
     requestAnimationFrame(applyItemOrientation);
   }
-  new MutationObserver(syncRailMode).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  window.addEventListener('resize', syncRailMode);
-  syncRailMode();
+  new MutationObserver(() => syncRailMode(false)).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('resize', () => syncRailMode(false));
+  syncRailMode(true);
   setTimeout(injectRailShadowStyles, 120);
 
   // Search entry of the rail: show the search view and focus the field

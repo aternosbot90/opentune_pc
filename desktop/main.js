@@ -583,9 +583,9 @@ ipcMain.handle('get-album', async (_event, albumId) => {
   }
 });
 
-ipcMain.handle('get-playlist', async (_event, playlistId) => {
+ipcMain.handle('get-playlist', async (_event, playlistId, opts = {}) => {
   try {
-    return await ytMusic.getPlaylist(playlistId);
+    return await ytMusic.getPlaylist(playlistId, opts);
   } catch (err) {
     console.warn('Playlist fetch notice:', err.message);
     return { id: playlistId, title: 'Playlist', author: '', tracks: [] };
@@ -2588,6 +2588,33 @@ ipcMain.handle('get-cached-tracks', async () => {
   return [];
 });
 
+function getDeletedPlaylistsFile() {
+  return path.join(app.getPath('userData'), 'deleted_playlists.json');
+}
+
+function readDeletedPlaylistKeys() {
+  try {
+    const f = getDeletedPlaylistsFile();
+    if (fs.existsSync(f)) {
+      const arr = JSON.parse(fs.readFileSync(f, 'utf8'));
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    }
+  } catch (_) {}
+  return new Set();
+}
+
+ipcMain.handle('mark-playlist-deleted', async (_event, pl) => {
+  try {
+    const set = readDeletedPlaylistKeys();
+    if (pl?.id) set.add(String(pl.id));
+    if (pl?.title) set.add(`dir:${String(pl.title).trim().toLowerCase()}`);
+    fs.writeFileSync(getDeletedPlaylistsFile(), JSON.stringify(Array.from(set)), 'utf8');
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
 ipcMain.handle('scan-downloaded-playlists', async () => {
   const rootDir = resolveDownloadBaseDir();
   const playlists = [];
@@ -2625,10 +2652,13 @@ ipcMain.handle('scan-downloaded-playlists', async () => {
       } catch (_) {}
     });
 
+    const deletedKeys = readDeletedPlaylistKeys();
     for (const ent of entries) {
       if (!ent.isDirectory()) continue;
       const folderName = ent.name;
       if (folderName === 'bin' || folderName === 'offline_assets') continue;
+      const plId = `local_dir_${Buffer.from(folderName).toString('hex')}`;
+      if (deletedKeys.has(plId) || deletedKeys.has(`dir:${folderName.trim().toLowerCase()}`)) continue;
       const subDir = path.join(rootDir, folderName);
       const subFiles = await fsp.readdir(subDir).catch(() => []);
       const candidateFiles = subFiles.filter(file => !file.toLowerCase().endsWith('.cover.mp4') && audioExts.has(path.extname(file).toLowerCase()));

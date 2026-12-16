@@ -475,7 +475,14 @@ function extractThumbnailUrl(item, fallbackId = '') {
 
 function formatSongItem(item, defaultAlbum = '') {
   if (!item) return null;
-  const id = item.id || item.videoId || item.video_id || item.content_id || item.endpoint?.payload?.videoId;
+  const id = item.id
+    || item.videoId
+    || item.video_id
+    || item.content_id
+    || item.endpoint?.payload?.videoId
+    || item.overlay?.content?.endpoint?.payload?.videoId
+    || item.flex_columns?.[0]?.title?.runs?.[0]?.endpoint?.payload?.videoId
+    || item.menu?.items?.find?.(m => m?.endpoint?.payload?.videoId)?.endpoint?.payload?.videoId;
   if (!id) return null;
 
   let title = item.title?.text || (typeof item.title === 'string' ? item.title : '') || item.metadata?.title?.text || 'Unknown Title';
@@ -626,8 +633,11 @@ function formatSongItem(item, defaultAlbum = '') {
     }
   }
 
+  const setVideoId = item.set_video_id || item.setVideoId || item.playlist_item_data?.playlistSetVideoId || item.playlistItemData?.playlistSetVideoId || '';
+
   return {
     id,
+    setVideoId: setVideoId || undefined,
     title,
     artist,
     artists,
@@ -686,8 +696,11 @@ function formatAlbumItem(item) {
   if (!year && item.year?.text) year = item.year.text;
   const thumbnail = extractThumbnailUrl(item) || 'assets/icon.png';
 
+  const setVideoId = item.set_video_id || item.setVideoId || item.playlist_item_data?.playlistSetVideoId || item.playlistItemData?.playlistSetVideoId || '';
+
   return {
     id,
+    setVideoId: setVideoId || undefined,
     title,
     artist: artist || releaseType || 'Album',
     artistId: artistId || undefined,
@@ -720,8 +733,11 @@ function formatPlaylistItem(item) {
 
   const thumbnail = extractThumbnailUrl(item) || 'assets/icon.png';
 
+  const setVideoId = item.set_video_id || item.setVideoId || item.playlist_item_data?.playlistSetVideoId || item.playlistItemData?.playlistSetVideoId || '';
+
   return {
     id,
+    setVideoId: setVideoId || undefined,
     title,
     author: author || 'YouTube Music',
     itemCount: itemCount || '',
@@ -1651,9 +1667,10 @@ async function fetchTvPlaylistBrowse(yt, browseId, maxPages = 60) {
 // Online YouTube Music Playlist with tracklist (with complete continuation pagination)
 const playlistCache = new Map();
 
-async function getPlaylist(playlistId) {
-  const cleanId = playlistId.startsWith('VL') ? playlistId.substring(2) : playlistId;
-  const cachedPl = playlistCache.get(cleanId);
+async function getPlaylist(playlistId, opts = {}) {
+  const forceRefresh = Boolean(opts?.forceRefresh);
+  const cleanId = String(playlistId || '').startsWith('VL') ? String(playlistId).substring(2) : String(playlistId || '');
+  const cachedPl = !forceRefresh ? playlistCache.get(cleanId) : null;
   if (cachedPl && cachedPl.expireAt > Date.now()) {
     return { ...cachedPl.data, id: playlistId };
   }
@@ -1699,7 +1716,7 @@ async function getPlaylist(playlistId) {
       rawItems = [...(res.items || res.contents || [])];
       let page = res;
       let continuationCount = 0;
-      while (page && page.has_continuation && continuationCount < 3) {
+      while (page && page.has_continuation && continuationCount < 20) {
         try {
           page = await page.getContinuation();
           const nextBatch = page.items || page.contents || [];
@@ -1715,30 +1732,75 @@ async function getPlaylist(playlistId) {
       console.warn('yt.music.getPlaylist failed, will try standard yt.getPlaylist fallback:', musicErr.message);
     }
 
-    // Fallback to standard YouTube playlist API (handles regular YT playlists & LockupView items)
-    if (rawItems.length === 0) {
-      const ytRes = await yt.getPlaylist(cleanId);
-      title = ytRes.info?.title || title;
-      author = ytRes.info?.author?.name || 'YouTube';
-      description = ytRes.info?.description || description;
-      if (!thumbnail && ytRes.info?.thumbnails?.[0]?.url) {
-        thumbnail = ytRes.info.thumbnails[0].url;
-      }
-
-      rawItems = [...(ytRes.items || ytRes.videos || [])];
-      let ytPage = ytRes;
-      let continuationCount = 0;
-      while (ytPage && ytPage.has_continuation && continuationCount < 3) {
-        try {
-          ytPage = await ytPage.getContinuation();
-          const nextBatch = ytPage.items || ytPage.videos || [];
-          if (nextBatch.length === 0) break;
-          rawItems.push(...nextBatch);
-          continuationCount++;
-        } catch (err) {
-          console.warn('Standard playlist continuation fetch note:', err.message);
-          break;
+    // Also fetch standard YouTube playlist API when music.getPlaylist returned empty, fewer items than subtitle count, or lacks set_video_id
+    const subtitleCountMatch = String(duration || '').match(/(\d+)\s*(?:songs?|tracks?|videos?)/i);
+    const expectedCount = subtitleCountMatch ? parseInt(subtitleCountMatch[1], 10) : 0;
+    const missingSetVideoIds = rawItems.length > 0 && !rawItems.some(it => it?.set_video_id || it?.setVideoId || it?.playlist_item_data?.playlistSetVideoId);
+    if (rawItems.length === 0 || (expectedCount > rawItems.length && rawItems.length < 100) || missingSetVideoIds) {
+      try {
+        const ytRes = await yt.getPlaylist(cleanId);
+        title = title === 'Untitled Playlist' ? (ytRes.info?.title || title) : title;
+        author = author === 'YouTube Music' ? (ytRes.info?.author?.name || 'YouTube') : author;
+        description = description || ytRes.info?.description || '';
+        if (!thumbnail && ytRes.info?.thumbnails?.[0]?.url) {
+          thumbnail = ytRes.info.thumbnails[0].url;
         }
+
+        const stdItems = [...(ytRes.items || ytRes.videos || [])];
+        let ytPage = ytRes;
+        let continuationCount = 0;
+        while (ytPage && ytPage.has_continuation && continuationCount < 20) {
+          try {
+            ytPage = await ytPage.getContinuation();
+            const nextBatch = ytPage.items || ytPage.videos || [];
+            if (nextBatch.length === 0) break;
+            stdItems.push(...nextBatch);
+            continuationCount++;
+          } catch (err) {
+            console.warn('Standard playlist continuation fetch note:', err.message);
+            break;
+          }
+        }
+        if (stdItems.length > rawItems.length) {
+          // Preserve setVideoId from music.getPlaylist items if any, while keeping stdItems' set_video_id
+          const setIdsByVideo = new Map();
+          for (const mi of rawItems) {
+            const vid = mi?.id || mi?.videoId || mi?.video_id || mi?.endpoint?.payload?.videoId;
+            const svid = mi?.set_video_id || mi?.setVideoId || mi?.playlist_item_data?.playlistSetVideoId || '';
+            if (vid && svid) {
+              if (!setIdsByVideo.has(vid)) setIdsByVideo.set(vid, []);
+              setIdsByVideo.get(vid).push(svid);
+            }
+          }
+          for (const si of stdItems) {
+            const vid = si?.id || si?.videoId || si?.video_id;
+            const list = vid ? setIdsByVideo.get(vid) : null;
+            if (list && list.length > 0 && !si.setVideoId && !si.set_video_id) {
+              si.setVideoId = list.shift();
+            }
+          }
+          rawItems = stdItems;
+        } else if (missingSetVideoIds && stdItems.length > 0) {
+          // Attach set_video_id from standard yt.getPlaylist onto music.getPlaylist items in order
+          const setIdsByVideo = new Map();
+          for (const si of stdItems) {
+            const vid = si?.id || si?.videoId || si?.video_id;
+            const svid = si?.set_video_id || si?.setVideoId || '';
+            if (vid && svid) {
+              if (!setIdsByVideo.has(vid)) setIdsByVideo.set(vid, []);
+              setIdsByVideo.get(vid).push(svid);
+            }
+          }
+          for (const mi of rawItems) {
+            const vid = mi?.id || mi?.videoId || mi?.video_id || mi?.endpoint?.payload?.videoId;
+            const list = vid ? setIdsByVideo.get(vid) : null;
+            if (list && list.length > 0 && !mi.setVideoId && !mi.set_video_id) {
+              mi.setVideoId = list.shift();
+            }
+          }
+        }
+      } catch (stdErr) {
+        if (rawItems.length === 0) throw stdErr;
       }
     }
 
@@ -2285,27 +2347,41 @@ async function addTracksToOnlinePlaylist(playlistId, videoIds = []) {
   const yt = await getInnertube();
   for (let i = 0; i < cleanIds.length; i += 50) {
     const chunk = cleanIds.slice(i, i + 50);
-    await executeCloudPlaylistRequest(yt, '/browse/edit_playlist', {
+    const res = await executeCloudPlaylistRequest(yt, '/browse/edit_playlist', {
       playlistId: cleanPlId,
       actions: chunk.map(id => ({ action: 'ACTION_ADD_VIDEO', addedVideoId: id }))
     });
+    const st = res?.data?.status;
+    if (st && st !== 'STATUS_SUCCEEDED') {
+      return { success: false, error: `YouTube playlist edit failed (${st})` };
+    }
   }
+  playlistCache.delete(cleanPlId);
   return { success: true, playlistId: cleanPlId, added: cleanIds.length };
 }
 
 async function removeTracksFromOnlinePlaylist(playlistId, videoIds = [], setVideoIds = []) {
   const cleanPlId = String(playlistId || '').replace(/^VL/, '').trim();
   if (!cleanPlId) return { success: false, error: 'Missing playlistId.' };
+  playlistCache.delete(cleanPlId);
 
   let targetSetIds = (Array.isArray(setVideoIds) ? setVideoIds : []).map(s => String(s || '').trim()).filter(Boolean);
   const cleanVids = (Array.isArray(videoIds) ? videoIds : []).map(id => String(id || '').trim()).filter(Boolean);
 
   if (targetSetIds.length === 0 && cleanVids.length > 0) {
-    const remotePl = await getPlaylist(`VL${cleanPlId}`);
-    const vidSet = new Set(cleanVids);
-    targetSetIds = (remotePl?.tracks || [])
-      .filter(t => vidSet.has(t.id) && t.setVideoId)
-      .map(t => t.setVideoId);
+    const remotePl = await getPlaylist(`VL${cleanPlId}`, { forceRefresh: true });
+    const remainingCounts = new Map();
+    for (const vid of cleanVids) {
+      remainingCounts.set(vid, (remainingCounts.get(vid) || 0) + 1);
+    }
+    targetSetIds = [];
+    for (const t of (remotePl?.tracks || [])) {
+      const rem = remainingCounts.get(t.id) || 0;
+      if (rem > 0 && t.setVideoId) {
+        targetSetIds.push(t.setVideoId);
+        remainingCounts.set(t.id, rem - 1);
+      }
+    }
   }
 
   if (targetSetIds.length === 0) {
@@ -2320,6 +2396,7 @@ async function removeTracksFromOnlinePlaylist(playlistId, videoIds = [], setVide
       actions: chunk.map(sid => ({ action: 'ACTION_REMOVE_VIDEO', setVideoId: sid }))
     });
   }
+  playlistCache.delete(cleanPlId);
   return { success: true, playlistId: cleanPlId, removed: targetSetIds.length };
 }
 
