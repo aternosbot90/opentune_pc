@@ -11619,6 +11619,15 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.28',
+      date: '2026-12-16',
+      title: 'Full-Song VISIONOS Streaming & Progressive <=512KB Range Proxy',
+      items: [
+        'Switched primary audio and 1080p video extraction to YouTube VISIONOS with visitorData (~280ms), eliminating the 1 MB ANDROID_VR 403 cap that caused songs to stall or skip around 30 seconds.',
+        'Implemented progressive <=512 KB range-splitting proxy with AbortController cleanup, 256 KB/fresh-URL 403 retry, full-song background RAM buffering, and 96-chunk LRU seek caching (~32ms seeks).'
+      ]
+    },
+    {
       version: '3.1.27',
       date: '2026-12-15',
       title: 'Full-Song Parallel Audio Buffering & Premature-Skip Recovery',

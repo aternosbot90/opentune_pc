@@ -298,7 +298,114 @@ function getFormatConfigForQuality(quality) {
   };
 }
 
+async function getInnertubeVisitorData() {
+  try {
+    if (guestInnertubeProvider) {
+      const g = await guestInnertubeProvider();
+      const vd = g?.session?.context?.client?.visitorData;
+      if (vd) return vd;
+    }
+  } catch (_) {}
+  try {
+    if (innertubeProvider) {
+      const yt = await innertubeProvider();
+      const vd = yt?.session?.context?.client?.visitorData;
+      if (vd) return vd;
+    }
+  } catch (_) {}
+  return '';
+}
+
+async function extractAudioViaVisionOS(videoId, quality = 'standard') {
+  if (!videoId) return null;
+  const q = normalizeAudioQuality(quality);
+  const vd = await getInnertubeVisitorData();
+  const body = JSON.stringify({
+    context: {
+      client: {
+        clientName: 'VISIONOS',
+        clientVersion: '1.02',
+        deviceMake: 'Apple',
+        deviceModel: 'RealityDevice17,1',
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+        osName: 'visionOS',
+        osVersion: '26.5.23O471',
+        hl: 'en',
+        gl: 'US',
+        ...(vd ? { visitorData: vd } : {})
+      }
+    },
+    videoId,
+    contentCheckOk: true,
+    racyCheckOk: true
+  });
+  const headers = {
+    'Content-Type': 'application/json',
+    'X-YouTube-Client-Name': '101',
+    'X-YouTube-Client-Version': '1.02',
+    'Origin': 'https://www.youtube.com',
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+  };
+  if (vd) headers['X-Goog-Visitor-Id'] = vd;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST',
+      headers,
+      body,
+      signal: controller.signal
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') return null;
+    const allFormats = [
+      ...(data?.streamingData?.adaptiveFormats || []),
+      ...(data?.streamingData?.formats || [])
+    ].filter(f => {
+      if (!f || !f.url || typeof f.mimeType !== 'string' || !f.mimeType.startsWith('audio/')) return false;
+      const mime = f.mimeType.toLowerCase();
+      if (mime.includes('ac-3') || mime.includes('ec-3')) return false;
+      return true;
+    });
+    if (allFormats.length === 0) return null;
+    allFormats.sort((a, b) => {
+      const aBr = Number(a.bitrate) || 0;
+      const bBr = Number(b.bitrate) || 0;
+      if (q === 'low') {
+        const aScore = aBr >= 45000 ? aBr : 9999999;
+        const bScore = bBr >= 45000 ? bBr : 9999999;
+        return aScore - bScore;
+      }
+      if (q === 'high') {
+        const aM4a = String(a.mimeType || '').includes('mp4a') && aBr <= 280000 ? 1 : 0;
+        const bM4a = String(b.mimeType || '').includes('mp4a') && bBr <= 280000 ? 1 : 0;
+        if (bM4a !== aM4a) return bM4a - aM4a;
+      } else if (q === 'standard') {
+        const aStd = aBr <= 180000 ? 1 : 0;
+        const bStd = bBr <= 180000 ? 1 : 0;
+        if (bStd !== aStd) return bStd - aStd;
+      }
+      return bBr - aBr;
+    });
+    const picked = allFormats[0];
+    if (picked?.url && !picked.url.includes('.m3u8')) {
+      console.log(`[OpenTune] Resolved ${q} stream via VISIONOS for ${videoId}`);
+      return picked.url;
+    }
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function extractStreamViaInnertube(videoId, quality = 'standard') {
+  try {
+    const visionUrl = await extractAudioViaVisionOS(videoId, quality);
+    if (visionUrl) return visionUrl;
+  } catch (_) {}
   if ((!innertubeProvider && !guestInnertubeProvider) || !videoId) return null;
   const instances = [];
   if (guestInnertubeProvider) {
@@ -563,87 +670,173 @@ async function extractStreamUrlWithFormat(rawTarget, formatSelector = 'bestaudio
   return job;
 }
 
-async function fetchBoundedChunk(rawUrl, start, end, refreshFn) {
+const rangeChunkCache = new Map();
+
+function setRangeChunkCache(key, buf) {
+  if (!buf || buf.length === 0 || buf.length > 600 * 1024) return;
+  if (rangeChunkCache.size >= 96) {
+    const oldest = rangeChunkCache.keys().next().value;
+    if (oldest) rangeChunkCache.delete(oldest);
+  }
+  rangeChunkCache.set(key, buf);
+}
+
+async function fetchBoundedChunk(rawUrl, start, end, refreshFn, abortSignal = null) {
   const mkHeaders = (s, e) => ({
     'Range': `bytes=${s}-${e}`,
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
     'Referer': 'https://music.youtube.com/'
   });
   let url = rawUrl;
+  let reqEnd = end;
   let gvRes;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const sig = abortSignal
+      ? AbortSignal.any([abortSignal, AbortSignal.timeout(18000)])
+      : AbortSignal.timeout(18000);
     try {
-      gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(25000) });
+      gvRes = await fetch(url, { headers: mkHeaders(start, reqEnd), signal: sig });
       if (gvRes.status === 403 || gvRes.status === 410) {
-        url = await refreshFn(attempt > 0);
+        if (attempt === 0 && (reqEnd - start + 1) > 262144) {
+          reqEnd = Math.min(reqEnd, start + 262144 - 1);
+          continue;
+        }
+        url = await refreshFn(attempt >= 2);
         continue;
       }
-      return { gvRes, url };
-    } catch (_) {
-      url = await refreshFn(attempt > 0);
+      return { gvRes, url, actualEnd: reqEnd };
+    } catch (err) {
+      if (abortSignal?.aborted) throw err;
+      if (attempt >= 2) throw err;
+      url = await refreshFn(attempt >= 1);
     }
   }
-  gvRes = await fetch(url, { headers: mkHeaders(start, end), signal: AbortSignal.timeout(25000) });
-  return { gvRes, url };
+  return { gvRes, url, actualEnd: reqEnd };
 }
 
-async function pipeWebBodyToRes(body, res, isAbortedFn) {
+async function pipeWebBodyToRes(body, res, isAbortedFn, cacheKeyPrefix = null, rangeStart = 0, rangeEnd = 0) {
   if (!body) return;
+  const parts = cacheKeyPrefix ? [] : null;
   for await (const chunk of body) {
-    if (isAbortedFn() || res.destroyed || res.writableEnded) break;
-    const ok = res.write(Buffer.from(chunk));
+    if (isAbortedFn() || res.destroyed || res.writableEnded) return;
+    const buf = Buffer.from(chunk);
+    if (parts) parts.push(buf);
+    const ok = res.write(buf);
     if (!ok && !isAbortedFn() && !res.destroyed) {
-      await new Promise((r) => res.once('drain', r));
+      await new Promise((r) => {
+        const done = () => {
+          res.removeListener('close', done);
+          res.removeListener('drain', done);
+          r();
+        };
+        res.once('drain', done);
+        res.once('close', done);
+      });
+    }
+  }
+  if (parts && !isAbortedFn()) {
+    const full = Buffer.concat(parts);
+    if (full.length === (rangeEnd - rangeStart + 1)) {
+      setRangeChunkCache(`${cacheKeyPrefix}:${rangeStart}-${rangeEnd}`, full);
     }
   }
 }
 
-async function streamRemainingChunks(rawUrl, startOffset, finalEnd, isVideoReq, res, isAbortedFn, refreshRawUrl) {
-  const chunkSize = 2097152; // 2 MB bounded chunks
-  const ranges = [];
-  for (let off = startOffset; off <= finalEnd; off += chunkSize) {
-    ranges.push([off, Math.min(finalEnd, off + chunkSize - 1)]);
-  }
-  if (ranges.length === 0) return;
+const fullAudioCache = new Map();
+const inflightFullAudio = new Map();
 
-  // For audio tracks, fetch remaining 2MB chunks in parallel (up to 3) so the entire song buffers in ~1s
-  if (!isVideoReq && ranges.length <= 8) {
-    let currentUrl = rawUrl;
-    const concurrency = 3;
-    for (let i = 0; i < ranges.length; i += concurrency) {
-      if (isAbortedFn() || res.destroyed || res.writableEnded) break;
-      const batch = ranges.slice(i, i + concurrency);
-      const results = await Promise.all(batch.map(async ([s, e]) => {
-        try {
+function setFullAudioCache(key, entry) {
+  if (fullAudioCache.size >= 10) {
+    const oldest = fullAudioCache.keys().next().value;
+    if (oldest) fullAudioCache.delete(oldest);
+  }
+  fullAudioCache.set(key, entry);
+}
+
+function bufferFullAudioInBackground(cacheKey, rawUrl, totalBytes, contentType, firstBuf, startOffset, refreshRawUrl) {
+  if (!totalBytes || totalBytes > 24 * 1024 * 1024 || fullAudioCache.has(cacheKey)) return null;
+  if (inflightFullAudio.has(cacheKey)) return inflightFullAudio.get(cacheKey);
+  const job = (async () => {
+    try {
+      const fullBuf = Buffer.allocUnsafe(totalBytes);
+      firstBuf.copy(fullBuf, 0);
+      const chunkSize = 524288; // 512 KB bounded chunks (googlevideo ANDROID_VR rejects >1MB ranges with 403)
+      const ranges = [];
+      for (let off = startOffset; off < totalBytes; off += chunkSize) {
+        ranges.push([off, Math.min(totalBytes - 1, off + chunkSize - 1)]);
+      }
+      let currentUrl = rawUrl;
+      const concurrency = 6;
+      for (let i = 0; i < ranges.length; i += concurrency) {
+        const batch = ranges.slice(i, i + concurrency);
+        const parts = await Promise.all(batch.map(async ([s, e]) => {
           const { gvRes, url } = await fetchBoundedChunk(currentUrl, s, e, refreshRawUrl);
           currentUrl = url;
-          if (!gvRes || (!gvRes.ok && gvRes.status !== 206)) return null;
-          return Buffer.from(await gvRes.arrayBuffer());
-        } catch (_) {
-          return null;
-        }
-      }));
-      for (const buf of results) {
-        if (isAbortedFn() || res.destroyed || res.writableEnded) break;
-        if (!buf || buf.length === 0) return;
-        const ok = res.write(buf);
-        if (!ok && !isAbortedFn() && !res.destroyed) {
-          await new Promise((r) => res.once('drain', r));
+          if (!gvRes || (!gvRes.ok && gvRes.status !== 206)) throw new Error(`HTTP ${gvRes?.status || 0}`);
+          return { s, buf: Buffer.from(await gvRes.arrayBuffer()) };
+        }));
+        for (const { s, buf } of parts) {
+          if (!buf || buf.length === 0) throw new Error('Empty audio chunk');
+          buf.copy(fullBuf, s);
         }
       }
+      const entry = {
+        buf: fullBuf,
+        contentType,
+        expireAt: Date.now() + 30 * 60 * 1000
+      };
+      setFullAudioCache(cacheKey, entry);
+      return entry;
+    } catch (err) {
+      console.warn(`[OpenTune Proxy] Full audio buffer notice for ${cacheKey}:`, err?.message || err);
+      return null;
+    } finally {
+      inflightFullAudio.delete(cacheKey);
     }
-    return;
-  }
+  })();
+  inflightFullAudio.set(cacheKey, job);
+  return job;
+}
 
+async function streamRemainingChunks(rawUrl, startOffset, finalEnd, isVideoReq, res, isAbortedFn, refreshRawUrl, abortSignal = null, cacheKeyPrefix = null) {
+  const chunkSize = 524288; // <= 512 KB bounded chunks for ANDROID_VR
   let currentUrl = rawUrl;
-  for (const [s, e] of ranges) {
-    if (isAbortedFn() || res.destroyed || res.writableEnded) break;
+  let offset = startOffset;
+
+  while (offset <= finalEnd && !isAbortedFn() && !res.destroyed && !res.writableEnded) {
+    const end = Math.min(finalEnd, offset + chunkSize - 1);
+    const cachedBuf = cacheKeyPrefix ? rangeChunkCache.get(`${cacheKeyPrefix}:${offset}-${end}`) : null;
+    if (cachedBuf && cachedBuf.length === (end - offset + 1)) {
+      const ok = res.write(cachedBuf);
+      if (!ok && !isAbortedFn() && !res.destroyed) {
+        await new Promise((r) => {
+          const done = () => {
+            res.removeListener('close', done);
+            res.removeListener('drain', done);
+            r();
+          };
+          res.once('drain', done);
+          res.once('close', done);
+        });
+      }
+      offset = end + 1;
+      continue;
+    }
+
     try {
-      const { gvRes: chunkRes, url: updatedUrl } = await fetchBoundedChunk(currentUrl, s, e, refreshRawUrl);
+      const { gvRes: chunkRes, url: updatedUrl, actualEnd } = await fetchBoundedChunk(currentUrl, offset, end, refreshRawUrl, abortSignal);
       currentUrl = updatedUrl;
-      if (!chunkRes || (!chunkRes.ok && chunkRes.status !== 206)) break;
-      await pipeWebBodyToRes(chunkRes.body, res, isAbortedFn);
-    } catch (_) {
+      if (!chunkRes || (!chunkRes.ok && chunkRes.status !== 206)) {
+        console.warn(`[OpenTune Proxy] Upstream chunk failed (${chunkRes?.status || 0}) at bytes=${offset}-${end}`);
+        break;
+      }
+      const servedEnd = Math.min(end, actualEnd || end);
+      await pipeWebBodyToRes(chunkRes.body, res, isAbortedFn, cacheKeyPrefix, offset, servedEnd);
+      offset = servedEnd + 1;
+    } catch (err) {
+      if (!isAbortedFn()) {
+        console.warn(`[OpenTune Proxy] Chunk stream notice at bytes=${offset}-${end}:`, err?.message || err);
+      }
       break;
     }
   }
@@ -748,8 +941,39 @@ function ensureStreamProxy() {
         const reqEnd = (rangeMatch && rangeMatch[2]) ? parseInt(rangeMatch[2], 10) : null;
 
         let aborted = false;
-        req.on('close', () => { aborted = true; });
-        res.on('error', () => { aborted = true; });
+        const clientAbort = new AbortController();
+        res.on('close', () => {
+          if (!res.writableFinished) {
+            aborted = true;
+            try { clientAbort.abort(); } catch (_) {}
+          }
+        });
+        res.on('error', () => {
+          aborted = true;
+          try { clientAbort.abort(); } catch (_) {}
+        });
+
+        const audioCacheKey = `play_${reqQuality}:${videoId}`;
+        if (!isVideoReq && !isForceRefresh) {
+          const fullEntry = fullAudioCache.get(audioCacheKey);
+          if (fullEntry && fullEntry.expireAt > Date.now() && fullEntry.buf?.length > 0) {
+            const totalBytes = fullEntry.buf.length;
+            const safeStart = Math.max(0, Math.min(reqStart, totalBytes - 1));
+            const safeEnd = reqEnd !== null ? Math.min(reqEnd, totalBytes - 1) : totalBytes - 1;
+            const slice = fullEntry.buf.subarray(safeStart, safeEnd + 1);
+            const headers = {
+              'Content-Type': fullEntry.contentType || 'audio/webm',
+              'Content-Length': String(slice.length),
+              'Accept-Ranges': 'bytes',
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges'
+            };
+            if (hasRange) headers['Content-Range'] = `bytes ${safeStart}-${safeEnd}/${totalBytes}`;
+            res.writeHead(hasRange ? 206 : 200, headers);
+            res.end(slice);
+            return;
+          }
+        }
 
         const refreshRawUrl = async (forceYtDlp = false) => {
           streamCache.delete(isVideoReq ? `vid_${reqRes}:${videoId}` : `play_${reqQuality}:${videoId}`);
@@ -775,8 +999,8 @@ function ensureStreamProxy() {
             if (hasRange) headHeaders['Content-Range'] = `bytes 0-${totalBytes - 1}/${totalBytes}`;
             res.writeHead(hasRange ? 206 : 200, headHeaders);
             res.write(cachedHead.buf);
-
-            await streamRemainingChunks(rawUrl, cachedHead.buf.length, totalBytes - 1, isVideoReq, res, () => aborted, refreshRawUrl);
+            bufferFullAudioInBackground(audioCacheKey, rawUrl, totalBytes, cachedHead.contentType, cachedHead.buf, cachedHead.buf.length, refreshRawUrl);
+            await streamRemainingChunks(rawUrl, cachedHead.buf.length, totalBytes - 1, isVideoReq, res, () => aborted, refreshRawUrl, clientAbort.signal, audioCacheKey);
             if (!res.writableEnded) {
               try { res.end(); } catch (_) {}
             }
@@ -784,19 +1008,29 @@ function ensureStreamProxy() {
           }
         }
 
-        // First bounded chunk (512KB) — googlevideo ANDROID_VR requires bounded ranges and rejects open-ended bytes=0- with 403
+        // First bounded chunk (<= 512KB) — googlevideo ANDROID_VR requires bounded ranges and rejects open-ended bytes=0- with 403
         const firstChunkSize = 524288;
         const firstEnd = reqEnd !== null ? Math.min(reqEnd, reqStart + firstChunkSize - 1) : (reqStart + firstChunkSize - 1);
-        const firstFetch = await fetchBoundedChunk(rawUrl, reqStart, firstEnd, refreshRawUrl);
+        const firstFetch = await fetchBoundedChunk(rawUrl, reqStart, firstEnd, refreshRawUrl, clientAbort.signal);
         rawUrl = firstFetch.url;
         const gvRes = firstFetch.gvRes;
+        const actualFirstEnd = firstFetch.actualEnd || firstEnd;
+
+        if (!isVideoReq) {
+          console.log(`[OpenTune Proxy] REQ ${videoId} client=${req.headers.range || 'none'} -> yt=bytes=${reqStart}-${actualFirstEnd} status=${gvRes?.status || 0}`);
+        }
+        if (!gvRes || (!gvRes.ok && gvRes.status !== 206)) {
+          if (!res.headersSent) res.writeHead(gvRes?.status || 502);
+          if (!res.writableEnded) res.end();
+          return;
+        }
 
         const crHeader = gvRes.headers.get('content-range') || '';
         const crTotalMatch = crHeader.match(/bytes\s+\d+-\d+\/(\d+)/i);
         const totalBytes = crTotalMatch ? parseInt(crTotalMatch[1], 10) : 0;
         const finalEnd = reqEnd !== null
           ? (totalBytes > 0 ? Math.min(reqEnd, totalBytes - 1) : reqEnd)
-          : (totalBytes > 0 ? totalBytes - 1 : firstEnd);
+          : (totalBytes > 0 ? totalBytes - 1 : actualFirstEnd);
 
         const headers = {
           'Content-Type': gvRes.headers.get('content-type') || (isVideoReq ? 'video/mp4' : 'audio/webm'),
@@ -817,10 +1051,10 @@ function ensureStreamProxy() {
           res.writeHead(gvRes.status, headers);
         }
 
-        await pipeWebBodyToRes(gvRes.body, res, () => aborted);
+        await pipeWebBodyToRes(gvRes.body, res, () => aborted, isVideoReq ? null : audioCacheKey, reqStart, actualFirstEnd);
 
-        if (!aborted && totalBytes > 0 && firstEnd + 1 <= finalEnd && !res.destroyed && !res.writableEnded) {
-          await streamRemainingChunks(rawUrl, firstEnd + 1, finalEnd, isVideoReq, res, () => aborted, refreshRawUrl);
+        if (!aborted && totalBytes > 0 && actualFirstEnd + 1 <= finalEnd && !res.destroyed && !res.writableEnded) {
+          await streamRemainingChunks(rawUrl, actualFirstEnd + 1, finalEnd, isVideoReq, res, () => aborted, refreshRawUrl, clientAbort.signal, isVideoReq ? null : audioCacheKey);
         }
         if (!res.writableEnded) {
           try { res.end(); } catch (_) {}
@@ -910,6 +1144,7 @@ async function extractVideoViaVisionOS(videoId, maxHeight = 720) {
   if (cached && cached.expireAt > now && cached.url) {
     return cached.url;
   }
+  const vd = await getInnertubeVisitorData();
   const body = JSON.stringify({
     context: {
       client: {
@@ -922,6 +1157,7 @@ async function extractVideoViaVisionOS(videoId, maxHeight = 720) {
         osVersion: '26.5.23O471',
         hl: 'en',
         gl: 'US',
+        ...(vd ? { visitorData: vd } : {})
       }
     },
     videoId,
@@ -931,15 +1167,17 @@ async function extractVideoViaVisionOS(videoId, maxHeight = 720) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-YouTube-Client-Name': '101',
+      'X-YouTube-Client-Version': '1.02',
+      'Origin': 'https://www.youtube.com',
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+    };
+    if (vd) headers['X-Goog-Visitor-Id'] = vd;
     const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-YouTube-Client-Name': '101',
-        'X-YouTube-Client-Version': '1.02',
-        'Origin': 'https://www.youtube.com',
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
-      },
+      headers,
       body,
       signal: controller.signal,
     });
@@ -974,14 +1212,14 @@ async function getRawVideoStreamUrl(rawTarget, resolution = '720', skipInnertube
   );
   if (!skipInnertube) {
     try {
+      return await extractVideoViaVisionOS(videoId, Number(resNum) || 1080);
+    } catch (_) {}
+    try {
       const fastVid = await extractVideoViaInnertube(videoId, resNum);
       if (fastVid && fastVid.startsWith('http')) {
         streamCache.set(`vid_${resNum}:${videoId}`, { url: fastVid, expireAt: Date.now() + 90 * 60 * 1000 });
         return fastVid;
       }
-    } catch (_) {}
-    try {
-      return await extractVideoViaVisionOS(videoId, Number(resNum) || 720);
     } catch (_) {}
   }
   const formatSelector = `bestvideo[height<=${resNum}][vcodec^=avc1][protocol^=http]/bestvideo[height<=${resNum}][ext=mp4][protocol^=http]/best[height<=${resNum}][ext=mp4][protocol^=http]/bestvideo[height<=${resNum}][protocol^=http]/best[height<=${resNum}][protocol^=http]/bestvideo[height<=${resNum}]/best[height<=${resNum}]/best`;
@@ -1121,6 +1359,22 @@ async function prewarmStreamHead(rawTarget) {
           contentRange: res.headers.get('content-range') || '',
           expireAt: Date.now() + 10 * 60 * 1000
         });
+        const crMatch = String(res.headers.get('content-range') || '').match(/bytes\s+0-\d+\/(\d+)/i);
+        const totalBytes = crMatch ? parseInt(crMatch[1], 10) : 0;
+        if (totalBytes > buf.length) {
+          bufferFullAudioInBackground(
+            headKey,
+            rawUrl,
+            totalBytes,
+            res.headers.get('content-type') || 'audio/mp4',
+            buf,
+            buf.length,
+            async (forceYtDlp = false) => {
+              streamCache.delete(headKey);
+              return await getRawStreamUrl(videoId, q, forceYtDlp);
+            }
+          );
+        }
         return true;
       }
     }
