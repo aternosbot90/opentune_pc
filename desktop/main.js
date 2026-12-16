@@ -739,11 +739,14 @@ ipcMain.handle('cancel-google-device-auth', async () => {
 });
 
 function getWebView2LoginExePath() {
+  const exeDir = process.execPath ? path.dirname(process.execPath) : '';
   const candidates = [
-    path.join(__dirname, 'bin', 'webview2-login.exe'),
-    path.join(process.resourcesPath || '', 'bin', 'webview2-login.exe')
+    path.join(process.resourcesPath || '', 'bin', 'webview2-login.exe'),
+    exeDir ? path.join(exeDir, 'resources', 'bin', 'webview2-login.exe') : '',
+    exeDir ? path.join(exeDir, 'bin', 'webview2-login.exe') : '',
+    !__dirname.includes('.asar') ? path.join(__dirname, 'bin', 'webview2-login.exe') : ''
   ];
-  return candidates.find(p => p && fs.existsSync(p)) || null;
+  return candidates.find(p => p && !p.includes('.asar') && fs.existsSync(p)) || null;
 }
 
 function parsePastedGoogleCookie(rawText) {
