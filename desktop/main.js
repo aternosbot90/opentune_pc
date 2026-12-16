@@ -840,6 +840,7 @@ async function completeCookieLogin(cookieString) {
 ipcMain.handle('open-login-window', async () => {
   const wv2Exe = process.platform === 'win32' ? getWebView2LoginExePath() : null;
   if (wv2Exe) {
+    console.log('[OpenTune Auth] Launching native Edge WebView2 login:', wv2Exe);
     return new Promise((resolve) => {
       const { spawn } = require('child_process');
       const profileDir = path.join(os.tmpdir(), `opentune-wv2-${Date.now()}`);

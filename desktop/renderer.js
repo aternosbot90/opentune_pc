@@ -4246,6 +4246,7 @@ function escapeHtmlSafe(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+const escapeHtml = escapeHtmlSafe;
 
 function parseDurationToSecondsSafe(durStr) {
   if (!durStr || typeof durStr !== 'string') return 0;
@@ -11618,6 +11619,15 @@ function initAppUpdaterUI() {
   }
 
   const APP_CHANGELOG = [
+    {
+      version: '3.1.29',
+      date: '2026-12-16',
+      title: 'WebView2 Google Login & What\'s New / Comments Fix',
+      items: [
+        'Updated native Windows Edge WebView2 sign-in helper (webview2-login.exe) with Rustle browser flags (--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,DeviceBoundSessions,EnableBoundSessionCredentials) for reliable Google sign-in.',
+        'Fixed missing escapeHtml helper in renderer.js so the What\'s New button, automatic update changelog modal, and comments rendering all work properly.'
+      ]
+    },
     {
       version: '3.1.28',
       date: '2026-12-16',
