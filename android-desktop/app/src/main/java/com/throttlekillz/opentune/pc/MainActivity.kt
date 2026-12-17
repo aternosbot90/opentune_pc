@@ -148,6 +148,11 @@ class MainActivity : AppCompatActivity() {
                     val res: Any = when (method) {
                         "getAppVersion" -> BuildConfig.VERSION_NAME
                         "getHomeFeed" -> api.getHomeFeed()
+                        "search" -> {
+                            val q = args.optString(0, "")
+                            val f = args.optString(1, "all")
+                            api.search(q, f)
+                        }
                         "searchMusic" -> {
                             val q = args.optString(0, "")
                             val f = args.optString(1, "all")

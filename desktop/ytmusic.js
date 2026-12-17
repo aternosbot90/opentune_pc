@@ -890,7 +890,8 @@ async function search(query, filter = 'song') {
 
       const searchQuery = isHandle ? cleanHandle : rawQuery;
 
-      const [songsRes, albumsRes, artistsRes, playlistsRes, handleArtistsRes, handlePlaylistsRes] = await Promise.allSettled([
+      const [untypedRes, songsRes, albumsRes, artistsRes, playlistsRes, handleArtistsRes, handlePlaylistsRes] = await Promise.allSettled([
+        yt.music.search(searchQuery),
         yt.music.search(searchQuery, { type: 'song' }),
         yt.music.search(searchQuery, { type: 'album' }),
         yt.music.search(searchQuery, { type: 'artist' }),
@@ -914,6 +915,10 @@ async function search(query, filter = 'song') {
       }
       if (resolvedDirectArtist) {
         buckets.artists.push(resolvedDirectArtist);
+      }
+
+      if (untypedRes.status === 'fulfilled' && untypedRes.value) {
+        try { appendUntypedSearchBuckets(untypedRes.value, buckets); } catch (_) {}
       }
 
       if (songsRes.status === 'fulfilled' && songsRes.value) {

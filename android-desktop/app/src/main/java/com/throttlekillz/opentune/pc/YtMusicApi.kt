@@ -212,20 +212,140 @@ class YtMusicApi(private val context: Context) {
         return shelves
     }
 
+    private fun parseCardShelfItem(card: JSONObject): JSONObject? {
+        val header = card.optJSONObject("header")?.optJSONObject("musicCardShelfHeaderBasicRenderer")
+        val title = runsText(card.optJSONObject("title"))
+        if (title.isBlank()) return null
+        val sub = runsText(card.optJSONObject("subtitle"))
+        val ep = card.optJSONObject("onTap") ?: card.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optJSONObject("navigationEndpoint")
+        val videoId = ep?.optJSONObject("watchEndpoint")?.optString("videoId", "")
+            ?: (findKey(card.optJSONObject("buttons"), "videoId") as? String)
+            ?: ""
+        val browseId = ep?.optJSONObject("browseEndpoint")?.optString("browseId", "") ?: ""
+        val thumb = bestThumb(card.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail"))
+        val type = when {
+            videoId.isNotBlank() -> "song"
+            browseId.startsWith("MPREb") || browseId.startsWith("OLAK") -> "album"
+            browseId.startsWith("UC") -> "artist"
+            browseId.startsWith("VL") || browseId.startsWith("PL") -> "playlist"
+            else -> "song"
+        }
+        val id = videoId.ifBlank { browseId }
+        if (id.isBlank()) return null
+        val obj = JSONObject()
+            .put("id", id)
+            .put("browseId", browseId)
+            .put("playlistId", if (type == "playlist") browseId else "")
+            .put("title", title)
+            .put("name", title)
+            .put("artist", sub)
+            .put("author", sub)
+            .put("thumbnail", thumb)
+            .put("type", type)
+            .put("itemType", type)
+        if (header != null) {
+            val hTitle = runsText(header.optJSONObject("title"))
+            if (hTitle.isNotBlank()) obj.put("isTopResult", true)
+        }
+        return obj
+    }
+
+    fun search(query: String, filter: String = "all"): JSONObject {
+        val normFilter = filter.lowercase().trim()
+        if (normFilter == "all") {
+            val songs = JSONArray()
+            val albums = JSONArray()
+            val artists = JSONArray()
+            val playlists = JSONArray()
+            val seenIds = HashSet<String>()
+
+            fun addItem(item: JSONObject, prepend: Boolean = false) {
+                val id = item.optString("id", "")
+                if (id.isBlank() || !seenIds.add(id)) return
+                val t = item.optString("type", "song")
+                val target = when (t) {
+                    "album" -> albums
+                    "artist" -> artists
+                    "playlist" -> playlists
+                    else -> songs
+                }
+                if (prepend && target.length() > 0) {
+                    val copy = mutableListOf<Any>()
+                    copy.add(item)
+                    for (i in 0 until target.length()) copy.add(target.get(i))
+                    while (target.length() > 0) target.remove(target.length() - 1)
+                    for (el in copy) target.put(el)
+                } else {
+                    target.put(item)
+                }
+            }
+
+            // 1. Untyped search gives Top Result (musicCardShelfRenderer) + top shelves
+            val resAll = postMusic("search", JSONObject().put("query", query))
+            if (resAll != null) {
+                val cards = mutableListOf<JSONObject>()
+                collectObjects(resAll, "musicCardShelfRenderer", cards)
+                for (c in cards) {
+                    parseCardShelfItem(c)?.let { addItem(it, prepend = true) }
+                }
+                val shelves = mutableListOf<JSONObject>()
+                collectObjects(resAll, "musicShelfRenderer", shelves)
+                for (shelf in shelves) {
+                    val parsed = parseShelfItems(shelf.optJSONArray("contents") ?: JSONArray())
+                    for (k in 0 until parsed.length()) addItem(parsed.getJSONObject(k))
+                }
+            }
+
+            // 2. Also fetch dedicated Songs shelf so exact song matches are never missing
+            val songParams = java.net.URLDecoder.decode("EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D", "UTF-8")
+            val resSongs = postMusic("search", JSONObject().put("query", query).put("params", songParams))
+            if (resSongs != null) {
+                val shelves = mutableListOf<JSONObject>()
+                collectObjects(resSongs, "musicShelfRenderer", shelves)
+                for (shelf in shelves) {
+                    val parsed = parseShelfItems(shelf.optJSONArray("contents") ?: JSONArray())
+                    for (k in 0 until parsed.length()) addItem(parsed.getJSONObject(k))
+                }
+            }
+
+            val buckets = JSONObject()
+                .put("songs", songs)
+                .put("albums", albums)
+                .put("artists", artists)
+                .put("playlists", playlists)
+            return JSONObject().put("success", true).put("items", buckets)
+        }
+
+        val mapped = when (normFilter) {
+            "song", "songs" -> "songs"
+            "video", "videos" -> "videos"
+            "album", "albums" -> "albums"
+            "artist", "artists" -> "artists"
+            "playlist", "playlists" -> "playlists"
+            else -> normFilter
+        }
+        val arr = searchMusic(query, mapped).optJSONArray("results") ?: JSONArray()
+        return JSONObject().put("success", true).put("items", arr)
+    }
+
     fun searchMusic(query: String, filter: String = "all"): JSONObject {
         val body = JSONObject().put("query", query)
         val params = when (filter.lowercase()) {
-            "songs" -> "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D"
-            "videos" -> "EgWKAQIQAWoKEAMQBBAJEAoQBQ%3D%3D"
-            "albums" -> "EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D"
-            "artists" -> "EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D"
-            "playlists" -> "EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "song", "songs" -> "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "video", "videos" -> "EgWKAQIQAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "album", "albums" -> "EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "artist", "artists" -> "EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D"
+            "playlist", "playlists" -> "EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D"
             else -> ""
         }
         if (params.isNotBlank()) body.put("params", java.net.URLDecoder.decode(params, "UTF-8"))
         val res = postMusic("search", body) ?: return JSONObject().put("results", JSONArray())
         val results = JSONArray()
-        val tabs = findKey(res, "tabRenderer")
+        val cards = mutableListOf<JSONObject>()
+        collectObjects(res, "musicCardShelfRenderer", cards)
+        for (c in cards) {
+            parseCardShelfItem(c)?.let { results.put(it) }
+        }
         val allShelves = mutableListOf<JSONObject>()
         collectObjects(res, "musicShelfRenderer", allShelves)
         for (shelf in allShelves) {

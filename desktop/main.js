@@ -1056,6 +1056,45 @@ ipcMain.handle('spotify-get-session', async () => {
 });
 
 ipcMain.handle('spotify-login-window', async () => {
+  const wv2Exe = process.platform === 'win32' ? getWebView2LoginExePath() : null;
+  if (wv2Exe) {
+    console.log('[OpenTune Spotify Auth] Launching native Edge WebView2 login:', wv2Exe);
+    return new Promise((resolve) => {
+      const { spawn } = require('child_process');
+      const profileDir = path.join(os.tmpdir(), `opentune-sp-wv2-${Date.now()}`);
+      const child = spawn(wv2Exe, ['--spotify', profileDir], { windowsHide: false });
+      let stdout = '';
+      child.stdout.on('data', (d) => { stdout += d.toString(); });
+      child.on('close', async () => {
+        setTimeout(() => {
+          try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (_) {}
+        }, 1000);
+
+        const lastLine = stdout.trim().split(/\r?\n/).pop() || '';
+        if (lastLine.startsWith('cookie ')) {
+          const spDc = lastLine.slice('cookie '.length).trim();
+          if (spDc) {
+            saveSpotifyCookie(spDc);
+            let acct = { name: 'Spotify User', library: [] };
+            try {
+              acct = await spotifyService.fetchSpotifyAccount(spDc, app.getPath('userData'));
+            } catch (_) {}
+            resolve({ success: true, isLoggedIn: true, name: acct.name, library: acct.library });
+            return;
+          }
+        }
+        if (lastLine.startsWith('failed ')) {
+          resolve({ success: false, error: lastLine.slice('failed '.length).trim() });
+          return;
+        }
+        resolve({ success: false, cancelled: true });
+      });
+      child.on('error', (err) => {
+        resolve({ success: false, error: err.message });
+      });
+    });
+  }
+
   return new Promise((resolve) => {
     const authSession = session.fromPartition('persist:spotify_auth');
     authSession.setUserAgent(CHROME_USER_AGENT);

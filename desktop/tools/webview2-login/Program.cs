@@ -21,14 +21,29 @@ namespace OpenTuneWebView2Login
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            string profileDir = args.Length > 0 && !string.IsNullOrWhiteSpace(args[0])
-                ? args[0]
-                : Path.Combine(Path.GetTempPath(), "opentune-wv2-" + Guid.NewGuid().ToString("N"));
+            bool isSpotify = false;
+            string profileDir = null;
+            foreach (var arg in args)
+            {
+                if (string.Equals(arg, "--spotify", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(arg, "--login-spotify", StringComparison.OrdinalIgnoreCase))
+                {
+                    isSpotify = true;
+                }
+                else if (!string.IsNullOrWhiteSpace(arg) && profileDir == null)
+                {
+                    profileDir = arg;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(profileDir))
+            {
+                profileDir = Path.Combine(Path.GetTempPath(), "opentune-wv2-" + Guid.NewGuid().ToString("N"));
+            }
 
             try
             {
                 Directory.CreateDirectory(profileDir);
-                var form = new LoginForm(profileDir);
+                var form = new LoginForm(profileDir, isSpotify);
                 Application.Run(form);
                 if (!string.IsNullOrEmpty(form.ResultCookie))
                 {
@@ -55,6 +70,7 @@ namespace OpenTuneWebView2Login
     class LoginForm : Form
     {
         private readonly string _profileDir;
+        private readonly bool _isSpotify;
         private readonly WebView2 _webView;
         private readonly Timer _pollTimer;
         private bool _resolved = false;
@@ -62,10 +78,11 @@ namespace OpenTuneWebView2Login
         public string ResultCookie { get; private set; }
         public string ErrorMessage { get; private set; }
 
-        public LoginForm(string profileDir)
+        public LoginForm(string profileDir, bool isSpotify = false)
         {
             _profileDir = profileDir;
-            Text = "YouTube Music - Sign In";
+            _isSpotify = isSpotify;
+            Text = isSpotify ? "Spotify - Sign In" : "YouTube Music - Sign In";
             Size = new Size(520, 740);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(18, 18, 22);
@@ -93,7 +110,9 @@ namespace OpenTuneWebView2Login
                 var env = await CoreWebView2Environment.CreateAsync(null, _profileDir, options);
                 await _webView.EnsureCoreWebView2Async(env);
                 _webView.CoreWebView2.NavigationCompleted += async (s, e) => await CheckCookiesAsync();
-                _webView.CoreWebView2.Navigate("https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F");
+                _webView.CoreWebView2.Navigate(_isSpotify
+                    ? "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
+                    : "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F");
                 _pollTimer.Start();
             }
             catch (Exception ex)
@@ -109,6 +128,23 @@ namespace OpenTuneWebView2Login
             try
             {
                 string src = _webView.CoreWebView2.Source ?? "";
+                if (_isSpotify)
+                {
+                    if (!src.StartsWith("https://open.spotify.com", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return;
+                    }
+                    var spCookies = await _webView.CoreWebView2.CookieManager.GetCookiesAsync("https://open.spotify.com/");
+                    if (spCookies == null || spCookies.Count == 0) return;
+                    var spDc = spCookies.FirstOrDefault(c => c.Name == "sp_dc" && !string.IsNullOrWhiteSpace(c.Value));
+                    if (spDc == null) return;
+                    _resolved = true;
+                    _pollTimer.Stop();
+                    ResultCookie = spDc.Value;
+                    Close();
+                    return;
+                }
+
                 if (!src.StartsWith("https://music.youtube.com", StringComparison.OrdinalIgnoreCase) &&
                     !src.StartsWith("https://www.youtube.com", StringComparison.OrdinalIgnoreCase))
                 {
