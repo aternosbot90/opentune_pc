@@ -28,10 +28,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var api: YtMusicApi
     private lateinit var proxy: LocalProxyServer
+    private lateinit var downloadsDir: java.io.File
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile private var pendingLoginCallId: String? = null
     @Volatile private var pendingLoginSite: String = "google"
+    @Volatile private var cancelBatchFlag: Boolean = false
 
     private val loginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callId = pendingLoginCallId ?: return@registerForActivityResult
@@ -61,7 +63,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         api = YtMusicApi(this)
-        proxy = LocalProxyServer { api.ensureVisitorData() }
+        downloadsDir = java.io.File(filesDir, "downloads").apply { mkdirs() }
+        proxy = LocalProxyServer({ api.ensureVisitorData() }, downloadsDir)
         proxy.start()
 
         webView = WebView(this)
@@ -123,6 +126,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun emitEvent(channel: String, payload: Any?) {
+        val encoded = JSONObject.quote(payload?.toString() ?: "null")
+        runOnUiThread {
+            if (!isDestroyed) {
+                webView.evaluateJavascript("window.__emitAndroidEvent && window.__emitAndroidEvent(${JSONObject.quote(channel)}, $encoded)", null)
+            }
+        }
+    }
+
     inner class JsBridge {
         @JavascriptInterface
         fun getAppVersion(): String = BuildConfig.VERSION_NAME
@@ -142,9 +154,9 @@ class MainActivity : AppCompatActivity() {
                             api.searchMusic(q, f)
                         }
                         "getSearchSuggestions" -> api.getSearchSuggestions(args.optString(0, ""))
-                        "getPlaylistDetails" -> api.getPlaylistDetails(args.optString(0, ""))
-                        "getAlbumDetails" -> api.getAlbumDetails(args.optString(0, ""))
-                        "getArtistDetails" -> api.getArtistDetails(args.optString(0, ""))
+                        "getPlaylist", "getPlaylistDetails" -> api.getPlaylistDetails(args.optString(0, ""))
+                        "getAlbum", "getAlbumDetails" -> api.getAlbumDetails(args.optString(0, ""))
+                        "getArtist", "getArtistDetails" -> api.getArtistDetails(args.optString(0, ""))
                         "getLibrary" -> api.getLibrary()
                         "getLibraryPlaylists" -> api.getLibraryPlaylists()
                         "getLikedSongs" -> api.getLikedSongs()
@@ -210,6 +222,104 @@ class MainActivity : AppCompatActivity() {
                             val artist = obj?.optString("artist", "") ?: args.optString(2, "")
                             val dur = obj?.optInt("duration", 0) ?: 0
                             api.getLyrics(title, artist, dur)
+                        }
+                        "searchLyrics" -> {
+                            val obj = arg0 as? JSONObject
+                            val query = obj?.optString("query", "") ?: args.optString(0, "")
+                            val title = obj?.optString("title", "") ?: ""
+                            val artist = obj?.optString("artist", "") ?: ""
+                            api.searchLyrics(query, title, artist)
+                        }
+                        "checkLocalTrackFile" -> {
+                            val obj = arg0 as? JSONObject
+                            val id = obj?.optString("id", "") ?: args.optString(0, "")
+                            val file = if (id.isNotBlank()) java.io.File(downloadsDir, "$id.m4a") else null
+                            val exists = file != null && file.exists() && file.length() > 1024L
+                            JSONObject()
+                                .put("exists", exists)
+                                .put("filePath", if (exists) file!!.absolutePath else "")
+                                .put("localUrl", if (exists && id.isNotBlank()) proxy.getStreamProxyUrl(id, "max", false) else "")
+                        }
+                        "cacheTrackAudio" -> {
+                            val obj = arg0 as? JSONObject
+                            val id = obj?.optString("id", "") ?: args.optString(0, "")
+                            if (id.isBlank()) {
+                                JSONObject().put("ok", false)
+                            } else {
+                                val dest = java.io.File(downloadsDir, "$id.m4a")
+                                val ok = proxy.downloadAudioToFile(id, dest)
+                                JSONObject().put("ok", ok).put("filePath", if (ok) dest.absolutePath else "")
+                            }
+                        }
+                        "downloadSingleTrack" -> {
+                            val obj = arg0 as? JSONObject
+                            val track = obj?.optJSONObject("track") ?: obj
+                            val id = track?.optString("id", "") ?: ""
+                            if (id.isBlank()) {
+                                JSONObject().put("success", false).put("error", "Missing track ID")
+                            } else {
+                                val dest = java.io.File(downloadsDir, "$id.m4a")
+                                val ok = proxy.downloadAudioToFile(id, dest)
+                                if (ok) {
+                                    JSONObject()
+                                        .put("success", true)
+                                        .put("filePath", dest.absolutePath)
+                                        .put("folderPath", downloadsDir.absolutePath)
+                                } else {
+                                    JSONObject().put("success", false).put("error", "Failed to download audio stream")
+                                }
+                            }
+                        }
+                        "cancelBatchDownload" -> {
+                            cancelBatchFlag = true
+                            JSONObject().put("ok", true)
+                        }
+                        "downloadPlaylist" -> {
+                            val obj = arg0 as? JSONObject
+                            val tracks = obj?.optJSONArray("tracks") ?: JSONArray()
+                            cancelBatchFlag = false
+                            var count = 0
+                            var failedCount = 0
+                            val total = tracks.length()
+                            for (i in 0 until total) {
+                                if (cancelBatchFlag) break
+                                val t = tracks.optJSONObject(i) ?: continue
+                                val id = t.optString("id", "")
+                                val title = t.optString("title", "Track ${i + 1}")
+                                if (id.isNotBlank()) {
+                                    val dest = java.io.File(downloadsDir, "$id.m4a")
+                                    if (proxy.downloadAudioToFile(id, dest)) count++ else failedCount++
+                                } else {
+                                    failedCount++
+                                }
+                                emitEvent(
+                                    "batch-download-progress",
+                                    JSONObject()
+                                        .put("trackTitle", title)
+                                        .put("downloadedCount", count)
+                                        .put("total", total)
+                                )
+                            }
+                            if (cancelBatchFlag) {
+                                JSONObject().put("success", false).put("aborted", true).put("count", count)
+                            } else {
+                                JSONObject()
+                                    .put("success", count > 0)
+                                    .put("count", count)
+                                    .put("failedCount", failedCount)
+                                    .put("folderPath", downloadsDir.absolutePath)
+                                    .put("error", if (count == 0) "Could not download any tracks" else "")
+                            }
+                        }
+                        "openDownloadFolder" -> {
+                            runOnUiThread {
+                                android.widget.Toast.makeText(
+                                    this@MainActivity,
+                                    "Saved offline in app storage: ${downloadsDir.absolutePath}",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            JSONObject().put("ok", true)
                         }
                         "openLoginWindow" -> {
                             pendingLoginCallId = callId

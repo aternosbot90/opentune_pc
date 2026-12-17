@@ -19,7 +19,7 @@
 </head>
 
 <body>
-  <m3e-theme id="m3e-theme" color="#0B57D0" scheme="dark" variant="tonal-spot" motion="expressive">
+  <m3e-theme id="m3e-theme" color="#ED5564" scheme="dark" variant="tonal-spot" motion="expressive">
   <div id="app">
     <!-- Ambient Album Mesh Glow (OpenTune Theme) -->
     <div class="ambient-glow-container">
@@ -607,9 +607,9 @@
                   Your YouTube Music Playlists
                 </h2>
                 <p id="yt-playlists-subtitle" class="section-subtitle" style="font-size: 0.84rem; margin-top: 2px;">
-                  Import directly into OpenTune with full 2-way real-time sync</p>
+                  Your YouTube Music playlists synced automatically</p>
               </div>
-              <m3e-button id="btn-import-all-yt-playlists" class="btn-subtle" variant="tonal">
+              <m3e-button id="btn-import-all-yt-playlists" class="btn-subtle" variant="tonal" style="display: none;">
                 <svg slot="icon" class="btn-svg-icon" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
                 </svg> Import All YT Playlists
@@ -619,7 +619,7 @@
           </div>
 
           <!-- Local & Synced OpenTune Playlists -->
-          <div id="local-playlists-section">
+          <div id="local-playlists-section" style="display: none;">
             <h2 id="local-playlists-heading"
               style="font-size: 1.15rem; font-weight: 700; margin-bottom: 14px; display: none;">OpenTune Library</h2>
             <div id="playlists-grid" class="cards-grid">

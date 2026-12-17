@@ -604,6 +604,80 @@ class YtMusicApi(private val context: Context) {
         return JSONObject().put("synced", "").put("plain", "").put("provider", "")
     }
 
+    fun searchLyrics(query: String, title: String = "", artist: String = ""): JSONObject {
+        val results = JSONArray()
+        val queries = mutableListOf<String>()
+        val cleanQ = query.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
+        if (cleanQ.isNotBlank()) queries.add(cleanQ)
+        val cleanTitle = title.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
+        if (cleanTitle.isNotBlank() && !queries.contains(cleanTitle)) queries.add(cleanTitle)
+
+        for (qText in queries) {
+            try {
+                val encoded = URLEncoder.encode(qText, "UTF-8")
+                val req = Request.Builder()
+                    .url("https://lrclib.net/api/search?q=$encoded")
+                    .header("User-Agent", "OpenTunePC/3.1.33")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val arr = JSONArray(resp.body?.string() ?: "[]")
+                        for (i in 0 until arr.length()) {
+                            val item = arr.optJSONObject(i) ?: continue
+                            val synced = item.optString("syncedLyrics", "")
+                            val plain = item.optString("plainLyrics", "")
+                            if (synced.isBlank() && plain.isBlank()) continue
+                            results.put(
+                                JSONObject()
+                                    .put("id", "lrclib_${item.optLong("id", i.toLong())}")
+                                    .put("trackName", item.optString("trackName", cleanTitle.ifBlank { qText }))
+                                    .put("artistName", item.optString("artistName", artist))
+                                    .put("albumName", item.optString("albumName", ""))
+                                    .put("duration", item.optDouble("duration", 0.0))
+                                    .put("syncedLyrics", synced)
+                                    .put("plainLyrics", plain)
+                                    .put("source", "LRCLIB")
+                            )
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+            if (results.length() > 0) break
+        }
+
+        if (cleanTitle.isNotBlank() && artist.isNotBlank()) {
+            try {
+                val encA = URLEncoder.encode(artist.trim(), "UTF-8").replace("+", "%20")
+                val encT = URLEncoder.encode(cleanTitle, "UTF-8").replace("+", "%20")
+                val req = Request.Builder()
+                    .url("https://api.lyrics.ovh/v1/$encA/$encT")
+                    .header("User-Agent", "OpenTunePC/3.1.33")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val obj = JSONObject(resp.body?.string() ?: "{}")
+                        val plain = obj.optString("lyrics", "").trim()
+                        if (plain.isNotBlank()) {
+                            results.put(
+                                JSONObject()
+                                    .put("id", "lyricsovh_${cleanTitle.hashCode()}")
+                                    .put("trackName", cleanTitle)
+                                    .put("artistName", artist)
+                                    .put("albumName", "")
+                                    .put("duration", 0)
+                                    .put("syncedLyrics", "")
+                                    .put("plainLyrics", plain)
+                                    .put("source", "Lyrics.ovh")
+                            )
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        return JSONObject().put("results", results)
+    }
+
     fun getLibraryPlaylists(): JSONObject {
         if (getCookie().isBlank()) return JSONObject().put("playlists", JSONArray())
         val res = postMusic("browse", JSONObject().put("browseId", "FEmusic_liked_playlists"))

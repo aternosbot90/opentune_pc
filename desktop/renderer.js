@@ -4868,9 +4868,7 @@ async function openOnlinePlaylist(playlistId, forceRefresh = false) {
     syncBadge.className = 'sync-status-pill';
   }
   if (importBtn) {
-    importBtn.style.display = 'inline-flex';
-    importBtn.disabled = false;
-    importBtn.innerHTML = '<svg class="btn-svg-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg> Import to OpenTune';
+    importBtn.style.display = 'none';
   }
 
   titleEl.textContent = 'Loading Playlist...';
@@ -4889,16 +4887,8 @@ async function openOnlinePlaylist(playlistId, forceRefresh = false) {
     const cleanYtId = String(playlistId || '').replace(/^VL/, '');
     state.activePlaylistId = cleanYtId;
     state.isCurrentPlaylistLocal = false;
-    const existingLocal = getLocalPlaylists().find(lp => lp.remoteId === cleanYtId);
     if (importBtn) {
-      if (existingLocal) {
-        importBtn.innerHTML = '<svg class="btn-svg-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Open Synced Copy';
-        importBtn.onclick = () => openPlaylistDetail(existingLocal, true);
-      } else {
-        importBtn.onclick = async () => {
-          await importYtPlaylistDirect(cleanYtId, importBtn, true, pl);
-        };
-      }
+      importBtn.style.display = 'none';
     }
 
     list.innerHTML = '';
@@ -4907,8 +4897,6 @@ async function openOnlinePlaylist(playlistId, forceRefresh = false) {
       return;
     }
 
-    const dedupedOnline = dedupePlaylistTracks(pl.tracks || []);
-    pl.tracks = dedupedOnline.uniqueTracks;
     if (countEl) countEl.textContent = `${pl.tracks.length} tracks`;
     renderPlaylistTrackList(pl.tracks, false);
     loadPlaylistSuggestions(pl.tracks);
@@ -7091,35 +7079,21 @@ async function removeTrackFromLocalPlaylist(localPlId, track) {
 function renderPlaylistsSections(localPls, ytPlaylists) {
   const ytSection = document.getElementById('yt-playlists-section');
   const ytGrid = document.getElementById('yt-playlists-grid');
+  const localSection = document.getElementById('local-playlists-section');
   const localHeading = document.getElementById('local-playlists-heading');
   const container = document.getElementById('playlists-grid');
   if (!container) return;
+
+  if (localSection) localSection.style.display = 'none';
+  if (localHeading) localHeading.style.display = 'none';
+  container.innerHTML = '';
 
   if (ytSection && ytGrid) {
     if (ytPlaylists.length > 0) {
       ytSection.style.display = 'block';
       ytGrid.innerHTML = '';
-      if (localHeading) localHeading.style.display = 'block';
-
-      const importAllBtn = document.getElementById('btn-import-all-yt-playlists');
-      if (importAllBtn) {
-        const unimported = ytPlaylists.filter(yp => !localPls.some(lp => lp.remoteId === String(yp.id || '').replace(/^VL/, '')));
-        importAllBtn.style.display = unimported.length > 0 ? 'inline-flex' : 'none';
-        importAllBtn.onclick = async () => {
-          importAllBtn.disabled = true;
-          for (let i = 0; i < unimported.length; i++) {
-            importAllBtn.innerHTML = `<span class="spinner" style="width:13px;height:13px;display:inline-block;"></span> Importing (${i + 1}/${unimported.length})...`;
-            await importYtPlaylistDirect(unimported[i].id, null, false);
-          }
-          importAllBtn.disabled = false;
-          importAllBtn.innerHTML = `${ICON_CHECK_SVG} Imported All`;
-          loadPlaylists();
-        };
-      }
 
       ytPlaylists.forEach(pl => {
-        const cleanYtId = String(pl.id || '').replace(/^VL/, '');
-        const syncedLocal = localPls.find(lp => lp.remoteId === cleanYtId);
         const card = document.createElement('div');
         card.className = 'music-card';
         card.innerHTML = `
@@ -7132,35 +7106,18 @@ function renderPlaylistsSections(localPls, ytPlaylists) {
           </div>
           <div class="card-title">${pl.title}</div>
           <div class="card-subtitle">${pl.itemCount || pl.author || 'YouTube Music'}</div>
-          <div class="yt-card-footer-actions">
-            <button class="btn-card-import ${syncedLocal ? 'imported' : ''}" type="button">
-              ${syncedLocal ? `${ICON_CHECK_SVG} Synced in OpenTune` : `${ICON_DOWNLOAD_SVG} Import to OpenTune`}
-            </button>
-          </div>
         `;
-        const importCardBtn = card.querySelector('.btn-card-import');
-        importCardBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (syncedLocal) {
-            openPlaylistDetail(syncedLocal, true);
-          } else {
-            importYtPlaylistDirect(cleanYtId, importCardBtn, false);
-          }
-        });
         card.addEventListener('click', () => {
-          if (syncedLocal) {
-            openPlaylistDetail(syncedLocal, true);
-          } else {
-            openOnlinePlaylist(pl.id);
-          }
+          openOnlinePlaylist(pl.id);
         });
         ytGrid.appendChild(card);
       });
     } else {
-      ytSection.style.display = 'none';
-      if (localHeading) localHeading.style.display = 'none';
+      ytSection.style.display = 'block';
+      ytGrid.innerHTML = '<p style="color: var(--text-muted); grid-column: 1 / -1;">No playlists yet. Sign in with Google in Settings to see and manage your YouTube Music playlists.</p>';
     }
   }
+  return;
 
   container.innerHTML = '';
   if (localPls.length === 0 && ytPlaylists.length === 0) {
@@ -8262,14 +8219,9 @@ function dedupePlaylistTracks(tracks) {
 
   for (const t of arr) {
     if (!t || !t.id) continue;
-    const rawArtist = cleanArtistName(t.artist || '').toLowerCase().trim();
-    const k = (rawArtist && rawArtist !== 'unknown artist') ? normalizeTrackMatchKey(t) : '';
     let existingIdx = seenIds.has(t.id) ? seenIds.get(t.id) : -1;
     if (existingIdx < 0 && t.alternativeId && seenIds.has(t.alternativeId)) {
       existingIdx = seenIds.get(t.alternativeId);
-    }
-    if (existingIdx < 0 && k && seenKeys.has(k)) {
-      existingIdx = seenKeys.get(k);
     }
 
     if (existingIdx >= 0) {
@@ -8284,7 +8236,6 @@ function dedupePlaylistTracks(tracks) {
         };
         seenIds.set(t.id, existingIdx);
         if (t.alternativeId) seenIds.set(t.alternativeId, existingIdx);
-        if (k) seenKeys.set(k, existingIdx);
       } else {
         removedTracks.push(t);
       }
@@ -8295,25 +8246,20 @@ function dedupePlaylistTracks(tracks) {
     uniqueTracks.push(t);
     seenIds.set(t.id, idx);
     if (t.alternativeId) seenIds.set(t.alternativeId, idx);
-    if (k) seenKeys.set(k, idx);
   }
   return { uniqueTracks, removedTracks };
 }
 
 function splitPlaylistDuplicates(existingTracks, candidateTracks) {
   const existingIds = new Set();
-  const existingKeys = new Set();
   for (const t of (Array.isArray(existingTracks) ? existingTracks : [])) {
     if (t?.id) existingIds.add(t.id);
     if (t?.alternativeId) existingIds.add(t.alternativeId);
-    const k = normalizeTrackMatchKey(t);
-    if (k) existingKeys.add(k);
   }
   const duplicates = [];
   const nonDuplicates = [];
   for (const cand of candidateTracks) {
-    const k = normalizeTrackMatchKey(cand);
-    const isDup = existingIds.has(cand.id) || (cand.alternativeId && existingIds.has(cand.alternativeId)) || (k && existingKeys.has(k));
+    const isDup = existingIds.has(cand.id) || (cand.alternativeId && existingIds.has(cand.alternativeId));
     if (isDup) duplicates.push(cand);
     else nonDuplicates.push(cand);
   }
@@ -8389,57 +8335,17 @@ function openAddToPlaylistModal(trackOrTracks) {
 
   const renderModalList = (ytList) => {
     list.innerHTML = '';
-    const localPls = getLocalPlaylists();
-    const linkedRemoteIds = new Set(
-      localPls.map(p => String(p.remoteId || '').replace(/^VL/, '')).filter(Boolean)
-    );
     const ytPls = (Array.isArray(ytList) ? ytList : []).filter(p => {
       if (!p || !p.id) return false;
       const cleanId = String(p.id).replace(/^VL/, '');
       if (cleanId === 'LM' || cleanId === 'SE') return false;
-      return !linkedRemoteIds.has(cleanId);
+      return true;
     });
 
-    if (localPls.length === 0 && ytPls.length === 0) {
-      list.innerHTML = '<p style="font-size:0.85rem; color:var(--text-muted); padding:10px;">No playlists created yet. Create one from the Playlists tab!</p>';
+    if (ytPls.length === 0) {
+      list.innerHTML = '<p style="font-size:0.85rem; color:var(--text-muted); padding:10px;">No YouTube Music playlists found. Sign in with Google in Settings or create a playlist.</p>';
       return;
     }
-
-    localPls.forEach(pl => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'add-to-playlist-item';
-      const { duplicates, nonDuplicates } = splitPlaylistDuplicates(pl.tracks, tracksList);
-      const alreadyIn = duplicates.length > 0;
-      const thumbUrl = pl.thumbnail && !String(pl.thumbnail).includes('assets/icon.png')
-        ? upgradeCover(pl.thumbnail, 120)
-        : 'assets/icon.png';
-      const count = Array.isArray(pl.tracks) ? pl.tracks.length : 0;
-      btn.innerHTML = `
-        <img class="add-to-playlist-thumb" src="${thumbUrl}" alt="" onerror="this.onerror=null;this.src='assets/icon.png';">
-        <span class="add-to-playlist-meta">
-          <span class="add-to-playlist-name">${escapeHtmlSafe(pl.title || 'Untitled Playlist')}</span>
-          <span class="add-to-playlist-sub">${count} ${count === 1 ? 'track' : 'tracks'}${pl.remoteId && pl.autoSync !== false ? ' • Synced' : ''}${alreadyIn ? ' • Already added' : ''}</span>
-        </span>
-        <span class="add-to-playlist-status ${alreadyIn ? 'added' : ''}" title="${alreadyIn ? 'Already in playlist' : 'Add to playlist'}">
-          ${alreadyIn
-            ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'
-            : '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>'}
-        </span>
-      `;
-      btn.addEventListener('click', () => {
-        if (nonDuplicates.length === 0) {
-          showToast(`Already in "${pl.title}" — duplicate blocked`, 'info');
-          closeAppDialog(modal);
-          return;
-        }
-        if (duplicates.length > 0) {
-          showToast(`Skipped ${duplicates.length} duplicate${duplicates.length > 1 ? 's' : ''}`, 'info');
-        }
-        commitToLocalPlaylist(pl, nonDuplicates);
-      });
-      list.appendChild(btn);
-    });
 
     if (ytPls.length > 0) {
       const sep = document.createElement('div');
@@ -8481,6 +8387,12 @@ function openAddToPlaylistModal(trackOrTracks) {
               const cached = ytPlaylistTracksCache.get(cleanPid);
               if (Array.isArray(cached)) {
                 ytPlaylistTracksCache.set(cleanPid, [...cached, ...toAdd]);
+              }
+              if (String(state.activePlaylistId || '').replace(/^VL/, '') === cleanPid && !state.isCurrentPlaylistLocal) {
+                state.currentPlaylistTracks = [...(state.currentPlaylistTracks || []), ...toAdd];
+                const countEl = document.getElementById('detail-playlist-count');
+                if (countEl) countEl.textContent = `${state.currentPlaylistTracks.length} tracks`;
+                if (typeof filterCurrentPlaylist === 'function') filterCurrentPlaylist(true);
               }
               showToast(
                 toAdd.length === 1

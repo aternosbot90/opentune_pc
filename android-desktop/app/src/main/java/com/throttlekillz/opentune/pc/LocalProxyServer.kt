@@ -17,7 +17,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
 
-class LocalProxyServer(private val getVisitorData: () -> String) {
+class LocalProxyServer(
+    private val getVisitorData: () -> String,
+    private val downloadsDir: java.io.File? = null
+) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -67,6 +70,48 @@ class LocalProxyServer(private val getVisitorData: () -> String) {
     fun getVideoStreamProxyUrl(videoId: String, resolution: String = "1080"): String {
         val p = start()
         return "http://127.0.0.1:$p/video-stream/$videoId?res=$resolution"
+    }
+
+    fun downloadAudioToFile(videoId: String, destFile: java.io.File): Boolean {
+        val cleanId = videoId.trim()
+        if (cleanId.isEmpty()) return false
+        if (destFile.exists() && destFile.length() > 16384L) return true
+        val cacheKey = "play_max:$cleanId"
+        val rawUrl = resolveStreamUrl(cleanId, false, "max", "1080", cacheKey) ?: return false
+        val tmpFile = java.io.File(destFile.parentFile, "${destFile.name}.part")
+        return try {
+            val req = Request.Builder()
+                .url(rawUrl)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return false
+                val body = resp.body ?: return false
+                destFile.parentFile?.mkdirs()
+                body.byteStream().use { input ->
+                    java.io.FileOutputStream(tmpFile).use { output ->
+                        val buf = ByteArray(16384)
+                        while (true) {
+                            val r = input.read(buf)
+                            if (r == -1) break
+                            output.write(buf, 0, r)
+                        }
+                        output.flush()
+                    }
+                }
+            }
+            if (tmpFile.exists() && tmpFile.length() > 1024L) {
+                if (destFile.exists()) destFile.delete()
+                tmpFile.renameTo(destFile)
+                true
+            } else {
+                tmpFile.delete()
+                false
+            }
+        } catch (_: Exception) {
+            tmpFile.delete()
+            false
+        }
     }
 
     private fun handleClient(socket: Socket) {
@@ -132,6 +177,45 @@ class LocalProxyServer(private val getVisitorData: () -> String) {
                 if (videoId.isEmpty()) {
                     out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".toByteArray())
                     return
+                }
+
+                if (!isVideo && downloadsDir != null) {
+                    val localFile = java.io.File(downloadsDir, "$videoId.m4a")
+                    if (localFile.exists() && localFile.length() > 1024L) {
+                        val fileLen = localFile.length()
+                        val hasRange = rangeHeader != null
+                        val (rStart, rEndRaw) = parseRange(rangeHeader)
+                        val rEnd = if (rEndRaw != null) min(rEndRaw, fileLen - 1) else (fileLen - 1)
+                        val len = (rEnd - rStart + 1).coerceAtLeast(0L)
+                        val statusLine = if (hasRange) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
+                        val hdr = StringBuilder()
+                            .append(statusLine).append("\r\n")
+                            .append("Content-Type: audio/mp4\r\n")
+                            .append("Accept-Ranges: bytes\r\n")
+                            .append("Access-Control-Allow-Origin: *\r\n")
+                            .append("Content-Length: ").append(len).append("\r\n")
+                        if (hasRange) {
+                            hdr.append("Content-Range: bytes ").append(rStart).append("-").append(rEnd).append("/").append(fileLen).append("\r\n")
+                        }
+                        hdr.append("Connection: close\r\n\r\n")
+                        out.write(hdr.toString().toByteArray())
+                        if (method != "HEAD" && len > 0L) {
+                            java.io.RandomAccessFile(localFile, "r").use { raf ->
+                                raf.seek(rStart)
+                                var remaining = len
+                                val buf = ByteArray(16384)
+                                while (remaining > 0) {
+                                    val toRead = min(buf.size.toLong(), remaining).toInt()
+                                    val n = raf.read(buf, 0, toRead)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                    remaining -= n
+                                }
+                            }
+                        }
+                        out.flush()
+                        return
+                    }
                 }
 
                 val q = params["q"] ?: "max"

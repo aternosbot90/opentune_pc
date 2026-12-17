@@ -41,6 +41,15 @@
     });
   }
 
+  window.__emitAndroidEvent = function (channel, payloadJsonStr) {
+    try {
+      const parsed = typeof payloadJsonStr === 'string' ? JSON.parse(payloadJsonStr) : payloadJsonStr;
+      emitLocalEvent(channel, parsed);
+    } catch (_) {
+      emitLocalEvent(channel, payloadJsonStr);
+    }
+  };
+
   const explicitHandlers = {
     getAppVersion: () => Promise.resolve(window.AndroidBridge.getAppVersion()),
     getHomeFeed: async () => {
@@ -67,14 +76,21 @@
       arr.push(cb);
       eventListeners.set('auth-changed', arr);
     },
+    onBatchDownloadProgress: (cb) => {
+      const arr = eventListeners.get('batch-download-progress') || [];
+      arr.push(cb);
+      eventListeners.set('batch-download-progress', arr);
+      return () => {
+        const cur = eventListeners.get('batch-download-progress') || [];
+        eventListeners.set('batch-download-progress', cur.filter((fn) => fn !== cb));
+      };
+    },
     onUpdateChecking: () => {},
     onUpdateAvailable: () => {},
     onUpdateNotAvailable: () => {},
     onUpdateProgress: () => {},
     onUpdateDownloaded: () => {},
     onUpdateError: () => {},
-    checkLocalTrackFile: () => Promise.resolve({ exists: false }),
-    cacheTrackAudio: () => Promise.resolve({ ok: false }),
     getLocalPlaylists: () => Promise.resolve([]),
     saveLocalPlaylists: () => Promise.resolve({ ok: true }),
     minimizeWindow: () => Promise.resolve(),
@@ -159,19 +175,43 @@
       });
     });
 
-    // Native-style Bottom Navigation Bar synced with desktop sidebar routes
+    // Native-style Floating Bottom Navigation Toolbar synced with app/ Screens.MainScreens
     const navBar = document.createElement('nav');
     navBar.className = 'mobile-bottom-nav';
     navBar.setAttribute('aria-label', 'Mobile Navigation');
     const navItems = [
       { view: 'home', label: 'Home', svg: '<svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>' },
       { view: 'search', label: 'Search', svg: '<svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>' },
-      { view: 'playlists', label: 'Library', svg: '<svg viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>' },
-      { view: 'settings', label: 'Settings', svg: '<svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>' }
+      { view: 'explore', label: 'Explore', svg: '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>' },
+      { view: 'playlists', label: 'Library', svg: '<svg viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>' }
     ];
+    // Native Android TopAppBar Search Action (switches to Search view and focuses input)
+    const titlebarRight = document.querySelector('.titlebar-right');
+    const notifBtn = document.getElementById('header-notif-btn');
+    if (titlebarRight && !document.getElementById('mobile-header-search-btn')) {
+      const searchActionBtn = document.createElement('m3e-icon-button');
+      searchActionBtn.id = 'mobile-header-search-btn';
+      searchActionBtn.className = 'header-action-btn mobile-only-btn';
+      searchActionBtn.title = 'Search';
+      searchActionBtn.setAttribute('aria-label', 'Search');
+      searchActionBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>';
+      searchActionBtn.addEventListener('click', () => {
+        const searchNav = document.querySelector('.sidebar .nav-item[data-view="search"]');
+        if (searchNav) searchNav.click();
+        else if (typeof window.navigateTo === 'function') window.navigateTo('search');
+        setTimeout(() => document.getElementById('search-input')?.focus(), 80);
+      });
+      titlebarRight.insertBefore(searchActionBtn, notifBtn || titlebarRight.firstChild);
+    }
+
     const syncBottomNav = () => {
-      const activeView = document.querySelector('.view.active')?.id?.replace(/^view-/, '') || 'home';
-      const mapped = (activeView === 'liked' || activeView === 'history' || activeView === 'stats' || activeView === 'playlist-detail') ? 'playlists' : activeView;
+      const activeView = document.querySelector('.view-section.active')?.id?.replace(/^view-/, '') || 'home';
+      document.body.classList.toggle('mobile-search-active', activeView === 'search');
+      let mapped = activeView;
+      if (activeView === 'charts') mapped = 'explore';
+      else if (['liked', 'history', 'stats', 'playlist-detail', 'album-detail', 'artist-detail'].includes(activeView)) {
+        mapped = 'playlists';
+      }
       navBar.querySelectorAll('.mobile-bottom-nav-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.targetView === mapped);
       });
@@ -197,15 +237,65 @@
     document.body.appendChild(navBar);
 
     const viewObserver = new MutationObserver(() => syncBottomNav());
-    document.querySelectorAll('.view').forEach((v) => {
+    document.querySelectorAll('.view-section').forEach((v) => {
       viewObserver.observe(v, { attributes: true, attributeFilter: ['class'] });
     });
+    syncBottomNav();
+
+    // Tap anywhere on MiniPlayer (outside buttons) to open Now Playing + swipe left/right to skip
+    const playerBar = document.querySelector('.player-bar');
+    if (playerBar) {
+      let mpStartX = 0;
+      let mpStartY = 0;
+      let mpSwiped = false;
+      playerBar.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        mpStartX = e.touches[0].clientX;
+        mpStartY = e.touches[0].clientY;
+        mpSwiped = false;
+      }, { passive: true });
+      playerBar.addEventListener('touchend', (e) => {
+        if (e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - mpStartX;
+        const dy = e.changedTouches[0].clientY - mpStartY;
+        if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          mpSwiped = true;
+          if (dx < 0) {
+            document.getElementById('btn-next')?.click();
+          } else {
+            document.getElementById('btn-prev')?.click();
+          }
+        }
+      }, { passive: true });
+      playerBar.addEventListener('click', (e) => {
+        if (mpSwiped) { mpSwiped = false; return; }
+        if (e.target.closest('button, m3e-icon-button, .ctrl-btn, .player-like-btn')) return;
+        document.getElementById('player-thumb-trigger')?.click();
+      });
+    }
 
     const npEl = document.getElementById('now-playing-fullscreen');
     if (npEl) {
       const syncNpClass = () => document.body.classList.toggle('np-fullscreen-open', npEl.classList.contains('open'));
       new MutationObserver(syncNpClass).observe(npEl, { attributes: true, attributeFilter: ['class'] });
       syncNpClass();
+
+      // Swipe down from topbar/grabber to collapse Now Playing
+      let npStartY = 0;
+      let npStartX = 0;
+      npEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        npStartY = e.touches[0].clientY;
+        npStartX = e.touches[0].clientX;
+      }, { passive: true });
+      npEl.addEventListener('touchend', (e) => {
+        if (e.changedTouches.length !== 1 || npEl.scrollTop > 10) return;
+        const dy = e.changedTouches[0].clientY - npStartY;
+        const dx = e.changedTouches[0].clientX - npStartX;
+        if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5 && npStartY < 180) {
+          document.getElementById('btn-collapse-now-playing')?.click();
+        }
+      }, { passive: true });
     }
 
     const audioEl = document.getElementById('audio-player');
