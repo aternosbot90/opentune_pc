@@ -12370,6 +12370,15 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.37',
+      date: '2026-12-18',
+      title: 'Accurate Official Music Video Matching (Desktop & Android)',
+      items: [
+        'Fixed Video mode picking wrong songs by prioritizing YouTube Music paired counterparts (getPairedMusicVideo) and romanized YouTube Music video results before YouTube Web search.',
+        'Tightened title-token matching (>= 75% overlap) and 11-char video ID validation so unrelated videos never override the real official video.'
+      ]
+    },
+    {
       version: '3.1.36',
       date: '2026-12-18',
       title: 'Official Music Video Auto-Match, Parallel Synced Lyrics & Mobile UI Polish',

@@ -3191,7 +3191,7 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
     ]);
     const merged = [];
     const seen = new Set();
-    for (const r of [rYtOfficial, rPlain, rOfficial]) {
+    for (const r of [rPlain, rOfficial, rYtOfficial]) {
       if (r.status === 'fulfilled' && Array.isArray(r.value)) {
         for (const item of r.value) {
           if (item?.id && !seen.has(item.id)) {
@@ -3229,7 +3229,8 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
           }
         }
         const titleRatio = titleTokens.length > 0 ? (titleMatchCount / titleTokens.length) : 0;
-        if (titleTokens.length > 0 && titleRatio < 0.5) continue;
+        if (titleTokens.length >= 2 && titleRatio < 0.75) continue;
+        if (titleTokens.length === 1 && titleRatio < 1) continue;
 
         // Penalize extra unrelated words in candidate title (e.g. mashups like "Imran Khan Ft. Arun Singh - Imaginary Blue eyes")
         let extraTokens = 0;
@@ -3266,10 +3267,11 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
         const views = parseViewCountNumber(item.views || item.plays);
         let score = 0;
 
-        score += Math.round(titleRatio * 30);
-        if (t.includes(titleLower)) score += 12;
-        if (extraTokens === 0 && titleRatio === 1) score += 18;
-        else score -= Math.min(20, extraTokens * 4);
+        score += Math.round(titleRatio * 45);
+        if (t === titleLower) score += 28;
+        else if (t.includes(titleLower)) score += 16;
+        if (extraTokens === 0 && titleRatio === 1) score += 22;
+        else score -= Math.min(28, extraTokens * 5);
         if (i === 0) score += 10;
         else if (i === 1) score += 5;
 
@@ -3306,12 +3308,17 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
         return bestId;
       }
 
-      // Fallback: pick the first non-lyric/non-cover official-looking video from the search results
+      // Fallback: pick the first non-lyric/non-cover video that still matches the song title
       const firstClean = merged.find(item => {
+        if (!item?.id || !/^[a-zA-Z0-9_-]{11}$/.test(String(item.id))) return false;
         const t = String(item?.title || '').toLowerCase();
         const a = String(item?.artist || '').toLowerCase();
-        return item?.id && !badTitleRe.test(t) && !a.includes(' - topic');
-      }) || merged[0];
+        if (badTitleRe.test(t) || a.includes(' - topic')) return false;
+        if (titleTokens.length === 0) return true;
+        const cTokens = tokenizeForMatch(item.title);
+        const hits = titleTokens.filter(tw => cTokens.some(cw => wordsApproximatelyMatch(tw, cw))).length;
+        return (hits / titleTokens.length) >= 0.5;
+      });
       if (firstClean?.id) {
         findOfficialMusicVideo._cache.set(cacheKey, firstClean.id);
         return firstClean.id;
@@ -3331,7 +3338,6 @@ async function getPairedMusicVideo(songId) {
 
   const session = loadSavedSession();
   const cookieStr = session?.cookie || '';
-  if (!cookieStr) return null;
 
   try {
     const headers = {
@@ -3341,13 +3347,15 @@ async function getPairedMusicVideo(songId) {
       'Referer': 'https://music.youtube.com/',
       'X-YouTube-Client-Name': '67',
       'X-YouTube-Client-Version': '1.20241127.01.00',
-      'Cookie': cookieStr,
     };
-    const sapisidMatch = cookieStr.match(/(?:__Secure-3PAPISID|SAPISID)=([^;\s]+)/);
-    if (sapisidMatch) {
-      const ts = Math.floor(Date.now() / 1000);
-      const hash = crypto.createHash('sha1').update(`${ts} ${sapisidMatch[1]} https://music.youtube.com`).digest('hex');
-      headers['Authorization'] = `SAPISIDHASH ${ts}_${hash}`;
+    if (cookieStr) {
+      headers['Cookie'] = cookieStr;
+      const sapisidMatch = cookieStr.match(/(?:__Secure-3PAPISID|SAPISID)=([^;\s]+)/);
+      if (sapisidMatch) {
+        const ts = Math.floor(Date.now() / 1000);
+        const hash = crypto.createHash('sha1').update(`${ts} ${sapisidMatch[1]} https://music.youtube.com`).digest('hex');
+        headers['Authorization'] = `SAPISIDHASH ${ts}_${hash}`;
+      }
     }
 
     const controller = new AbortController();

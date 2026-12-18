@@ -575,6 +575,39 @@ class YtMusicApi(private val context: Context) {
             .put("relatedArtists", relatedArtists)
     }
 
+    private val officialVideoCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun getPairedMusicVideo(songId: String): String? {
+        val cleanId = songId.trim()
+        if (cleanId.isBlank()) return null
+        try {
+            val body = JSONObject()
+                .put("videoId", cleanId)
+                .put("isAudioOnly", true)
+                .put("enablePersistentPlaylistPanel", true)
+            val data = postMusic("next", body) ?: return null
+            val wrappers = mutableListOf<JSONObject>()
+            collectObjects(data, "playlistPanelVideoWrapperRenderer", wrappers)
+            for (w in wrappers) {
+                val primaryId = w.optJSONObject("primaryRenderer")
+                    ?.optJSONObject("playlistPanelVideoRenderer")
+                    ?.optString("videoId", "") ?: ""
+                if (primaryId.isNotBlank() && primaryId != cleanId) continue
+                val counterparts = w.optJSONArray("counterpart") ?: continue
+                for (i in 0 until counterparts.length()) {
+                    val vid = counterparts.optJSONObject(i)
+                        ?.optJSONObject("counterpartRenderer")
+                        ?.optJSONObject("playlistPanelVideoRenderer")
+                        ?.optString("videoId", "") ?: ""
+                    if (vid.matches(Regex("^[a-zA-Z0-9_-]{11}$"))) {
+                        return vid
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return null
+    }
+
     fun findOfficialMusicVideo(videoId: String, title: String = "", artist: String = ""): String {
         val cleanTitle = title
             .replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
@@ -590,16 +623,47 @@ class YtMusicApi(private val context: Context) {
             .trim()
         if (cleanTitle.isBlank()) return videoId
 
+        val cacheKey = "${videoId.trim()}|${cleanTitle.lowercase()}|${cleanArtist.lowercase()}"
+        officialVideoCache[cacheKey]?.let { return it }
+
+        // 1. Try YouTube Music's native Song <-> Video counterpart first (exact match)
+        val paired = getPairedMusicVideo(videoId)
+        if (!paired.isNullOrBlank()) {
+            officialVideoCache[cacheKey] = paired
+            return paired
+        }
+
         val candidates = mutableListOf<Triple<String, String, String>>() // id, title, owner
         val seenIds = HashSet<String>()
+        val videoIdRegex = Regex("^[a-zA-Z0-9_-]{11}$")
 
         fun addCand(id: String, t: String, o: String) {
-            if (id.isNotBlank() && seenIds.add(id)) {
-                candidates.add(Triple(id, t, o))
+            val clean = id.trim()
+            if (videoIdRegex.matches(clean) && seenIds.add(clean)) {
+                candidates.add(Triple(clean, t, o))
             }
         }
 
         val query = "$cleanTitle $cleanArtist official video".trim()
+        // 2. Search YouTube Music videos FIRST (returns romanized titles & official MV cards)
+        try {
+            val ytmPlain = searchMusic("$cleanTitle $cleanArtist".trim(), "videos").optJSONArray("results")
+            if (ytmPlain != null) {
+                for (i in 0 until minOf(ytmPlain.length(), 10)) {
+                    val item = ytmPlain.optJSONObject(i) ?: continue
+                    addCand(item.optString("id", ""), item.optString("title", ""), item.optString("artist", ""))
+                }
+            }
+            val ytmVids = searchMusic(query, "videos").optJSONArray("results")
+            if (ytmVids != null) {
+                for (i in 0 until minOf(ytmVids.length(), 10)) {
+                    val item = ytmVids.optJSONObject(i) ?: continue
+                    addCand(item.optString("id", ""), item.optString("title", ""), item.optString("artist", ""))
+                }
+            }
+        } catch (_: Exception) {}
+
+        // 3. Also search YouTube Web videos as backup
         try {
             val clientObj = JSONObject()
                 .put("clientName", "WEB")
@@ -649,20 +713,10 @@ class YtMusicApi(private val context: Context) {
             }
         } catch (_: Exception) {}
 
-        // Fallback to YouTube Music videos search
-        try {
-            val ytmVids = searchMusic(query, "videos").optJSONArray("results")
-            if (ytmVids != null) {
-                for (i in 0 until minOf(ytmVids.length(), 10)) {
-                    val item = ytmVids.optJSONObject(i) ?: continue
-                    addCand(item.optString("id", ""), item.optString("title", ""), item.optString("artist", ""))
-                }
-            }
-        } catch (_: Exception) {}
-
         if (candidates.isEmpty()) return videoId
 
         val titleLower = cleanTitle.lowercase()
+        val titleTokens = titleLower.split(Regex("[^a-z0-9\\u0900-\\u0DFF]+")).filter { it.length >= 2 }
         val artistLower = cleanArtist.lowercase()
         val badRe = Regex("lyric|lyrical|audio only|official audio|slowed|reverb|lofi|lo-fi|cover|remix|status|whatsapp|shorts|karaoke|instrumental|reaction|teaser|trailer", RegexOption.IGNORE_CASE)
         val officialRe = Regex("official music video|official video|full video|music video|\\bmv\\b", RegexOption.IGNORE_CASE)
@@ -673,12 +727,18 @@ class YtMusicApi(private val context: Context) {
             val (vid, rawT, rawO) = cand
             val vTitle = rawT.lowercase()
             val vOwner = rawO.lowercase()
-            var score = if (idx == 0) 14 else if (idx <= 2) 8 else 0
-            if (officialRe.containsMatchIn(vTitle)) score += 38
-            if (vTitle.contains(titleLower)) score += 20
-            if (artistLower.isNotBlank() && (vOwner.contains(artistLower) || vTitle.contains(artistLower))) score += 16
-            if (vOwner.contains("official") || vOwner.contains("t-series") || vOwner.contains("vevo") || vOwner.contains("records") || vOwner.contains("music")) score += 12
-            if (badRe.containsMatchIn(vTitle) && !badRe.containsMatchIn(titleLower)) score -= 40
+            if (titleTokens.isNotEmpty()) {
+                val hits = titleTokens.count { vTitle.contains(it) }
+                if (titleTokens.size >= 2 && hits * 4 < titleTokens.size * 3) continue
+                if (titleTokens.size == 1 && hits == 0) continue
+            }
+            var score = if (idx == 0) 8 else if (idx <= 2) 4 else 0
+            if (vTitle == titleLower) score += 40
+            else if (vTitle.contains(titleLower)) score += 26
+            if (officialRe.containsMatchIn(vTitle)) score += 24
+            if (artistLower.isNotBlank() && (vOwner.contains(artistLower) || vTitle.contains(artistLower))) score += 20
+            if (vOwner.contains("official") || vOwner.contains("t-series") || vOwner.contains("vevo") || vOwner.contains("records") || vOwner.contains("music")) score += 10
+            if (badRe.containsMatchIn(vTitle) && !badRe.containsMatchIn(titleLower)) score -= 45
             if (vOwner.contains(" - topic")) score -= 45
             if (score > bestScore) {
                 bestScore = score
@@ -686,8 +746,9 @@ class YtMusicApi(private val context: Context) {
             }
         }
 
-        if (bestId.isNotBlank() && bestScore > -10) return bestId
-        return candidates.firstOrNull { !badRe.containsMatchIn(it.second) }?.first ?: candidates.first().first
+        val resolved = if (bestId.isNotBlank() && bestScore > -10) bestId else videoId
+        officialVideoCache[cacheKey] = resolved
+        return resolved
     }
 
     private fun parseCommentsPage(page: JSONObject, videoId: String): Pair<JSONObject, String> {
