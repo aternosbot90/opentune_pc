@@ -3301,9 +3301,20 @@ async function findOfficialMusicVideo(videoId, title = '', artist = '') {
         }
       }
 
-      if (bestScore > 20 && bestId) {
+      if (bestScore > 0 && bestId) {
         findOfficialMusicVideo._cache.set(cacheKey, bestId);
         return bestId;
+      }
+
+      // Fallback: pick the first non-lyric/non-cover official-looking video from the search results
+      const firstClean = merged.find(item => {
+        const t = String(item?.title || '').toLowerCase();
+        const a = String(item?.artist || '').toLowerCase();
+        return item?.id && !badTitleRe.test(t) && !a.includes(' - topic');
+      }) || merged[0];
+      if (firstClean?.id) {
+        findOfficialMusicVideo._cache.set(cacheKey, firstClean.id);
+        return firstClean.id;
       }
     }
   } catch (err) {

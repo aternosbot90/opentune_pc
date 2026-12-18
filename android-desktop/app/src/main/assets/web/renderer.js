@@ -2093,6 +2093,9 @@ function handleSeekFromClientX(clientX, trackEl, rectOverride = null, commit = t
     if (npFill) npFill.style.width = pct;
     const npVidFill = document.getElementById('np-video-seek-fill');
     if (npVidFill) npVidFill.style.width = pct;
+    if (document.body.dataset.sliderStyle === 'wavy' && typeof updateWaveSvgTrack === 'function') {
+      updateWaveSvgTrack(trackEl, ratio * 100, seekWavePhase, state.isPlaying);
+    }
     const curStr = formatTime(newTime);
     if (timeCurrentEl) timeCurrentEl.textContent = curStr;
     const npCur = document.getElementById('np-time-current');
@@ -2130,30 +2133,73 @@ function attachSmoothSeek(trackEl) {
   if (!trackEl) return;
   observeWaveTrack(trackEl);
   let activeRect = null;
+  let lastClientX = null;
 
-  trackEl.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+  const startScrub = (clientX, e) => {
+    if (e) {
+      try { e.stopPropagation(); } catch (_) {}
+    }
     isScrubbingSeek = true;
     activeRect = trackEl.getBoundingClientRect();
+    lastClientX = clientX;
+    handleSeekFromClientX(clientX, trackEl, activeRect, false);
+  };
+
+  const moveScrub = (clientX, e) => {
+    if (!isScrubbingSeek) return;
+    if (e) {
+      try {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+      } catch (_) {}
+    }
+    lastClientX = clientX;
+    handleSeekFromClientX(clientX, trackEl, activeRect, false);
+  };
+
+  const finishScrub = (clientX, pointerId) => {
+    if (!isScrubbingSeek) return;
+    const x = Number.isFinite(clientX) ? clientX : lastClientX;
+    if (Number.isFinite(x)) {
+      handleSeekFromClientX(x, trackEl, activeRect, true);
+    }
+    isScrubbingSeek = false;
+    activeRect = null;
+    lastClientX = null;
+    if (pointerId != null) {
+      try { trackEl.releasePointerCapture(pointerId); } catch (_) {}
+    }
+  };
+
+  trackEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     try { trackEl.setPointerCapture(e.pointerId); } catch (_) {}
-    handleSeekFromClientX(e.clientX, trackEl, activeRect, false);
+    startScrub(e.clientX, e);
   });
 
   trackEl.addEventListener('pointermove', (e) => {
-    if (!isScrubbingSeek) return;
-    handleSeekFromClientX(e.clientX, trackEl, activeRect, false);
+    moveScrub(e.clientX, e);
   });
 
-  const endScrub = (e) => {
-    if (!isScrubbingSeek) return;
-    handleSeekFromClientX(e.clientX, trackEl, activeRect, true);
-    isScrubbingSeek = false;
-    activeRect = null;
-    try { trackEl.releasePointerCapture(e.pointerId); } catch (_) {}
-  };
+  trackEl.addEventListener('pointerup', (e) => finishScrub(e.clientX, e.pointerId));
+  trackEl.addEventListener('pointercancel', (e) => finishScrub(e.clientX, e.pointerId));
 
-  trackEl.addEventListener('pointerup', endScrub);
-  trackEl.addEventListener('pointercancel', endScrub);
+  trackEl.addEventListener('touchstart', (e) => {
+    if (e.touches && e.touches.length === 1) {
+      startScrub(e.touches[0].clientX, e);
+    }
+  }, { passive: false });
+
+  trackEl.addEventListener('touchmove', (e) => {
+    if (e.touches && e.touches.length === 1) {
+      moveScrub(e.touches[0].clientX, e);
+    }
+  }, { passive: false });
+
+  trackEl.addEventListener('touchend', (e) => {
+    const x = e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0].clientX : lastClientX;
+    finishScrub(x, null);
+  });
 }
 
 attachSmoothSeek(progressTrack);
@@ -12324,6 +12370,35 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.36',
+      date: '2026-12-18',
+      title: 'Official Music Video Auto-Match, Parallel Synced Lyrics & Mobile UI Polish',
+      items: [
+        'Improved Official Music Video matching on both Desktop and Android to reliably pick the first official video when switching to Video mode.',
+        'Parallelized Lyrics Finder across 6 providers (LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music, Lyrics.ovh) with synced lyrics sorted first.',
+        'Added native Android Video Fullscreen support, faster 64KB/progressive video buffering, and smooth touch drag/swipe timeline seeking.',
+        'Fixed Artist page loading, offline track & playlist downloading, and mobile modal/timeline layout.'
+      ]
+    },
+    {
+      version: '3.1.35',
+      date: '2026-12-17',
+      title: 'Exact YouTube Music Search & Native WebView2 Spotify Sign-In',
+      items: [
+        'Fixed YouTube Music search on Android and Desktop to parse Top Result cards and dedicated Songs shelves for exact matches.',
+        'Updated Windows Spotify Sign-In to use native Edge WebView2 (webview2-login.exe --spotify) for reliable login in published builds.'
+      ]
+    },
+    {
+      version: '3.1.34',
+      date: '2026-12-17',
+      title: 'Android Mobile UI Redesign & Direct YouTube Music Playlists',
+      items: [
+        'Redesigned the Android mobile UI to match native Material 3 Expressive dimensions, floating navigation toolbar, and pill MiniPlayer.',
+        'Removed redundant local playlist clutter and Import to OpenTune buttons so YouTube Music playlists are controlled directly.'
+      ]
+    },
+    {
       version: '3.1.29',
       date: '2026-12-16',
       title: 'WebView2 Google Login & What\'s New / Comments Fix',
@@ -12483,13 +12558,13 @@ function initAppUpdaterUI() {
     const displayVer = currentVer || APP_CHANGELOG[0]?.version || '';
     if (badge && displayVer) badge.textContent = `v${displayVer}`;
     listEl.innerHTML = APP_CHANGELOG.map((rel, idx) => `
-      <div style="padding:14px 16px;border-radius:16px;background:rgba(255,255,255,${idx === 0 ? '0.07' : '0.03'});border:1px solid rgba(255,255,255,${idx === 0 ? '0.14' : '0.07'});">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-          <strong style="font-size:0.95rem;color:var(--text-primary,#fff);">v${escapeHtml(rel.version)} — ${escapeHtml(rel.title)}</strong>
-          <span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(rel.date)}</span>
+      <div style="padding:14px 16px;border-radius:16px;background:rgba(255,255,255,${idx === 0 ? '0.07' : '0.03'});border:1px solid rgba(255,255,255,${idx === 0 ? '0.14' : '0.07'});max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:8px;min-width:0;">
+          <strong style="font-size:0.95rem;color:var(--text-primary,#fff);min-width:0;flex:1 1 180px;overflow-wrap:anywhere;word-break:break-word;">v${escapeHtml(rel.version)} — ${escapeHtml(rel.title)}</strong>
+          <span style="font-size:0.75rem;color:var(--text-muted);flex:0 0 auto;">${escapeHtml(rel.date)}</span>
         </div>
-        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;color:var(--text-secondary);font-size:0.84rem;line-height:1.45;">
-          ${rel.items.map(it => `<li>${escapeHtml(it)}</li>`).join('')}
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;color:var(--text-secondary);font-size:0.84rem;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;">
+          ${rel.items.map(it => `<li style="overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(it)}</li>`).join('')}
         </ul>
       </div>
     `).join('');

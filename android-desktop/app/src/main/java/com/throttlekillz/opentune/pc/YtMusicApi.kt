@@ -510,12 +510,25 @@ class YtMusicApi(private val context: Context) {
     }
 
     fun getArtistDetails(channelId: String): JSONObject {
-        val res = postMusic("browse", JSONObject().put("browseId", channelId))
-            ?: return JSONObject().put("songs", JSONArray())
+        val cleanId = channelId.trim()
+        val res = postMusic("browse", JSONObject().put("browseId", cleanId))
+            ?: return JSONObject().put("topSongs", JSONArray()).put("songs", JSONArray())
         val header = findKey(res, "musicImmersiveHeaderRenderer") as? JSONObject
             ?: findKey(res, "musicVisualHeaderRenderer") as? JSONObject
+            ?: findKey(res, "musicResponsiveHeaderRenderer") as? JSONObject
+            ?: findKey(res, "c4TabbedHeaderRenderer") as? JSONObject
         val name = runsText(header?.optJSONObject("title")).ifBlank { "Artist" }
-        val thumb = bestThumb(header?.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail"))
+        val desc = runsText(header?.optJSONObject("description"))
+        val subs = runsText(
+            header?.optJSONObject("subscriptionButton")
+                ?.optJSONObject("subscribeButtonRenderer")
+                ?.optJSONObject("subscriberCountText")
+        ).ifBlank { runsText(header?.optJSONObject("subscriberCountText")) }
+        val thumb = bestThumb(
+            header?.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail")
+                ?: header?.optJSONObject("avatar")
+        )
+
         val songs = JSONArray()
         val shelves = mutableListOf<JSONObject>()
         collectObjects(res, "musicShelfRenderer", shelves)
@@ -523,13 +536,158 @@ class YtMusicApi(private val context: Context) {
             val arr = parseShelfItems(s.optJSONArray("contents") ?: JSONArray())
             for (i in 0 until arr.length()) songs.put(arr.getJSONObject(i))
         }
+
+        val albums = JSONArray()
+        val singles = JSONArray()
+        val relatedArtists = JSONArray()
+        val carousels = mutableListOf<JSONObject>()
+        collectObjects(res, "musicCarouselShelfRenderer", carousels)
+        for (c in carousels) {
+            val hTitle = runsText(
+                c.optJSONObject("header")
+                    ?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
+                    ?.optJSONObject("title")
+            ).lowercase()
+            val contents = c.optJSONArray("contents") ?: JSONArray()
+            val parsed = parseShelfItems(contents)
+            for (i in 0 until parsed.length()) {
+                val item = parsed.getJSONObject(i)
+                val t = item.optString("type", "")
+                when {
+                    hTitle.contains("single") || hTitle.contains("ep") -> singles.put(item)
+                    hTitle.contains("album") -> albums.put(item)
+                    hTitle.contains("fan") || hTitle.contains("similar") || hTitle.contains("artist") || t == "artist" -> relatedArtists.put(item)
+                    t == "album" -> albums.put(item)
+                }
+            }
+        }
+
         return JSONObject()
-            .put("id", channelId)
+            .put("id", cleanId)
             .put("name", name)
+            .put("subscribers", subs)
+            .put("description", desc)
             .put("thumbnail", thumb)
+            .put("topSongs", songs)
             .put("songs", songs)
-            .put("albums", JSONArray())
-            .put("singles", JSONArray())
+            .put("albums", albums)
+            .put("singles", singles)
+            .put("relatedArtists", relatedArtists)
+    }
+
+    fun findOfficialMusicVideo(videoId: String, title: String = "", artist: String = ""): String {
+        val cleanTitle = title
+            .replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
+            .replace(Regex("\\s+[-|]\\s+(?:from|feat\\.?|ft\\.?).*$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val cleanArtist = artist
+            .split(Regex("[,&•]"))
+            .take(2)
+            .joinToString(" ")
+            .replace(Regex("\\b(vevo|official|topic|records|music)\\b", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (cleanTitle.isBlank()) return videoId
+
+        val candidates = mutableListOf<Triple<String, String, String>>() // id, title, owner
+        val seenIds = HashSet<String>()
+
+        fun addCand(id: String, t: String, o: String) {
+            if (id.isNotBlank() && seenIds.add(id)) {
+                candidates.add(Triple(id, t, o))
+            }
+        }
+
+        val query = "$cleanTitle $cleanArtist official video".trim()
+        try {
+            val clientObj = JSONObject()
+                .put("clientName", "WEB")
+                .put("clientVersion", "2.20250101.00.00")
+                .put("hl", "en")
+                .put("gl", "US")
+            val vd = ensureVisitorData()
+            if (vd.isNotBlank()) clientObj.put("visitorData", vd)
+            val body = JSONObject()
+                .put("context", JSONObject().put("client", clientObj))
+                .put("query", query)
+                .put("params", "EgIQAQ%3D%3D")
+            val req = Request.Builder()
+                .url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .header("Content-Type", "application/json")
+                .header("Origin", "https://www.youtube.com")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val json = JSONObject(resp.body?.string() ?: "{}")
+                    val videos = mutableListOf<JSONObject>()
+                    collectObjects(json, "videoRenderer", videos)
+                    for (v in videos.take(15)) {
+                        addCand(
+                            v.optString("videoId", ""),
+                            runsText(v.optJSONObject("title")),
+                            runsText(v.optJSONObject("ownerText"))
+                        )
+                    }
+                    val lockups = mutableListOf<JSONObject>()
+                    collectObjects(json, "lockupViewModel", lockups)
+                    for (l in lockups.take(15)) {
+                        val cid = l.optString("contentId", "")
+                        val meta = l.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel")
+                        val lTitle = meta?.optJSONObject("title")?.optString("content", "") ?: ""
+                        val avatarLabel = meta?.optJSONObject("image")
+                            ?.optJSONObject("decoratedAvatarViewModel")
+                            ?.optJSONObject("rendererContext")
+                            ?.optJSONObject("accessibilityContext")
+                            ?.optString("label", "") ?: ""
+                        val owner = avatarLabel.replace(Regex("^Go to channel\\s+", RegexOption.IGNORE_CASE), "").trim()
+                        addCand(cid, lTitle, owner)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        // Fallback to YouTube Music videos search
+        try {
+            val ytmVids = searchMusic(query, "videos").optJSONArray("results")
+            if (ytmVids != null) {
+                for (i in 0 until minOf(ytmVids.length(), 10)) {
+                    val item = ytmVids.optJSONObject(i) ?: continue
+                    addCand(item.optString("id", ""), item.optString("title", ""), item.optString("artist", ""))
+                }
+            }
+        } catch (_: Exception) {}
+
+        if (candidates.isEmpty()) return videoId
+
+        val titleLower = cleanTitle.lowercase()
+        val artistLower = cleanArtist.lowercase()
+        val badRe = Regex("lyric|lyrical|audio only|official audio|slowed|reverb|lofi|lo-fi|cover|remix|status|whatsapp|shorts|karaoke|instrumental|reaction|teaser|trailer", RegexOption.IGNORE_CASE)
+        val officialRe = Regex("official music video|official video|full video|music video|\\bmv\\b", RegexOption.IGNORE_CASE)
+
+        var bestId = ""
+        var bestScore = Int.MIN_VALUE
+        for ((idx, cand) in candidates.withIndex()) {
+            val (vid, rawT, rawO) = cand
+            val vTitle = rawT.lowercase()
+            val vOwner = rawO.lowercase()
+            var score = if (idx == 0) 14 else if (idx <= 2) 8 else 0
+            if (officialRe.containsMatchIn(vTitle)) score += 38
+            if (vTitle.contains(titleLower)) score += 20
+            if (artistLower.isNotBlank() && (vOwner.contains(artistLower) || vTitle.contains(artistLower))) score += 16
+            if (vOwner.contains("official") || vOwner.contains("t-series") || vOwner.contains("vevo") || vOwner.contains("records") || vOwner.contains("music")) score += 12
+            if (badRe.containsMatchIn(vTitle) && !badRe.containsMatchIn(titleLower)) score -= 40
+            if (vOwner.contains(" - topic")) score -= 45
+            if (score > bestScore) {
+                bestScore = score
+                bestId = vid
+            }
+        }
+
+        if (bestId.isNotBlank() && bestScore > -10) return bestId
+        return candidates.firstOrNull { !badRe.containsMatchIn(it.second) }?.first ?: candidates.first().first
     }
 
     private fun parseCommentsPage(page: JSONObject, videoId: String): Pair<JSONObject, String> {
@@ -700,44 +858,419 @@ class YtMusicApi(private val context: Context) {
         return JSONObject().put("success", false).put("error", "Could not post comment on this video")
     }
 
-    fun getLyrics(title: String, artist: String, durationSec: Int = 0): JSONObject {
-        val cleanTitle = title.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
-        val q = URLEncoder.encode("$cleanTitle $artist".trim(), "UTF-8")
+    private fun stripLrcTags(lrc: String): String {
+        return lrc.replace(Regex("\\[\\d{1,2}:\\d{2}(?:[.:]\\d{1,3})?]"), "")
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("[") }
+            .joinToString("\n")
+    }
+
+    private fun parseTtmlToLrc(ttml: String): Pair<String, String> {
+        val synced = mutableListOf<String>()
+        val plain = mutableListOf<String>()
+        val regex = Regex("<p\\b[^>]*begin=\"([^\"]+)\"[^>]*>(.*?)</p>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        for (m in regex.findAll(ttml)) {
+            val beginStr = m.groupValues[1].trim()
+            val text = m.groupValues[2].replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+            if (text.isBlank()) continue
+            plain.add(text)
+            val sec = run {
+                val parts = beginStr.replace(",", ".").split(":")
+                when (parts.size) {
+                    3 -> (parts[0].toDoubleOrNull() ?: 0.0) * 3600 + (parts[1].toDoubleOrNull() ?: 0.0) * 60 + (parts[2].toDoubleOrNull() ?: 0.0)
+                    2 -> (parts[0].toDoubleOrNull() ?: 0.0) * 60 + (parts[1].toDoubleOrNull() ?: 0.0)
+                    else -> beginStr.removeSuffix("s").toDoubleOrNull() ?: -1.0
+                }
+            }
+            if (sec >= 0.0) {
+                val mins = (sec / 60).toInt()
+                val rem = sec - mins * 60
+                synced.add(String.format(java.util.Locale.US, "[%02d:%05.2f]%s", mins, rem, text))
+            }
+        }
+        return synced.joinToString("\n") to plain.joinToString("\n")
+    }
+
+    private fun fetchKuGouList(kw: String, trackName: String, artistName: String): List<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+        if (kw.isBlank()) return out
+        val candidates = mutableListOf<JSONObject>()
         try {
-            val req = Request.Builder()
-                .url("https://lrclib.net/api/search?q=$q")
-                .header("User-Agent", "OpenTunePC/3.1.28")
+            val enc = URLEncoder.encode(kw, "UTF-8")
+            val songReq = Request.Builder()
+                .url("http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=$enc&page=1&pagesize=3")
+                .header("User-Agent", "OpenTunePC/3.1.35")
                 .build()
-            http.newCall(req).execute().use { resp ->
+            http.newCall(songReq).execute().use { resp ->
                 if (resp.isSuccessful) {
-                    val arr = JSONArray(resp.body?.string() ?: "[]")
-                    if (arr.length() > 0) {
-                        val best = arr.getJSONObject(0)
-                        return JSONObject()
-                            .put("synced", best.optString("syncedLyrics", ""))
-                            .put("plain", best.optString("plainLyrics", ""))
-                            .put("provider", "LRCLIB")
+                    val info = JSONObject(resp.body?.string() ?: "{}").optJSONObject("data")?.optJSONArray("info") ?: JSONArray()
+                    for (i in 0 until minOf(info.length(), 3)) {
+                        val hash = info.optJSONObject(i)?.optString("hash", "") ?: ""
+                        if (hash.isBlank()) continue
+                        try {
+                            val lReq = Request.Builder().url("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&hash=${URLEncoder.encode(hash, "UTF-8")}").build()
+                            http.newCall(lReq).execute().use { lr ->
+                                if (lr.isSuccessful) {
+                                    val cands = JSONObject(lr.body?.string() ?: "{}").optJSONArray("candidates") ?: JSONArray()
+                                    for (j in 0 until minOf(cands.length(), 2)) {
+                                        cands.optJSONObject(j)?.let { candidates.add(it) }
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {}
                     }
                 }
             }
         } catch (_: Exception) {}
+
+        if (candidates.isEmpty()) {
+            try {
+                val enc = URLEncoder.encode(kw, "UTF-8")
+                val sReq = Request.Builder().url("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=$enc").build()
+                http.newCall(sReq).execute().use { sr ->
+                    if (sr.isSuccessful) {
+                        val cands = JSONObject(sr.body?.string() ?: "{}").optJSONArray("candidates") ?: JSONArray()
+                        for (j in 0 until minOf(cands.length(), 3)) {
+                            cands.optJSONObject(j)?.let { candidates.add(it) }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        val seen = HashSet<String>()
+        for (cand in candidates) {
+            val cid = cand.optString("id", "")
+            val key = cand.optString("accesskey", "")
+            if (cid.isBlank() || key.isBlank() || !seen.add(cid)) continue
+            if (out.size >= 3) break
+            try {
+                val dlReq = Request.Builder()
+                    .url("https://lyrics.kugou.com/download?ver=1&client=pc&id=$cid&accesskey=$key&fmt=lrc&charset=utf8")
+                    .build()
+                http.newCall(dlReq).execute().use { dr ->
+                    if (!dr.isSuccessful) return@use
+                    val b64 = JSONObject(dr.body?.string() ?: "{}").optString("content", "")
+                    if (b64.isBlank()) return@use
+                    val rawLrc = String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Charsets.UTF_8)
+                    val plain = stripLrcTags(rawLrc)
+                    if (plain.isBlank()) return@use
+                    val hasSynced = Regex("\\[\\d{1,2}:\\d{2}").containsMatchIn(rawLrc)
+                    out.add(
+                        JSONObject()
+                            .put("id", "kugou:$cid")
+                            .put("provider", "KuGou")
+                            .put("source", "KuGou")
+                            .put("trackName", cand.optString("song", trackName.ifBlank { kw }))
+                            .put("artistName", cand.optString("singer", artistName.ifBlank { "Unknown Artist" }))
+                            .put("albumName", "KuGou Music")
+                            .put("duration", (cand.optLong("duration", 0L) / 1000L).toInt())
+                            .put("hasSynced", hasSynced)
+                            .put("syncedLyrics", if (hasSynced) rawLrc else "")
+                            .put("plainLyrics", plain)
+                    )
+                }
+            } catch (_: Exception) {}
+        }
+        return out
+    }
+
+    private fun fetchNetEaseList(kw: String, trackName: String, artistName: String): List<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+        if (kw.isBlank()) return out
+        try {
+            val enc = URLEncoder.encode(kw, "UTF-8")
+            val req = Request.Builder()
+                .url("https://music.163.com/api/search/get?type=1&limit=3&s=$enc")
+                .header("Referer", "https://music.163.com/")
+                .header("User-Agent", "Mozilla/5.0")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return out
+                val songs = JSONObject(resp.body?.string() ?: "{}").optJSONObject("result")?.optJSONArray("songs") ?: JSONArray()
+                for (i in 0 until minOf(songs.length(), 3)) {
+                    val song = songs.optJSONObject(i) ?: continue
+                    val sid = song.optLong("id", 0L)
+                    if (sid <= 0L) continue
+                    try {
+                        val lReq = Request.Builder()
+                            .url("https://music.163.com/api/song/lyric?os=pc&id=$sid&lv=-1")
+                            .header("Referer", "https://music.163.com/")
+                            .build()
+                        http.newCall(lReq).execute().use { lr ->
+                            if (!lr.isSuccessful) return@use
+                            val rawLrc = JSONObject(lr.body?.string() ?: "{}").optJSONObject("lrc")?.optString("lyric", "") ?: ""
+                            val plain = stripLrcTags(rawLrc)
+                            if (plain.length < 20) return@use
+                            val hasSynced = Regex("\\[\\d{1,2}:\\d{2}").containsMatchIn(rawLrc)
+                            out.add(
+                                JSONObject()
+                                    .put("id", "netease:$sid")
+                                    .put("provider", "NetEase")
+                                    .put("source", "NetEase")
+                                    .put("trackName", song.optString("name", trackName.ifBlank { kw }))
+                                    .put("artistName", artistName.ifBlank { "Unknown Artist" })
+                                    .put("albumName", song.optJSONObject("album")?.optString("name", "NetEase Cloud") ?: "NetEase Cloud")
+                                    .put("duration", (song.optLong("duration", 0L) / 1000L).toInt())
+                                    .put("hasSynced", hasSynced)
+                                    .put("syncedLyrics", if (hasSynced) rawLrc else "")
+                                    .put("plainLyrics", plain)
+                            )
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    private fun fetchBetterLyricsList(trackName: String, artistName: String): List<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+        if (trackName.isBlank()) return out
+        try {
+            val req = Request.Builder()
+                .url("https://lyrics-api.boidu.dev/getLyrics?s=${URLEncoder.encode(trackName, "UTF-8")}&a=${URLEncoder.encode(artistName, "UTF-8")}")
+                .header("User-Agent", "OpenTunePC/3.1.35")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return out
+                val ttml = JSONObject(resp.body?.string() ?: "{}").optString("ttml", "")
+                if (ttml.isBlank()) return out
+                val (synced, plain) = parseTtmlToLrc(ttml)
+                if (synced.isBlank() && plain.isBlank()) return out
+                out.add(
+                    JSONObject()
+                        .put("id", "betterlyrics:$trackName:$artistName")
+                        .put("provider", "BetterLyrics")
+                        .put("source", "BetterLyrics")
+                        .put("trackName", trackName)
+                        .put("artistName", artistName.ifBlank { "Unknown Artist" })
+                        .put("albumName", "Apple Music TTML")
+                        .put("duration", 0)
+                        .put("hasSynced", synced.isNotBlank())
+                        .put("syncedLyrics", synced)
+                        .put("plainLyrics", plain)
+                )
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    fun getLyrics(title: String, artist: String, durationSec: Int = 0): JSONObject {
+        val cleanTitle = title.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
+        val cleanArtist = artist.split(Regex("[,&]|feat\\.?", RegexOption.IGNORE_CASE))[0].trim()
+        val q = URLEncoder.encode("$cleanTitle $cleanArtist".trim(), "UTF-8")
+        var fallbackPlain = ""
+        var fallbackProvider = ""
+
+        try {
+            val req = Request.Builder()
+                .url("https://lrclib.net/api/search?q=$q")
+                .header("User-Agent", "OpenTunePC/3.1.35")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val arr = JSONArray(resp.body?.string() ?: "[]")
+                    var bestSynced: JSONObject? = null
+                    var bestPlain: JSONObject? = null
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        if (item.optString("syncedLyrics", "").isNotBlank() && bestSynced == null) {
+                            bestSynced = item
+                            break
+                        }
+                        if (item.optString("plainLyrics", "").isNotBlank() && bestPlain == null) {
+                            bestPlain = item
+                        }
+                    }
+                    if (bestSynced != null) {
+                        return JSONObject()
+                            .put("synced", bestSynced.optString("syncedLyrics", ""))
+                            .put("plain", bestSynced.optString("plainLyrics", ""))
+                            .put("provider", "LRCLIB")
+                    }
+                    if (bestPlain != null) {
+                        fallbackPlain = bestPlain.optString("plainLyrics", "")
+                        fallbackProvider = "LRCLIB"
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        val bl = fetchBetterLyricsList(cleanTitle, cleanArtist).firstOrNull()
+        if (bl != null && bl.optString("syncedLyrics").isNotBlank()) {
+            return JSONObject().put("synced", bl.optString("syncedLyrics")).put("plain", bl.optString("plainLyrics")).put("provider", "BetterLyrics")
+        }
+
+        val kg = fetchKuGouList("$cleanTitle $cleanArtist".trim(), cleanTitle, cleanArtist).firstOrNull()
+        if (kg != null && kg.optString("syncedLyrics").isNotBlank()) {
+            return JSONObject().put("synced", kg.optString("syncedLyrics")).put("plain", kg.optString("plainLyrics")).put("provider", "KuGou")
+        }
+
+        val ne = fetchNetEaseList("$cleanTitle $cleanArtist".trim(), cleanTitle, cleanArtist).firstOrNull()
+        if (ne != null && ne.optString("syncedLyrics").isNotBlank()) {
+            return JSONObject().put("synced", ne.optString("syncedLyrics")).put("plain", ne.optString("plainLyrics")).put("provider", "NetEase")
+        }
+
+        if (fallbackPlain.isNotBlank()) {
+            return JSONObject().put("synced", "").put("plain", fallbackPlain).put("provider", fallbackProvider)
+        }
         return JSONObject().put("synced", "").put("plain", "").put("provider", "")
     }
 
-    fun searchLyrics(query: String, title: String = "", artist: String = ""): JSONObject {
-        val results = JSONArray()
-        val queries = mutableListOf<String>()
-        val cleanQ = query.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
-        if (cleanQ.isNotBlank()) queries.add(cleanQ)
-        val cleanTitle = title.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
-        if (cleanTitle.isNotBlank() && !queries.contains(cleanTitle)) queries.add(cleanTitle)
+    private fun fetchYouTubeMusicLyricsList(videoId: String, trackName: String, artistName: String): List<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+        val vid = videoId.trim()
+        if (vid.isBlank()) return out
+        try {
+            val nextRes = postMusic("next", JSONObject().put("videoId", vid)) ?: return out
+            val tabs = mutableListOf<JSONObject>()
+            collectObjects(nextRes, "tabRenderer", tabs)
+            var lyricsBrowseId = ""
+            for (t in tabs) {
+                val ep = t.optJSONObject("endpoint")?.optJSONObject("browseEndpoint") ?: continue
+                val bId = ep.optString("browseId", "")
+                val pt = ep.optJSONObject("browseEndpointContextSupportedConfigs")
+                    ?.optJSONObject("browseEndpointContextMusicConfig")
+                    ?.optString("pageType", "") ?: ""
+                if (bId.startsWith("MPLYt") || pt.contains("LYRICS")) {
+                    lyricsBrowseId = bId
+                    break
+                }
+            }
+            if (lyricsBrowseId.isBlank()) return out
+            val lyrRes = postMusic("browse", JSONObject().put("browseId", lyricsBrowseId)) ?: return out
+            val desc = findKey(lyrRes, "musicDescriptionShelfRenderer") as? JSONObject
+            val plain = runsText(desc?.optJSONObject("description")).trim()
+            if (plain.isNotBlank()) {
+                out.add(
+                    JSONObject()
+                        .put("id", "ytm:$vid")
+                        .put("provider", "YouTube Music")
+                        .put("source", "YouTube Music")
+                        .put("trackName", trackName.ifBlank { "YouTube Music" })
+                        .put("artistName", artistName.ifBlank { "Unknown Artist" })
+                        .put("albumName", "YouTube Music")
+                        .put("duration", 0)
+                        .put("hasSynced", false)
+                        .put("syncedLyrics", "")
+                        .put("plainLyrics", plain)
+                )
+            }
+        } catch (_: Exception) {}
+        return out
+    }
 
-        for (qText in queries) {
+    fun searchLyrics(query: String, title: String = "", artist: String = "", videoId: String = ""): JSONObject {
+        val cleanQ = query.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
+        val cleanTitle = title.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim().ifBlank { cleanQ }
+        val cleanArtist = artist.split(Regex("[,&]|feat\\.?", RegexOption.IGNORE_CASE))[0].trim()
+        val searchKw = cleanQ.ifBlank { "$cleanTitle $cleanArtist".trim() }
+
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(6)
+        val lrclibFuture = java.util.concurrent.CompletableFuture.supplyAsync({
+            val out = mutableListOf<JSONObject>()
+            if (searchKw.isBlank()) return@supplyAsync out
             try {
-                val encoded = URLEncoder.encode(qText, "UTF-8")
+                val encoded = URLEncoder.encode(searchKw, "UTF-8")
                 val req = Request.Builder()
                     .url("https://lrclib.net/api/search?q=$encoded")
-                    .header("User-Agent", "OpenTunePC/3.1.33")
+                    .header("User-Agent", "OpenTunePC/3.1.35")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val arr = JSONArray(resp.body?.string() ?: "[]")
+                        for (i in 0 until arr.length()) {
+                            val item = arr.optJSONObject(i) ?: continue
+                            val synced = item.optString("syncedLyrics", "")
+                            val plain = item.optString("plainLyrics", "")
+                            if (synced.isBlank() && plain.isBlank()) continue
+                            out.add(
+                                JSONObject()
+                                    .put("id", "lrclib_${item.optLong("id", i.toLong())}")
+                                    .put("provider", "LRCLIB")
+                                    .put("source", "LRCLIB")
+                                    .put("trackName", item.optString("trackName", cleanTitle))
+                                    .put("artistName", item.optString("artistName", artist))
+                                    .put("albumName", item.optString("albumName", ""))
+                                    .put("duration", item.optDouble("duration", 0.0))
+                                    .put("hasSynced", synced.isNotBlank())
+                                    .put("syncedLyrics", synced)
+                                    .put("plainLyrics", plain)
+                            )
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+            out
+        }, executor)
+        val blFuture = java.util.concurrent.CompletableFuture.supplyAsync({ fetchBetterLyricsList(cleanTitle, cleanArtist) }, executor)
+        val kgFuture = java.util.concurrent.CompletableFuture.supplyAsync({ fetchKuGouList(searchKw, cleanTitle, cleanArtist) }, executor)
+        val neFuture = java.util.concurrent.CompletableFuture.supplyAsync({ fetchNetEaseList(searchKw, cleanTitle, cleanArtist) }, executor)
+        val ytmFuture = java.util.concurrent.CompletableFuture.supplyAsync({ fetchYouTubeMusicLyricsList(videoId, cleanTitle, cleanArtist) }, executor)
+        val ovhFuture = java.util.concurrent.CompletableFuture.supplyAsync({
+            val out = mutableListOf<JSONObject>()
+            if (cleanTitle.isBlank() || cleanArtist.isBlank()) return@supplyAsync out
+            try {
+                val encA = URLEncoder.encode(cleanArtist, "UTF-8").replace("+", "%20")
+                val encT = URLEncoder.encode(cleanTitle, "UTF-8").replace("+", "%20")
+                val req = Request.Builder()
+                    .url("https://api.lyrics.ovh/v1/$encA/$encT")
+                    .header("User-Agent", "OpenTunePC/3.1.35")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val obj = JSONObject(resp.body?.string() ?: "{}")
+                        val plain = obj.optString("lyrics", "").trim()
+                        if (plain.isNotBlank()) {
+                            out.add(
+                                JSONObject()
+                                    .put("id", "lyricsovh_${cleanTitle.hashCode()}")
+                                    .put("provider", "Lyrics.ovh")
+                                    .put("source", "Lyrics.ovh")
+                                    .put("trackName", cleanTitle)
+                                    .put("artistName", artist)
+                                    .put("albumName", "")
+                                    .put("duration", 0)
+                                    .put("hasSynced", false)
+                                    .put("syncedLyrics", "")
+                                    .put("plainLyrics", plain)
+                            )
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+            out
+        }, executor)
+
+        val allItems = mutableListOf<JSONObject>()
+        for (f in listOf(lrclibFuture, blFuture, kgFuture, neFuture, ytmFuture, ovhFuture)) {
+            try {
+                allItems.addAll(f.get(7, java.util.concurrent.TimeUnit.SECONDS))
+            } catch (_: Exception) {}
+        }
+        executor.shutdownNow()
+
+        allItems.sortWith(compareByDescending<JSONObject> { it.optBoolean("hasSynced", false) })
+        val results = JSONArray()
+        for (item in allItems) results.put(item)
+        return JSONObject().put("results", results)
+    }
+
+    private fun searchLyricsLegacyUnused(query: String, title: String = "", artist: String = ""): JSONObject {
+        val results = JSONArray()
+        val cleanQ = query.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim()
+        val cleanTitle = title.replace(Regex("\\(.*?\\)|\\[.*?]"), "").trim().ifBlank { cleanQ }
+        val cleanArtist = artist.split(Regex("[,&]|feat\\.?", RegexOption.IGNORE_CASE))[0].trim()
+        val searchKw = cleanQ.ifBlank { "$cleanTitle $cleanArtist".trim() }
+
+        if (searchKw.isNotBlank()) {
+            try {
+                val encoded = URLEncoder.encode(searchKw, "UTF-8")
+                val req = Request.Builder()
+                    .url("https://lrclib.net/api/search?q=$encoded")
+                    .header("User-Agent", "OpenTunePC/3.1.35")
                     .build()
                 http.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
@@ -750,28 +1283,33 @@ class YtMusicApi(private val context: Context) {
                             results.put(
                                 JSONObject()
                                     .put("id", "lrclib_${item.optLong("id", i.toLong())}")
-                                    .put("trackName", item.optString("trackName", cleanTitle.ifBlank { qText }))
+                                    .put("provider", "LRCLIB")
+                                    .put("source", "LRCLIB")
+                                    .put("trackName", item.optString("trackName", cleanTitle))
                                     .put("artistName", item.optString("artistName", artist))
                                     .put("albumName", item.optString("albumName", ""))
                                     .put("duration", item.optDouble("duration", 0.0))
+                                    .put("hasSynced", synced.isNotBlank())
                                     .put("syncedLyrics", synced)
                                     .put("plainLyrics", plain)
-                                    .put("source", "LRCLIB")
                             )
                         }
                     }
                 }
             } catch (_: Exception) {}
-            if (results.length() > 0) break
         }
 
-        if (cleanTitle.isNotBlank() && artist.isNotBlank()) {
+        for (item in fetchBetterLyricsList(cleanTitle, cleanArtist)) results.put(item)
+        for (item in fetchKuGouList(searchKw, cleanTitle, cleanArtist)) results.put(item)
+        for (item in fetchNetEaseList(searchKw, cleanTitle, cleanArtist)) results.put(item)
+
+        if (cleanTitle.isNotBlank() && cleanArtist.isNotBlank()) {
             try {
-                val encA = URLEncoder.encode(artist.trim(), "UTF-8").replace("+", "%20")
+                val encA = URLEncoder.encode(cleanArtist, "UTF-8").replace("+", "%20")
                 val encT = URLEncoder.encode(cleanTitle, "UTF-8").replace("+", "%20")
                 val req = Request.Builder()
                     .url("https://api.lyrics.ovh/v1/$encA/$encT")
-                    .header("User-Agent", "OpenTunePC/3.1.33")
+                    .header("User-Agent", "OpenTunePC/3.1.35")
                     .build()
                 http.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
@@ -781,13 +1319,15 @@ class YtMusicApi(private val context: Context) {
                             results.put(
                                 JSONObject()
                                     .put("id", "lyricsovh_${cleanTitle.hashCode()}")
+                                    .put("provider", "Lyrics.ovh")
+                                    .put("source", "Lyrics.ovh")
                                     .put("trackName", cleanTitle)
                                     .put("artistName", artist)
                                     .put("albumName", "")
                                     .put("duration", 0)
+                                    .put("hasSynced", false)
                                     .put("syncedLyrics", "")
                                     .put("plainLyrics", plain)
-                                    .put("source", "Lyrics.ovh")
                             )
                         }
                     }
@@ -988,6 +1528,32 @@ class YtMusicApi(private val context: Context) {
         val title = runsText(flex.optJSONObject(0)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text"))
         val sub = runsText(flex.optJSONObject(1)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text"))
         if (title.isBlank()) return null
+
+        var artistId = ""
+        var albumName = ""
+        var albumId = ""
+        val artistLinks = JSONArray()
+        for (c in 1 until flex.length()) {
+            val runs = flex.optJSONObject(c)
+                ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                ?.optJSONObject("text")
+                ?.optJSONArray("runs") ?: continue
+            for (r in 0 until runs.length()) {
+                val runObj = runs.optJSONObject(r) ?: continue
+                val runText = runObj.optString("text", "").trim()
+                val bId = runObj.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId", "") ?: ""
+                if (bId.startsWith("UC")) {
+                    if (artistId.isBlank()) artistId = bId
+                    if (runText.isNotBlank()) {
+                        artistLinks.put(JSONObject().put("name", runText).put("id", bId))
+                    }
+                } else if ((bId.startsWith("MPREb") || bId.startsWith("OLAK")) && albumId.isBlank()) {
+                    albumId = bId
+                    if (runText.isNotBlank()) albumName = runText
+                }
+            }
+        }
+
         val thumb = bestThumb(m.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail"))
         val type = when {
             videoId.isNotBlank() -> "song"
@@ -1002,9 +1568,15 @@ class YtMusicApi(private val context: Context) {
             .put("browseId", navBrowse)
             .put("playlistId", if (type == "playlist") navBrowse else "")
             .put("title", title)
+            .put("name", title)
             .put("artist", sub)
+            .put("artistId", artistId)
+            .put("artistLinks", artistLinks)
+            .put("album", albumName)
+            .put("albumId", albumId)
             .put("thumbnail", thumb)
             .put("type", type)
+            .put("itemType", type)
     }
 
     private fun parseTwoRowItem(m: JSONObject): JSONObject? {

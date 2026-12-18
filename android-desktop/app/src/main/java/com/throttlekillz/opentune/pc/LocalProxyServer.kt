@@ -117,6 +117,7 @@ class LocalProxyServer(
     private fun handleClient(socket: Socket) {
         socket.use { sock ->
             try {
+                try { sock.sendBufferSize = 262144 } catch (_: Exception) {}
                 val input = BufferedInputStream(sock.getInputStream())
                 val headerBytes = ByteArrayOutputStream()
                 var prev = 0
@@ -232,56 +233,69 @@ class LocalProxyServer(
 
                 val hasRange = rangeHeader != null
                 val (reqStart, reqEnd) = parseRange(rangeHeader)
-                val firstChunkSize = 524288L
-                val firstEnd = if (reqEnd != null) min(reqEnd, reqStart + firstChunkSize - 1) else (reqStart + firstChunkSize - 1)
+                val streamReqBuilder = Request.Builder()
+                    .url(rawUrl)
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36")
+                if (hasRange) {
+                    val rangeVal = if (reqEnd != null) "bytes=$reqStart-$reqEnd" else "bytes=$reqStart-"
+                    streamReqBuilder.header("Range", rangeVal)
+                }
 
-                val fallbackUrl = rawUrl
-                var firstResult = fetchBoundedChunk(rawUrl, reqStart, firstEnd) {
-                    urlCache.remove(cacheKey)
-                    resolveStreamUrl(videoId, isVideo, q, resParam, cacheKey) ?: fallbackUrl
-                }
-                if (firstResult == null || firstResult.bytes.isEmpty()) {
-                    out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
-                    return
-                }
-                rawUrl = firstResult.usedUrl
-                val totalBytes = firstResult.totalBytes
-                val finalEnd = when {
-                    reqEnd != null && totalBytes > 0 -> min(reqEnd, totalBytes - 1)
-                    reqEnd != null -> reqEnd
-                    totalBytes > 0 -> totalBytes - 1
-                    else -> firstEnd
-                }
-                val contentLength = if (totalBytes > 0) (finalEnd - reqStart + 1) else firstResult.bytes.size.toLong()
-                val statusLine = if (hasRange) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
-                val respHeaders = StringBuilder()
-                    .append(statusLine).append("\r\n")
-                    .append("Content-Type: ").append(firstResult.contentType).append("\r\n")
-                    .append("Content-Length: ").append(contentLength).append("\r\n")
-                    .append("Accept-Ranges: bytes\r\n")
-                    .append("Access-Control-Allow-Origin: *\r\n")
-                    .append("Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n")
-                if (hasRange && totalBytes > 0) {
-                    respHeaders.append("Content-Range: bytes ").append(reqStart).append("-").append(finalEnd).append("/").append(totalBytes).append("\r\n")
-                }
-                respHeaders.append("Connection: close\r\n\r\n")
-                out.write(respHeaders.toString().toByteArray())
-                out.write(firstResult.bytes)
-                out.flush()
-
-                var offset = reqStart + firstResult.bytes.size
-                while (totalBytes > 0 && offset <= finalEnd && !sock.isClosed) {
-                    val nextEnd = min(finalEnd, offset + firstChunkSize - 1)
-                    val currentFallback = rawUrl
-                    val chunkRes = fetchBoundedChunk(rawUrl, offset, nextEnd) {
+                var streamedOk = false
+                for (attempt in 0 until 2) {
+                    val callUrl = if (attempt == 0) rawUrl else {
                         urlCache.remove(cacheKey)
-                        resolveStreamUrl(videoId, isVideo, q, resParam, cacheKey) ?: currentFallback
-                    } ?: break
-                    rawUrl = chunkRes.usedUrl
-                    if (chunkRes.bytes.isEmpty()) break
-                    out.write(chunkRes.bytes)
-                    out.flush()
-                    offset += chunkRes.bytes.size
+                        resolveStreamUrl(videoId, isVideo, q, resParam, cacheKey) ?: rawUrl
+                    }
+                    val req = Request.Builder()
+                        .url(callUrl)
+                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36")
+                        .apply {
+                            if (hasRange) {
+                                val rangeVal = if (reqEnd != null) "bytes=$reqStart-$reqEnd" else "bytes=$reqStart-"
+                                header("Range", rangeVal)
+                            }
+                        }
+                        .build()
+                    try {
+                        http.newCall(req).execute().use { resp ->
+                            if (resp.code == 403 || resp.code == 410) {
+                                return@use
+                            }
+                            if (!resp.isSuccessful && resp.code != 206) return@use
+                            val body = resp.body ?: return@use
+                            val ct = resp.header("Content-Type") ?: if (isVideo) "video/mp4" else "audio/webm"
+                            val cl = resp.header("Content-Length") ?: ""
+                            val cr = resp.header("Content-Range") ?: ""
+                            val statusLine = if (resp.code == 206) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
+                            val respHeaders = StringBuilder()
+                                .append(statusLine).append("\r\n")
+                                .append("Content-Type: ").append(ct).append("\r\n")
+                                .append("Accept-Ranges: bytes\r\n")
+                                .append("Access-Control-Allow-Origin: *\r\n")
+                                .append("Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n")
+                            if (cl.isNotBlank()) respHeaders.append("Content-Length: ").append(cl).append("\r\n")
+                            if (cr.isNotBlank()) respHeaders.append("Content-Range: ").append(cr).append("\r\n")
+                            respHeaders.append("Connection: close\r\n\r\n")
+                            out.write(respHeaders.toString().toByteArray())
+                            if (method != "HEAD") {
+                                body.byteStream().use { inp ->
+                                    val buf = ByteArray(65536)
+                                    while (!sock.isClosed) {
+                                        val n = inp.read(buf)
+                                        if (n <= 0) break
+                                        out.write(buf, 0, n)
+                                    }
+                                }
+                            }
+                            out.flush()
+                            streamedOk = true
+                        }
+                    } catch (_: Exception) {}
+                    if (streamedOk) break
+                }
+                if (!streamedOk) {
+                    try { out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray()) } catch (_: Exception) {}
                 }
             } catch (_: Exception) {
             }
@@ -408,22 +422,34 @@ class LocalProxyServer(
                     for (i in 0 until arr.length()) list.add(arr.getJSONObject(i))
                 }
                 if (isVideo) {
-                    val targetH = resolution.replace("p", "", ignoreCase = true).toIntOrNull() ?: 1080
-                    val picked = list.filter { f ->
+                    val targetH = if (resolution.equals("auto", ignoreCase = true)) 720 else (resolution.replace("p", "", ignoreCase = true).toIntOrNull() ?: 720)
+                    // Prefer progressive muxed formats (e.g. itag 22 720p / itag 18 360p H.264) for fast, smooth hardware-decoded playback
+                    val progressive = mutableListOf<JSONObject>()
+                    sd.optJSONArray("formats")?.let { arr ->
+                        for (i in 0 until arr.length()) progressive.add(arr.getJSONObject(i))
+                    }
+                    val pickedProg = progressive.filter { f ->
                         val url = f.optString("url", "")
                         val mime = f.optString("mimeType", "").lowercase()
                         val h = f.optInt("height", 0)
                         url.startsWith("http") && !url.contains(".m3u8") && mime.startsWith("video/") && h in 1..targetH
                     }.sortedWith(
                         compareByDescending<JSONObject> { it.optInt("height", 0) }
-                            .thenByDescending {
-                                val m = it.optString("mimeType", "").lowercase()
-                                when {
-                                    m.contains("avc1") -> 3
-                                    m.contains("vp9") || m.contains("vp09") -> 2
-                                    else -> 1
-                                }
-                            }
+                            .thenByDescending { it.optLong("bitrate", 0L) }
+                    ).firstOrNull()
+                    if (pickedProg != null) return pickedProg.optString("url")
+
+                    val picked = list.filter { f ->
+                        val url = f.optString("url", "")
+                        val mime = f.optString("mimeType", "").lowercase()
+                        val h = f.optInt("height", 0)
+                        url.startsWith("http") && !url.contains(".m3u8") && mime.startsWith("video/") && h in 1..targetH
+                    }.sortedWith(
+                        compareByDescending<JSONObject> {
+                            val m = it.optString("mimeType", "").lowercase()
+                            if (m.contains("avc1")) 1 else 0
+                        }
+                            .thenByDescending { it.optInt("height", 0) }
                             .thenByDescending { it.optLong("bitrate", 0L) }
                     ).firstOrNull()
                     picked?.optString("url")

@@ -34,6 +34,9 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var pendingLoginCallId: String? = null
     @Volatile private var pendingLoginSite: String = "google"
     @Volatile private var cancelBatchFlag: Boolean = false
+    private var customVideoView: android.view.View? = null
+    private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
+    private lateinit var rootContainer: android.widget.FrameLayout
 
     private val loginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callId = pendingLoginCallId ?: return@registerForActivityResult
@@ -67,8 +70,18 @@ class MainActivity : AppCompatActivity() {
         proxy = LocalProxyServer({ api.ensureVisitorData() }, downloadsDir)
         proxy.start()
 
-        webView = WebView(this)
-        setContentView(webView)
+        rootContainer = android.widget.FrameLayout(this)
+        webView = WebView(this).apply {
+            overScrollMode = android.view.View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+        }
+        rootContainer.addView(webView, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(rootContainer)
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -87,7 +100,41 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(JsBridge(), "AndroidBridge")
 
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: android.view.View?, callback: CustomViewCallback?) {
+                if (customVideoView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customVideoView = view
+                customVideoCallback = callback
+                if (view != null) {
+                    view.setBackgroundColor(android.graphics.Color.BLACK)
+                    rootContainer.addView(view, android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                    ))
+                    webView.visibility = android.view.View.GONE
+                    requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    WindowCompat.getInsetsController(window, rootContainer).hide(
+                        androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    )
+                }
+            }
+
+            override fun onHideCustomView() {
+                val view = customVideoView ?: return
+                rootContainer.removeView(view)
+                customVideoView = null
+                customVideoCallback?.onCustomViewHidden()
+                customVideoCallback = null
+                webView.visibility = android.view.View.VISIBLE
+                requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                WindowCompat.getInsetsController(window, rootContainer).show(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                )
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest): WebResourceResponse? {
                 return assetLoader.shouldInterceptRequest(request.url)
@@ -96,6 +143,10 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (customVideoView != null) {
+                    webView.webChromeClient?.onHideCustomView()
+                    return
+                }
                 webView.evaluateJavascript(
                     "(function(){ if(window.__handleAndroidBack) return window.__handleAndroidBack(); return false; })()"
                 ) { handled ->
@@ -200,9 +251,16 @@ class MainActivity : AppCompatActivity() {
                         "getVideoStreamUrl" -> {
                             val obj = arg0 as? JSONObject
                             val id = obj?.optString("id", "") ?: args.optString(0, "")
-                            val r = obj?.optString("resolution", "1080") ?: "1080"
-                            val url = proxy.getVideoStreamProxyUrl(id, r)
-                            JSONObject().put("success", true).put("url", url).put("resolvedVideoId", id)
+                            val title = obj?.optString("title", "") ?: ""
+                            val artist = obj?.optString("artist", "") ?: ""
+                            val r = obj?.optString("resolution", "auto") ?: "auto"
+                            val resolvedId = if (id.isNotBlank() && title.isNotBlank()) {
+                                api.findOfficialMusicVideo(id, title, artist)
+                            } else {
+                                id
+                            }
+                            val url = proxy.getVideoStreamProxyUrl(resolvedId, r)
+                            JSONObject().put("success", true).put("url", url).put("resolvedVideoId", resolvedId)
                         }
                         "getTrackComments" -> {
                             val obj = arg0 as? JSONObject
@@ -233,7 +291,8 @@ class MainActivity : AppCompatActivity() {
                             val query = obj?.optString("query", "") ?: args.optString(0, "")
                             val title = obj?.optString("title", "") ?: ""
                             val artist = obj?.optString("artist", "") ?: ""
-                            api.searchLyrics(query, title, artist)
+                            val videoId = obj?.optString("videoId", "") ?: ""
+                            api.searchLyrics(query, title, artist, videoId)
                         }
                         "checkLocalTrackFile" -> {
                             val obj = arg0 as? JSONObject
