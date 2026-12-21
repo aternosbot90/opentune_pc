@@ -1303,6 +1303,13 @@ class MusicService :
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (com.arturo254.opentune.ai.GlobalWakeWordController.isEnabled.value) {
+                    // Don't pause music due to OpenTune's own wake-word SpeechRecognizer
+                    audioFocusVolumeFactor.value =
+                        if (com.arturo254.opentune.ai.GlobalWakeWordController.isOverlayVisible.value) 0.25f else 1f
+                    lastAudioFocusState = focusChange
+                    return
+                }
                 hasAudioFocus = false
                 audioFocusVolumeFactor.value = 1f
                 wasPlayingBeforeAudioFocusLoss = player.isPlaying

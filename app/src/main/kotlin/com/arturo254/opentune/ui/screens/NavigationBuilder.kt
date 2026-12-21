@@ -128,6 +128,12 @@ fun NavGraphBuilder.navigationBuilder(
     composable(MusicRecognitionRoute) {
         MusicRecognitionScreen(navController)
     }
+    composable(AiAssistantRoute) {
+        AiAssistantScreen(navController)
+    }
+    composable(MusicVideoRoute) {
+        MusicVideoScreen(navController)
+    }
     composable(Screens.MoodAndGenres.route) {
         MoodAndGenresScreen(navController)
     }

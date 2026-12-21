@@ -147,6 +147,8 @@
       "ytmusic.js",
       "spotify.js",
       "animated-cover.js",
+      "ai.js",
+      "ai-ui.js",
       "ui/**/*",
       "assets/**/*",
       "node_modules/**/*"

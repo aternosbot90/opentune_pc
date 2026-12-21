@@ -84,6 +84,12 @@ fun buildIntegrationActions(
             onClick = { resetSearch(); navController.navigate("settings/music_together") },
             accentColor = MaterialTheme.colorScheme.tertiary,
         ),
+        SettingsIntegrationAction(
+            icon = painterResource(R.drawable.auto_awesome),
+            label = "OpenTune AI",
+            onClick = { resetSearch(); navController.navigate("ai_assistant") },
+            accentColor = MaterialTheme.colorScheme.primary,
+        ),
     )
 
 @Composable

@@ -181,22 +181,47 @@ object YTPlayerUtils {
                 else -> listOf(audioQuality)
             }.distinct()
 
+        val clientAttempts = listOf(
+            preferredStreamClient,
+            PlayerStreamClient.ANDROID_VR,
+            PlayerStreamClient.IOS,
+            PlayerStreamClient.ANDROID_MUSIC,
+            PlayerStreamClient.TVHTML5,
+        ).distinct()
+
         var lastError: Throwable? = null
-        for (attempt in attempts) {
-            val attemptResult =
-                runCatching {
-                    playerResponseForPlaybackOnce(
-                        videoId = videoId,
-                        playlistId = playlistId,
-                        audioQuality = attempt,
-                        connectivityManager = connectivityManager,
-                        preferredStreamClient = preferredStreamClient,
-                        networkMetered = networkMetered,
-                        avoidCodecs = avoidCodecs,
-                    )
+        for (clientAttempt in clientAttempts) {
+            val useAvoidCodecs = if (clientAttempt == preferredStreamClient) avoidCodecs else emptySet()
+            for (attempt in attempts) {
+                val attemptResult =
+                    runCatching {
+                        playerResponseForPlaybackOnce(
+                            videoId = videoId,
+                            playlistId = playlistId,
+                            audioQuality = attempt,
+                            connectivityManager = connectivityManager,
+                            preferredStreamClient = clientAttempt,
+                            networkMetered = networkMetered,
+                            avoidCodecs = useAvoidCodecs,
+                        )
+                    }
+                if (attemptResult.isSuccess) return@runCatching attemptResult.getOrThrow()
+                val err = attemptResult.exceptionOrNull()
+                lastError = err
+                // Only keep trying alternate clients for reload/source/remote/format errors
+                val msg = err?.message.orEmpty()
+                if (err is LoginRequiredForPlaybackException && clientAttempt == clientAttempts.last()) {
+                    throw err
                 }
-            if (attemptResult.isSuccess) return@runCatching attemptResult.getOrThrow()
-            lastError = attemptResult.exceptionOrNull()
+                if (!msg.contains("reloaded", ignoreCase = true) &&
+                    !msg.contains("bot", ignoreCase = true) &&
+                    !msg.contains("Bad stream", ignoreCase = true) &&
+                    !msg.contains("Could not find", ignoreCase = true) &&
+                    err !is PlaybackException
+                ) {
+                    // Continue anyway for transient client failures
+                }
+            }
         }
         throw lastError ?: IllegalStateException("Failed to resolve stream")
     }
@@ -225,11 +250,8 @@ object YTPlayerUtils {
 
         val orderedFallbackClients =
             (
-                if (isLoggedIn) {
-                    STREAM_FALLBACK_CLIENTS.filter { it.loginSupported } + STREAM_FALLBACK_CLIENTS.filterNot { it.loginSupported }
-                } else {
-                    STREAM_FALLBACK_CLIENTS.toList()
-                }
+                STREAM_FALLBACK_CLIENTS.filterNot { StreamClientUtils.isWebClient(it.clientName) } +
+                    STREAM_FALLBACK_CLIENTS.filter { StreamClientUtils.isWebClient(it.clientName) }
                 ).distinct()
 
         val preferredYouTubeClient =
@@ -246,10 +268,12 @@ object YTPlayerUtils {
 
         Timber.tag(logTag).i("Fetching metadata response using client: ${metadataClient.clientName}")
         val metadataPlayerResponse =
-            YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp).getOrThrow()
-        val audioConfig = metadataPlayerResponse.playerConfig?.audioConfig
-        val videoDetails = metadataPlayerResponse.videoDetails
-        val playbackTracking = metadataPlayerResponse.playbackTracking
+            YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp).getOrNull()
+                ?: YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp).getOrNull()
+                ?: YouTube.player(videoId, playlistId, IOS, signatureTimestamp).getOrNull()
+        val audioConfig = metadataPlayerResponse?.playerConfig?.audioConfig
+        val videoDetails = metadataPlayerResponse?.videoDetails
+        val playbackTracking = metadataPlayerResponse?.playbackTracking
         val expectedDurationMs = videoDetails?.lengthSeconds?.toLongOrNull()?.takeIf { it > 0 }?.times(1000L)
 
         val streamClients =
@@ -284,7 +308,7 @@ object YTPlayerUtils {
             }
 
             streamPlayerResponse =
-                if (client == metadataClient) {
+                if (client == metadataClient && metadataPlayerResponse != null) {
                     metadataPlayerResponse
                 } else {
                     Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
@@ -309,6 +333,7 @@ object YTPlayerUtils {
                 } else if (isBotDetection) {
                     botDetectedClients.add(client.clientName)
                 }
+                streamPlayerResponse = null
                 continue
             }
 

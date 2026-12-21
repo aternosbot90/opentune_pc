@@ -102,6 +102,16 @@ contextBridge.exposeInMainWorld('api', {
   downloadUpdate: () => ipcRenderer.invoke('download-update'),
   installUpdateNow: () => ipcRenderer.invoke('install-update-now'),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  // OpenTune AI Assistant
+  aiGetConfig: () => ipcRenderer.invoke('ai-get-config'),
+  aiSaveConfig: (patch) => ipcRenderer.invoke('ai-save-config', patch),
+  aiTestConnection: (override) => ipcRenderer.invoke('ai-test-connection', override),
+  aiListModels: (override) => ipcRenderer.invoke('ai-list-models', override),
+  aiChat: (payload) => ipcRenderer.invoke('ai-chat', payload),
+  aiGeneratePlaylist: (payload) => ipcRenderer.invoke('ai-generate-playlist', payload),
+  aiAnalyzeLyrics: (payload) => ipcRenderer.invoke('ai-analyze-lyrics', payload),
+  aiDjQueue: (payload) => ipcRenderer.invoke('ai-dj-queue', payload),
+
   onUpdateStatus: (callback) => {
     const listener = (_event, data) => callback(data);
     ipcRenderer.on('update-status', listener);

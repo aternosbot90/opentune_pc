@@ -1627,7 +1627,69 @@ fun BottomSheetPlayer(
                             controlsContent(it)
                         }
 
-                        Spacer(Modifier.height(30.dp))
+                        // Quick Song/Video switch + Ask AI + Wake Word pills inside Now Playing
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val wakeOn by com.arturo254.opentune.ai.GlobalWakeWordController.isEnabled.collectAsState()
+                            val ctx = LocalContext.current
+                            val micPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                                contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                            ) { granted ->
+                                if (granted) {
+                                    com.arturo254.opentune.ai.GlobalWakeWordController.start(
+                                        appContext = ctx.applicationContext,
+                                        playerProvider = { playerConnection.player },
+                                        navControllerProvider = { navController },
+                                    )
+                                }
+                            }
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = {
+                                    state.collapseSoft()
+                                    navController.navigate("music_video")
+                                },
+                            ) {
+                                Text("Video", maxLines = 1)
+                            }
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = {
+                                    state.collapseSoft()
+                                    navController.navigate("ai_assistant")
+                                },
+                            ) {
+                                Text("Ask AI", maxLines = 1)
+                            }
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = {
+                                    if (wakeOn) {
+                                        com.arturo254.opentune.ai.GlobalWakeWordController.stop(playerConnection.player, ctx)
+                                    } else {
+                                        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                            ctx,
+                                            android.Manifest.permission.RECORD_AUDIO,
+                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                        if (granted) {
+                                            com.arturo254.opentune.ai.GlobalWakeWordController.start(
+                                                appContext = ctx.applicationContext,
+                                                playerProvider = { playerConnection.player },
+                                                navControllerProvider = { navController },
+                                            )
+                                        } else {
+                                            micPermLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(if (wakeOn) "Wake On" else "Wake Off", maxLines = 1)
+                            }
+                        }
+
+                        Spacer(Modifier.height(22.dp))
                     }
                 }
             }

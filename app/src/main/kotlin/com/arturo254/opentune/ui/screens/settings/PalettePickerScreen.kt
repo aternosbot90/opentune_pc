@@ -805,9 +805,30 @@ object ThemePalettes {
         neutral = Color(0xFF18002E)
     )
     
+    val RustleLiquidGlass = ThemePalette(
+        id = "rustle_liquid_glass",
+        nameResId = R.string.palette_rustle_liquid,
+        primary = Color(0xFFFA2D48),
+        secondary = Color(0xFFFF4760),
+        tertiary = Color(0xFFFF8A9B),
+        neutral = Color(0xFF1A1113)
+    )
+
+    val RustleBlack = ThemePalette(
+        id = "rustle_black",
+        nameResId = R.string.palette_rustle_black,
+        primary = Color(0xFFFA2D48),
+        secondary = Color(0xFFFF4760),
+        tertiary = Color(0xFFD9233D),
+        neutral = Color(0xFF000000)
+    )
+
     val allPalettes: List<ThemePalette> = listOf(
         // Classic
         Default,
+        // Rustle (Apple Music Liquid Glass)
+        RustleLiquidGlass,
+        RustleBlack,
         // Modern & Aesthetic
         TokyoNight,
         Dracula,

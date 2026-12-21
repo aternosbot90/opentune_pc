@@ -1,0 +1,18 @@
+{
+  "name": "OpenTune",
+  "short_name": "OpenTune",
+  "description": "OpenTune Music & AI Assistant — Web & iOS PWA",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#fa2d48",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

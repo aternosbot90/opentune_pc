@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OpenTune">
+  <meta name="theme-color" content="#0d090a">
+  <title>OpenTune — Web &amp; iOS</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="rustle">
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-blob b1"></div>
+    <div class="ambient-blob b2"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Clean Top App Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="icon.png" alt="OpenTune" class="brand-icon">
+        <span class="brand-name">OpenTune</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="net-status-pill" class="pill subtle">Online</span>
+        <button type="button" id="open-settings-btn" class="icon-btn" aria-label="Settings" title="Settings &amp; AI">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.05 7.05 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Views -->
+    <main class="main-content">
+      <!-- HOME -->
+      <section id="view-home" class="view active">
+        <div class="chip-strip">
+          <button type="button" class="mood-chip" data-mood-query="romantic hits">Romance</button>
+          <button type="button" class="mood-chip" data-mood-query="feel good pop">Feel good</button>
+          <button type="button" class="mood-chip" data-mood-query="chill relaxing lofi">Relax</button>
+          <button type="button" class="mood-chip" data-mood-query="gym workout hype">Energize</button>
+          <button type="button" class="mood-chip" data-mood-query="party dance hits">Party</button>
+          <button type="button" class="mood-chip" data-mood-query="hindi bollywood hits">Bollywood</button>
+        </div>
+
+        <div id="ios-install-banner" class="glass-card install-banner" hidden>
+          <div>
+            <strong>Install OpenTune on iPhone / iPad</strong>
+            <p class="muted">Tap <strong>Share</strong> → <strong>Add to Home Screen</strong> for full-screen app mode.</p>
+          </div>
+          <button type="button" id="dismiss-install-btn" class="pill-btn">Got it</button>
+        </div>
+
+        <div class="hero-card glass-card">
+          <div class="hero-kicker">OPENTUNE AI • IOS &amp; WEB</div>
+          <h1>Ask, play &amp; control with your voice</h1>
+          <p class="muted">Tap the mic or say <strong>&ldquo;Hey OpenTune&rdquo;</strong> in English, Hindi, or Hinglish.</p>
+          <div class="hero-actions">
+            <button type="button" class="primary-btn" id="hero-open-ai">Open AI Chat</button>
+            <button type="button" class="secondary-btn" id="hero-voice-btn">Speak Command</button>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2>Quick picks</h2>
+          <button type="button" class="link-btn" data-nav="search">Search</button>
+        </div>
+        <div id="home-quick-picks" class="card-grid"></div>
+
+        <div class="section-head">
+          <h2>Your playlists</h2>
+          <button type="button" class="link-btn" data-nav="library">Library</button>
+        </div>
+        <div id="home-playlists" class="playlist-list"></div>
+      </section>
+
+      <!-- SEARCH -->
+      <section id="view-search" class="view">
+        <form id="search-form" class="search-bar">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input id="search-input" type="search" placeholder="Search songs, artists, or playlists..." autocomplete="off">
+          <button type="submit" class="primary-btn compact">Go</button>
+        </form>
+        <div id="search-status" class="muted status-line"></div>
+        <div id="search-results" class="track-list"></div>
+      </section>
+
+      <!-- LIBRARY -->
+      <section id="view-library" class="view">
+        <div class="section-head">
+          <h2>Your Library</h2>
+          <button type="button" id="new-playlist-btn" class="pill-btn">+ New Playlist</button>
+        </div>
+        <div class="glass-card row-between" id="open-liked-card">
+          <div>
+            <strong>Liked Music</strong>
+            <div id="liked-count-label" class="muted small">0 songs</div>
+          </div>
+          <button type="button" class="primary-btn compact" id="play-liked-btn">Play</button>
+        </div>
+        <div id="library-playlists" class="playlist-list"></div>
+        <div id="library-playlist-detail" class="glass-card" hidden>
+          <div class="section-head">
+            <h3 id="pl-detail-title">Playlist</h3>
+            <div class="btn-row">
+              <button type="button" class="primary-btn compact" id="pl-detail-play">Play All</button>
+              <button type="button" class="secondary-btn compact" id="pl-detail-close">Close</button>
+            </div>
+          </div>
+          <div id="pl-detail-tracks" class="track-list"></div>
+        </div>
+      </section>
+
+      <!-- VIDEO -->
+      <section id="view-video" class="view">
+        <form id="video-search-form" class="search-bar">
+          <input id="video-search-input" type="search" placeholder="Search official music video...">
+          <button type="submit" class="primary-btn compact">Watch</button>
+        </form>
+        <div class="video-frame-wrap glass-card">
+          <iframe id="video-iframe" title="Official Music Video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+        </div>
+        <div id="video-results" class="track-list"></div>
+      </section>
+
+      <!-- OPENTUNE AI -->
+      <section id="view-ai" class="view">
+        <div class="ai-top-row">
+          <div>
+            <h2 style="margin:0;">OpenTune AI</h2>
+            <span id="ai-badge" class="muted small">Free Cloud • No Key</span>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="wake-toggle-btn" class="pill-btn active">Wake On</button>
+            <button type="button" id="tts-toggle-btn" class="pill-btn active">Voice On</button>
+          </div>
+        </div>
+
+        <div class="ai-tabs">
+          <button type="button" class="ai-tab active" data-ai-tab="chat">Chat</button>
+          <button type="button" class="ai-tab" data-ai-tab="playlist">Playlist</button>
+          <button type="button" class="ai-tab" data-ai-tab="lyrics">Lyrics AI</button>
+          <button type="button" class="ai-tab" data-ai-tab="dj">AI DJ</button>
+        </div>
+
+        <div id="ai-panel-chat" class="ai-panel active">
+          <div id="ai-chat-list" class="chat-list"></div>
+          <div class="composer">
+            <button type="button" id="ai-mic-btn" class="mic-circle" aria-label="Speak">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            </button>
+            <input id="ai-chat-input" type="text" placeholder="Ask or say &quot;play my playlist&quot;...">
+            <button type="button" id="ai-chat-send" class="primary-btn compact">Send</button>
+          </div>
+        </div>
+
+        <div id="ai-panel-playlist" class="ai-panel">
+          <div class="glass-card stack">
+            <textarea id="ai-pl-prompt" rows="3" placeholder="Describe your playlist vibe... e.g. Late night Bollywood drive"></textarea>
+            <div class="btn-row wrap">
+              <select id="ai-pl-count" class="field">
+                <option value="8">8 songs</option>
+                <option value="12" selected>12 songs</option>
+                <option value="16">16 songs</option>
+                <option value="20">20 songs</option>
+              </select>
+              <button type="button" id="ai-pl-gen" class="primary-btn">Generate Playlist</button>
+            </div>
+          </div>
+          <div id="ai-pl-result" class="stack"></div>
+        </div>
+
+        <div id="ai-panel-lyrics" class="ai-panel">
+          <div class="glass-card stack">
+            <div id="ai-lyrics-now" class="muted small">Auto-detects the currently playing song.</div>
+            <input id="ai-lyrics-title" type="text" placeholder="Song title (auto-detected)">
+            <input id="ai-lyrics-artist" type="text" placeholder="Artist">
+            <textarea id="ai-lyrics-body" rows="4" placeholder="Lyrics (optional — auto-fetched from LRCLIB / Lyrics.ovh)"></textarea>
+            <div class="btn-row wrap">
+              <button type="button" class="secondary-btn compact" data-lyrics-mode="explain">Explain</button>
+              <button type="button" class="secondary-btn compact" data-lyrics-mode="translate">Translate</button>
+              <button type="button" class="primary-btn compact" data-lyrics-mode="both">Both</button>
+            </div>
+          </div>
+          <div id="ai-lyrics-result"></div>
+        </div>
+
+        <div id="ai-panel-dj" class="ai-panel">
+          <div class="glass-card stack">
+            <div id="ai-dj-now" class="muted small">Picks cohesive next tracks to keep the vibe flowing.</div>
+            <input id="ai-dj-mood" type="text" placeholder="e.g., build energy, chill acoustic, Punjabi party...">
+            <button type="button" id="ai-dj-run" class="primary-btn">Mix Next Set</button>
+          </div>
+          <div id="ai-dj-result" class="stack"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mini Player -->
+    <div id="mini-player" class="mini-player" hidden>
+      <img id="mini-art" src="icon.png" alt="">
+      <div class="mini-meta" id="mini-expand-area">
+        <div id="mini-title" class="mini-title">Nothing playing</div>
+        <div id="mini-artist" class="mini-artist">OpenTune</div>
+      </div>
+      <button type="button" id="mini-play-btn" class="icon-btn" aria-label="Play/Pause">▶</button>
+      <button type="button" id="mini-next-btn" class="icon-btn" aria-label="Next">⏭</button>
+    </div>
+
+    <!-- Bottom Navigation Pill (iOS Liquid Glass) -->
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button type="button" class="nav-btn active" data-nav="home"><span>Home</span></button>
+      <button type="button" class="nav-btn" data-nav="search"><span>Search</span></button>
+      <button type="button" class="nav-btn" data-nav="library"><span>Library</span></button>
+      <button type="button" class="nav-btn" data-nav="video"><span>Video</span></button>
+      <button type="button" class="nav-btn" data-nav="ai"><span>✨ AI</span></button>
+    </nav>
+  </div>
+
+  <!-- Full-Screen Now Playing Sheet -->
+  <div id="player-sheet" class="sheet" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <button type="button" id="player-close-btn" class="pill-btn">Hide</button>
+        <span class="muted small">Now Playing</span>
+        <button type="button" id="player-like-btn" class="pill-btn">♡</button>
+      </div>
+      <img id="np-art" src="icon.png" alt="" class="np-art">
+      <div class="np-meta">
+        <h2 id="np-title">OpenTune</h2>
+        <p id="np-artist" class="muted">Pick a song to play</p>
+      </div>
+      <input type="range" id="np-seek" min="0" max="100" value="0" class="seek-slider">
+      <div class="time-row">
+        <span id="np-cur">0:00</span>
+        <span id="np-dur">0:00</span>
+      </div>
+      <div class="controls-row">
+        <button type="button" id="np-shuffle" class="ctrl-btn" title="Shuffle">⇄</button>
+        <button type="button" id="np-prev" class="ctrl-btn" title="Previous">⏮</button>
+        <button type="button" id="np-play" class="play-fab" title="Play/Pause">▶</button>
+        <button type="button" id="np-next" class="ctrl-btn" title="Next">⏭</button>
+        <button type="button" id="np-repeat" class="ctrl-btn" title="Repeat">↻</button>
+      </div>
+      <div class="btn-row center wrap">
+        <button type="button" class="pill-btn" id="np-to-video">Video</button>
+        <button type="button" class="pill-btn" id="np-to-ai">Ask AI</button>
+        <button type="button" class="pill-btn" id="np-to-lyrics">Lyrics</button>
+        <button type="button" class="pill-btn" id="np-voice-btn">Mic</button>
+      </div>
+      <div id="np-lyrics-box" class="glass-card lyrics-box" hidden></div>
+    </div>
+  </div>
+
+  <!-- Settings & AI Modal -->
+  <div id="settings-modal" class="sheet" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h3>Settings &amp; OpenTune AI</h3>
+        <button type="button" id="settings-close-btn" class="pill-btn">Done</button>
+      </div>
+      <div class="stack">
+        <label class="field-group">
+          <span>Theme</span>
+          <select id="set-theme">
+            <option value="rustle">Rustle Liquid Glass</option>
+            <option value="rustle-black">Rustle Black (AMOLED)</option>
+          </select>
+        </label>
+        <label class="field-group">
+          <span>AI Provider</span>
+          <select id="set-provider">
+            <option value="pollinations">Pollinations AI (Free • No Key)</option>
+            <option value="gemini">Google Gemini (Free Tier)</option>
+            <option value="groq">Groq (Free Tier • Fast)</option>
+            <option value="openrouter">OpenRouter (Free Models)</option>
+            <option value="custom">Custom OpenAI Endpoint</option>
+          </select>
+        </label>
+        <label class="field-group">
+          <span>Model</span>
+          <input id="set-model" type="text" placeholder="gemini-3.1-flash-lite-preview">
+        </label>
+        <label class="field-group" id="set-model-pick-wrap" hidden>
+          <span>Fetched Models</span>
+          <select id="set-model-select"></select>
+        </label>
+        <label class="field-group" id="set-key-wrap" hidden>
+          <span>API Key (Free Tier)</span>
+          <input id="set-key" type="password" placeholder="Paste your free API key">
+        </label>
+        <label class="field-group" id="set-endpoint-wrap" hidden>
+          <span>Custom Endpoint URL</span>
+          <input id="set-endpoint" type="url" placeholder="https://api.example.com/v1/chat/completions">
+        </label>
+        <label class="field-group">
+          <span>Lyrics Translation Language</span>
+          <select id="set-lang">
+            <option value="English">English</option>
+            <option value="Hindi">Hindi</option>
+            <option value="Hinglish">Hinglish</option>
+            <option value="Spanish">Spanish</option>
+            <option value="Japanese">Japanese</option>
+            <option value="Korean">Korean</option>
+          </select>
+        </label>
+        <label class="field-group">
+          <span>Voice Wake Phrase</span>
+          <input id="set-wake-phrase" type="text" placeholder="hey opentune">
+        </label>
+        <label class="field-group">
+          <span>Microphone Input</span>
+          <select id="set-mic">
+            <option value="">Auto (System Default)</option>
+          </select>
+        </label>
+        <div class="btn-row wrap">
+          <button type="button" id="set-fetch-models" class="secondary-btn compact">Fetch Models</button>
+          <button type="button" id="set-test-ai" class="secondary-btn compact">Test Connection</button>
+          <button type="button" id="set-save-ai" class="primary-btn compact">Save</button>
+        </div>
+        <div id="set-status" class="muted small"></div>
+        <div class="glass-card stack">
+          <strong>Get a FREE API Key (No Credit Card)</strong>
+          <div class="btn-row wrap">
+            <a class="pill-btn" href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a>
+            <a class="pill-btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini</a>
+            <a class="pill-btn" href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a>
+          </div>
+          <span class="muted small">Recommended Gemini model: <code>gemini-3.1-flash-lite-preview</code></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini / Hey Google Floating Voice Overlay -->
+  <div id="voice-overlay" class="voice-overlay" hidden>
+    <div class="voice-card" id="voice-card">
+      <div class="voice-orb">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+      </div>
+      <div class="voice-copy">
+        <div id="voice-title" class="voice-title">OpenTune AI • Listening...</div>
+        <div id="voice-text" class="voice-text">Yes? I'm listening...</div>
+      </div>
+      <button type="button" id="voice-close" class="pill-btn">✕</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <audio id="audio-el" playsinline preload="auto"></audio>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -44,6 +44,8 @@ constructor(
             BetterLyricsProvider,
             LrcLibLyricsProvider,
             KuGouLyricsProvider,
+            NetEaseLyricsProvider,
+            LyricsOvhProvider,
             YouTubeSubtitleLyricsProvider,
             YouTubeLyricsProvider,
         )

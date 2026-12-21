@@ -90,11 +90,12 @@ android {
     ndkVersion = "27.1.12297006"
 
     defaultConfig {
-        applicationId = "com.Arturo254.opentune"
+        applicationId = "com.throttlekillz.opentune.pc"
         minSdk = 26
         targetSdk = 36
         versionCode = 138
         versionName = "3.1.28"
+        base.archivesName.set("OpenTune-PC-$versionName")
 //        versionName = "3.0.2-$gitCommit"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -387,6 +388,7 @@ dependencies {
     implementation("com.github.therealbush:translator:1.1.1")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     implementation("androidx.compose.material3.adaptive:adaptive:1.2.0")
+    implementation("com.alphacephei:vosk-android:0.3.47")
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {

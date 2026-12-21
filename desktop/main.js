@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const { Readable } = require('stream');
+const ai = require('./ai');
 
 function toFileUrl(filePath) {
   if (!filePath) return '';
@@ -2809,12 +2810,81 @@ ipcMain.handle('install-update-now', () => {
   return false;
 });
 
+// OpenTune AI Assistant IPC Handlers
+ipcMain.handle('ai-get-config', () => {
+  return ai.getPublicConfig();
+});
+
+ipcMain.handle('ai-save-config', (_event, patch) => {
+  return ai.saveConfig(patch || {});
+});
+
+ipcMain.handle('ai-test-connection', async (_event, override) => {
+  try {
+    return await ai.testConnection(override || null);
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ai-list-models', async (_event, override) => {
+  try {
+    return await ai.listModels(override || null);
+  } catch (err) {
+    return { ok: false, error: err.message, models: [] };
+  }
+});
+
+ipcMain.handle('ai-chat', async (_event, payload) => {
+  try {
+    return await ai.chat(payload || {});
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ai-generate-playlist', async (_event, payload) => {
+  try {
+    return await ai.generatePlaylist(payload || {});
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ai-analyze-lyrics', async (_event, payload) => {
+  try {
+    return await ai.analyzeLyrics(payload || {});
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ai-dj-queue', async (_event, payload) => {
+  try {
+    return await ai.aiDjQueue(payload || {});
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
 app.on('child-process-gone', (_e, details) => {
   console.error('Child process gone:', details.type, details.reason);
 });
 
 app.whenReady().then(() => {
+  ai.initAi(app.getPath('userData'));
   session.defaultSession.setUserAgent(CHROME_USER_AGENT);
+  // Allow microphone access for OpenTune AI voice chat & wake-word toggle
+  try {
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+      if (permission === 'media' || permission === 'audioCapture') {
+        return callback(true);
+      }
+      callback(false);
+    });
+  } catch (err) {
+    console.warn('[Permissions] setPermissionRequestHandler notice:', err.message);
+  }
 
   // Synchronize any saved YouTube session cookies for yt-dlp
   try {

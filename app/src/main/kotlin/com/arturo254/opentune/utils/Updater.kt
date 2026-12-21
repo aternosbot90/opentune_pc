@@ -80,7 +80,7 @@ data class UpdateInfo(
     val publishedAt: String,
 )
 
-private const val APK_ASSET_NAME = "app-universal-release.apk"
+private const val APK_ASSET_NAME = "OpenTune-PC-3.1.28-universal-release.apk"
 private const val NIGHTLY_JSON_URL = "https://pub-2218e6bbd5b948e1b5d882cf4d92086d.r2.dev/update.json"
 
 private data class ReleasesNetworkResult(
@@ -561,8 +561,24 @@ object Updater {
                         ?.let { runCatching { parseReleasesJson(it) }.getOrNull() }
                         ?.let { findLatestRelease(it) }
 
-                    latest?.let {
-                        "$CODEBERG_REPO_URL/releases/download/${Uri.encode(it.tagName)}/$APK_ASSET_NAME"
+                    latest?.let { rel ->
+                        val dynamicUrl = runCatching {
+                            val arr = JSONArray(cachedJson ?: "[]")
+                            (0 until arr.length()).firstNotNullOfOrNull { idx ->
+                                val obj = arr.optJSONObject(idx)
+                                if (obj?.optString("tag_name") == rel.tagName) {
+                                    val assets = obj.optJSONArray("assets")
+                                    (0 until (assets?.length() ?: 0)).firstNotNullOfOrNull { aIdx ->
+                                        val asset = assets?.optJSONObject(aIdx)
+                                        val name = asset?.optString("name", "") ?: ""
+                                        if (name.endsWith(".apk", ignoreCase = true)) {
+                                            asset?.optString("browser_download_url", "")?.takeIf { it.isNotBlank() }
+                                        } else null
+                                    }
+                                } else null
+                            }
+                        }.getOrNull()
+                        dynamicUrl ?: "$CODEBERG_REPO_URL/releases/download/${Uri.encode(rel.tagName)}/$APK_ASSET_NAME"
                     } ?: "$CODEBERG_REPO_URL/releases"
                 }
             }

@@ -436,6 +436,49 @@ fun HomeScreen(
                 item {
                     HomeLoadingShimmer(modifier = Modifier.animateItem())
                 }
+            } else if (
+                homePage?.sections.isNullOrEmpty() &&
+                quickPicks.isNullOrEmpty() &&
+                forgottenFavorites.isNullOrEmpty() &&
+                keepListening.isNullOrEmpty() &&
+                speedDialSongs.isEmpty()
+            ) {
+                item {
+                    androidx.compose.material3.Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 24.dp),
+                        colors = androidx.compose.material3.CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                    ) {
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                        ) {
+                            androidx.compose.material3.Text(
+                                text = "You're offline",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            androidx.compose.material3.Text(
+                                text = "Home feed needs internet, but your downloaded songs, local playlists, and offline voice commands still work.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            androidx.compose.foundation.layout.Row(
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            ) {
+                                androidx.compose.material3.Button(
+                                    onClick = { navController.navigate("library") },
+                                ) { androidx.compose.material3.Text("Open Library") }
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { viewModel.refresh() },
+                                ) { androidx.compose.material3.Text("Retry") }
+                            }
+                        }
+                    }
+                }
             }
             }
 

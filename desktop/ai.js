@@ -1,0 +1,686 @@
+// OpenTune Desktop AI Engine
+// Default: Free, cloud-hosted Pollinations AI (no API key, no local PC server required)
+// Optional free-tier BYOK providers: Groq, Google Gemini, OpenRouter, or custom OpenAI-compatible endpoint.
+
+const fs = require('fs');
+const path = require('path');
+
+const PROVIDERS = {
+  pollinations: {
+    id: 'pollinations',
+    label: 'Pollinations AI (Free Cloud • No Key)',
+    endpoint: 'https://text.pollinations.ai/openai',
+    defaultModel: 'openai-fast',
+    requiresKey: false,
+    models: ['openai-fast']
+  },
+  groq: {
+    id: 'groq',
+    label: 'Groq (Free Tier • Ultra Fast)',
+    endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+    defaultModel: 'llama-3.3-70b-versatile',
+    requiresKey: true,
+    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'gemma2-9b-it']
+  },
+  gemini: {
+    id: 'gemini',
+    label: 'Google Gemini (Free Tier • AI Studio)',
+    endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    defaultModel: 'gemini-3.1-flash-lite-preview',
+    requiresKey: true,
+    models: ['gemini-3.1-flash-lite-preview', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen']
+  },
+  openrouter: {
+    id: 'openrouter',
+    label: 'OpenRouter (Free :free Models)',
+    endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+    defaultModel: 'meta-llama/llama-3.3-70b-instruct:free',
+    requiresKey: true,
+    models: [
+      'meta-llama/llama-3.3-70b-instruct:free',
+      'google/gemini-2.0-flash-exp:free',
+      'mistralai/mistral-7b-instruct:free'
+    ]
+  },
+  custom: {
+    id: 'custom',
+    label: 'Custom OpenAI-Compatible Endpoint',
+    endpoint: '',
+    defaultModel: '',
+    requiresKey: false,
+    models: []
+  }
+};
+
+const DEFAULT_CONFIG = {
+  provider: 'pollinations',
+  model: 'openai-fast',
+  apiKey: '',
+  customEndpoint: '',
+  temperature: 0.7,
+  djAutoQueue: false,
+  translateLanguage: 'English',
+  wakeWordEnabled: false,
+  wakePhrase: 'hey opentune',
+  voiceReplies: true
+};
+
+let configPath = null;
+let cachedConfig = null;
+
+function initAi(userDataDir) {
+  configPath = path.join(userDataDir, 'ai-config.json');
+  cachedConfig = loadConfig();
+}
+
+function loadConfig() {
+  try {
+    if (configPath && fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      const merged = { ...DEFAULT_CONFIG, ...parsed };
+      if (merged.provider === 'pollinations' && (!merged.model || merged.model === 'openai' || merged.model === 'mistral')) {
+        merged.model = 'openai-fast';
+      }
+      if (merged.provider === 'gemini' && (!merged.model || ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(merged.model))) {
+        merged.model = 'gemini-3.1-flash-lite-preview';
+      }
+      return merged;
+    }
+  } catch (err) {
+    console.warn('[AI] Failed to load config:', err.message);
+  }
+  return { ...DEFAULT_CONFIG };
+}
+
+function getConfig() {
+  if (!cachedConfig) cachedConfig = loadConfig();
+  return { ...cachedConfig };
+}
+
+function getPublicConfig() {
+  const cfg = getConfig();
+  return {
+    provider: cfg.provider,
+    model: cfg.model,
+    hasApiKey: Boolean(cfg.apiKey && cfg.apiKey.trim()),
+    apiKeyMasked: cfg.apiKey ? `${cfg.apiKey.slice(0, 4)}••••${cfg.apiKey.slice(-3)}` : '',
+    customEndpoint: cfg.customEndpoint || '',
+    temperature: cfg.temperature,
+    djAutoQueue: Boolean(cfg.djAutoQueue),
+    translateLanguage: cfg.translateLanguage || 'English',
+    wakeWordEnabled: Boolean(cfg.wakeWordEnabled),
+    wakePhrase: cfg.wakePhrase || 'hey opentune',
+    voiceReplies: cfg.voiceReplies !== false,
+    providers: Object.values(PROVIDERS)
+  };
+}
+
+function saveConfig(patch = {}) {
+  const current = getConfig();
+  const next = { ...current };
+  if (typeof patch.provider === 'string' && PROVIDERS[patch.provider]) {
+    next.provider = patch.provider;
+  }
+  if (typeof patch.model === 'string') {
+    next.model = patch.model.trim() || PROVIDERS[next.provider].defaultModel;
+  }
+  if (typeof patch.customEndpoint === 'string') {
+    next.customEndpoint = patch.customEndpoint.trim();
+  }
+  if (typeof patch.apiKey === 'string') {
+    // Only replace if caller explicitly sends a new non-masked key or empty string to clear
+    if (!patch.apiKey.includes('••••')) {
+      next.apiKey = patch.apiKey.trim();
+    }
+  }
+  if (typeof patch.temperature === 'number' && Number.isFinite(patch.temperature)) {
+    next.temperature = Math.min(1.5, Math.max(0, patch.temperature));
+  }
+  if (typeof patch.djAutoQueue === 'boolean') {
+    next.djAutoQueue = patch.djAutoQueue;
+  }
+  if (typeof patch.translateLanguage === 'string' && patch.translateLanguage.trim()) {
+    next.translateLanguage = patch.translateLanguage.trim();
+  }
+  if (typeof patch.wakeWordEnabled === 'boolean') {
+    next.wakeWordEnabled = patch.wakeWordEnabled;
+  }
+  if (typeof patch.wakePhrase === 'string' && patch.wakePhrase.trim()) {
+    next.wakePhrase = patch.wakePhrase.trim().toLowerCase();
+  }
+  if (typeof patch.voiceReplies === 'boolean') {
+    next.voiceReplies = patch.voiceReplies;
+  }
+  cachedConfig = next;
+  try {
+    if (configPath) {
+      fs.writeFileSync(configPath, JSON.stringify(next, null, 2), 'utf8');
+    }
+  } catch (err) {
+    console.warn('[AI] Failed to save config:', err.message);
+  }
+  return getPublicConfig();
+}
+
+function extractJsonObject(rawText) {
+  if (!rawText || typeof rawText !== 'string') return null;
+  let cleaned = rawText.trim();
+  // Strip markdown code fences if present
+  cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+async function fetchOpenAiCompatible({ endpoint, apiKey, model, messages, temperature = 0.7, timeoutMs = 25000 }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+    if (apiKey) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+    if (endpoint.includes('openrouter.ai')) {
+      headers['HTTP-Referer'] = 'https://github.com/aternosbot90/opentune_pc';
+      headers['X-Title'] = 'OpenTune Desktop';
+    }
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature
+      }),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status}${errText ? `: ${errText.slice(0, 180)}` : ''}`);
+    }
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content === 'string' && content.trim()) {
+      return content.trim();
+    }
+    throw new Error('Empty AI response');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function discoverGeminiModels(apiKey) {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list = Array.isArray(data?.models) ? data.models : [];
+    return list
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => String(m.name || '').replace(/^models\//, ''))
+      .filter(name => name && /gemini/i.test(name) && !/embedding|imagen|veo|tts|audio|live/i.test(name))
+      .sort((a, b) => {
+        const score = (s) => (/flash/i.test(s) ? 0 : 10) + (/lite/i.test(s) ? 2 : 0) + (/preview|exp/i.test(s) ? 3 : 0);
+        return score(a) - score(b);
+      })
+      .slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
+async function callAi(messages, opts = {}) {
+  const cfg = opts.configOverride ? { ...getConfig(), ...opts.configOverride } : getConfig();
+  const providerMeta = PROVIDERS[cfg.provider] || PROVIDERS.pollinations;
+  const temperature = typeof opts.temperature === 'number' ? opts.temperature : cfg.temperature;
+  const timeoutMs = opts.timeoutMs || 28000;
+
+  const attempts = [];
+
+  if (cfg.provider === 'custom' && cfg.customEndpoint) {
+    attempts.push({
+      provider: 'custom',
+      endpoint: cfg.customEndpoint,
+      apiKey: cfg.apiKey || '',
+      model: cfg.model || 'gpt-4o-mini'
+    });
+  } else if (cfg.provider !== 'pollinations') {
+    if (!cfg.apiKey && opts.isTest) {
+      throw new Error(`Please paste your ${providerMeta.label} API key first, then click Test Connection.`);
+    }
+    if (cfg.apiKey) {
+      const primaryModel = cfg.model || providerMeta.defaultModel;
+      attempts.push({
+        provider: cfg.provider,
+        endpoint: providerMeta.endpoint,
+        apiKey: cfg.apiKey,
+        model: primaryModel
+      });
+      // For Gemini, try alternate current free models before failing
+      if (cfg.provider === 'gemini') {
+        for (const alt of providerMeta.models.filter(m => m !== primaryModel)) {
+          attempts.push({
+            provider: 'gemini',
+            endpoint: providerMeta.endpoint,
+            apiKey: cfg.apiKey,
+            model: alt
+          });
+        }
+      }
+    }
+  }
+
+  // Only fall back to free Pollinations when using Pollinations directly OR when no key is set (never hide a real BYOK error during test or active key use)
+  const shouldFallbackToPollinations = cfg.provider === 'pollinations' || (!opts.isTest && !cfg.apiKey);
+  if (shouldFallbackToPollinations) {
+    attempts.push({
+      provider: 'pollinations',
+      endpoint: PROVIDERS.pollinations.endpoint,
+      apiKey: '',
+      model: 'openai-fast'
+    });
+  }
+
+  let lastErr = null;
+  let firstErr = null;
+  let retried503 = false;
+  let didGeminiDiscovery = false;
+  for (let i = 0; i < attempts.length; i++) {
+    const attempt = attempts[i];
+    try {
+      const text = await fetchOpenAiCompatible({
+        endpoint: attempt.endpoint,
+        apiKey: attempt.apiKey,
+        model: attempt.model,
+        messages,
+        temperature,
+        timeoutMs
+      });
+      return {
+        text,
+        provider: attempt.provider,
+        model: attempt.model
+      };
+    } catch (err) {
+      if (!firstErr) firstErr = err;
+      lastErr = err;
+      console.warn(`[AI] ${attempt.provider}/${attempt.model} failed:`, err.message);
+
+      // If Gemini returns 404, auto-discover live models enabled for this user's exact API key
+      if (attempt.provider === 'gemini' && /HTTP 404|NOT_FOUND|no longer available/i.test(err.message) && !didGeminiDiscovery && attempt.apiKey) {
+        didGeminiDiscovery = true;
+        const discovered = await discoverGeminiModels(attempt.apiKey);
+        const alreadyTried = new Set(attempts.map(a => a.model));
+        for (const m of discovered) {
+          if (!alreadyTried.has(m)) {
+            attempts.push({
+              provider: 'gemini',
+              endpoint: attempt.endpoint,
+              apiKey: attempt.apiKey,
+              model: m
+            });
+          }
+        }
+      }
+
+      // Clean handling for Pollinations rate limits / temporary 503 busy spikes
+      if (attempt.provider === 'pollinations') {
+        if (/HTTP 503|SERVICE_UNAVAILABLE/i.test(err.message) && !retried503) {
+          const match = err.message.match(/Retry after\s*(\d+)s/i);
+          const waitSec = Math.min(12, Math.max(2, match ? Number(match[1]) : 5));
+          retried503 = true;
+          await new Promise(r => setTimeout(r, waitSec * 1000));
+          i--; // Retry same model once after waiting
+          continue;
+        }
+        if (/FREE_LIMIT|HTTP 402|HTTP 429/i.test(err.message)) {
+          throw new Error('Free cloud AI is cooling down right now. Wait ~45s or add a free Groq / Gemini / OpenRouter key in AI Settings.');
+        }
+        if (/HTTP 503|SERVICE_UNAVAILABLE/i.test(err.message)) {
+          throw new Error('Pollinations free cloud is temporarily busy (503). Retry in a few seconds, or add a free Groq / Gemini / OpenRouter key in AI Settings.');
+        }
+      }
+    }
+  }
+
+  const reportedErr = opts.isTest && firstErr ? firstErr : lastErr;
+  throw new Error(reportedErr ? `AI unavailable: ${reportedErr.message}` : 'AI request failed');
+}
+
+function buildContextSummary(context = {}) {
+  const lines = [];
+  if (context.currentTrack?.title) {
+    lines.push(`Now Playing: "${context.currentTrack.title}" by ${context.currentTrack.artist || 'Unknown'}`);
+  }
+  if (Array.isArray(context.recentTracks) && context.recentTracks.length > 0) {
+    const sample = context.recentTracks.slice(0, 8).map(t => `"${t.title}" (${t.artist || 'Unknown'})`).join(', ');
+    lines.push(`Recent Listening: ${sample}`);
+  }
+  if (Array.isArray(context.likedSample) && context.likedSample.length > 0) {
+    const sample = context.likedSample.slice(0, 6).map(t => `"${t.title}" (${t.artist || 'Unknown'})`).join(', ');
+    lines.push(`Liked Songs Sample: ${sample}`);
+  }
+  return lines.join('\n');
+}
+
+async function chat({ messages = [], context = {} }) {
+  const contextSummary = buildContextSummary(context);
+  const systemPrompt = [
+    'You are OpenTune AI, a friendly, sharp, concise voice & chat music assistant built inside the OpenTune music player.',
+    'You can control the app directly, discover music, match moods, explain songs/genres, and build playlists.',
+    contextSummary ? `\nCurrent user listening context:\n${contextSummary}` : '',
+    '\nIMPORTANT: Always respond with valid JSON ONLY (no markdown fences) in this exact shape:',
+    '{"reply":"short natural answer","action":null,"playlistTitle":"optional catchy title","tracks":[{"title":"Exact Song Name","artist":"Artist Name","reason":"brief 3-7 word vibe note"}]}',
+    'Optional "action" object when user wants to control OpenTune:',
+    '- {"type":"play_song","query":"song title artist"}',
+    '- {"type":"play_playlist","name":"playlist name"}',
+    '- {"type":"pause"} | {"type":"resume"} | {"type":"next"} | {"type":"previous"}',
+    '- {"type":"set_volume","value":50} | {"type":"toggle_mute"}',
+    '- {"type":"toggle_shuffle","value":true} | {"type":"like_current"}',
+    '- {"type":"navigate","view":"home|search|playlists|liked|history|stats|settings|ai"}',
+    'Keep "reply" concise (1-2 sentences) so it sounds great when spoken aloud. Set "action": null if no app action is requested.'
+  ].filter(Boolean).join('\n');
+
+  const trimmedHistory = Array.isArray(messages)
+    ? messages.slice(-10).map(m => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: String(m.content || '').slice(0, 1500)
+      }))
+    : [];
+
+  const result = await callAi([
+    { role: 'system', content: systemPrompt },
+    ...trimmedHistory
+  ]);
+
+  const parsed = extractJsonObject(result.text);
+  if (parsed && typeof parsed.reply === 'string') {
+    return {
+      ok: true,
+      reply: parsed.reply,
+      action: parsed.action && typeof parsed.action === 'object' ? parsed.action : null,
+      playlistTitle: typeof parsed.playlistTitle === 'string' ? parsed.playlistTitle : '',
+      tracks: Array.isArray(parsed.tracks)
+        ? parsed.tracks
+            .filter(t => t && t.title)
+            .slice(0, 12)
+            .map(t => ({
+              title: String(t.title).trim(),
+              artist: String(t.artist || '').trim(),
+              reason: String(t.reason || '').trim()
+            }))
+        : [],
+      provider: result.provider,
+      model: result.model
+    };
+  }
+
+  return {
+    ok: true,
+    reply: result.text,
+    playlistTitle: '',
+    tracks: [],
+    provider: result.provider,
+    model: result.model
+  };
+}
+
+async function generatePlaylist({ prompt, count = 12, seedTracks = [] }) {
+  const safeCount = Math.min(25, Math.max(5, Number(count) || 12));
+  const seedText = Array.isArray(seedTracks) && seedTracks.length > 0
+    ? `\nUser vibe reference tracks: ${seedTracks.slice(0, 6).map(t => `"${t.title}" by ${t.artist || ''}`).join(', ')}`
+    : '';
+
+  const systemPrompt = [
+    'You are OpenTune AI Playlist Curator.',
+    `Create a cohesive playlist of exactly ${safeCount} real, playable songs matching the user prompt.${seedText}`,
+    'Respond with valid JSON ONLY (no markdown fences):',
+    '{"title":"Catchy Playlist Title","description":"1 concise sentence describing the vibe","tracks":[{"title":"Exact Song Name","artist":"Artist Name","reason":"short reason"}]}'
+  ].join('\n');
+
+  const result = await callAi([
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: String(prompt || 'Feel-good late night drive').slice(0, 800) }
+  ], { temperature: 0.75 });
+
+  const parsed = extractJsonObject(result.text);
+  if (!parsed || !Array.isArray(parsed.tracks) || parsed.tracks.length === 0) {
+    throw new Error('AI returned an unexpected playlist format. Please try again.');
+  }
+
+  return {
+    ok: true,
+    title: String(parsed.title || 'AI Curated Mix').trim(),
+    description: String(parsed.description || '').trim(),
+    tracks: parsed.tracks
+      .filter(t => t && t.title)
+      .slice(0, safeCount)
+      .map(t => ({
+        title: String(t.title).trim(),
+        artist: String(t.artist || '').trim(),
+        reason: String(t.reason || '').trim()
+      })),
+    provider: result.provider,
+    model: result.model
+  };
+}
+
+async function analyzeLyrics({ title, artist, lyrics, mode = 'both', targetLanguage = 'English' }) {
+  const cleanLyrics = String(lyrics || '').trim().slice(0, 6000);
+  if (!cleanLyrics) {
+    throw new Error('No lyrics available for this song yet.');
+  }
+
+  const modeInstruction = mode === 'translate'
+    ? `Translate the lyrics naturally into ${targetLanguage}, keeping line breaks readable. Leave "meaning" empty.`
+    : mode === 'explain'
+      ? 'Explain the song meaning, themes, mood, and key lyrical metaphors concisely. Leave "translation" empty.'
+      : `Provide BOTH: (1) a concise meaning/themes breakdown of the song, and (2) a natural translation into ${targetLanguage} keeping line breaks readable.`;
+
+  const systemPrompt = [
+    'You are OpenTune AI Lyrics Expert.',
+    modeInstruction,
+    'Respond with valid JSON ONLY (no markdown fences):',
+    '{"mood":"2-4 words","meaning":"concise markdown-free explanation","keyLines":[{"line":"quote","note":"short insight"}],"translation":"translated lyrics with line breaks"}'
+  ].join('\n');
+
+  const userMsg = `Song: "${title || 'Unknown'}" by ${artist || 'Unknown'}\n\nLyrics:\n${cleanLyrics}`;
+  const result = await callAi([
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: userMsg }
+  ], { temperature: 0.45 });
+
+  const parsed = extractJsonObject(result.text);
+  if (parsed) {
+    return {
+      ok: true,
+      mood: String(parsed.mood || '').trim(),
+      meaning: String(parsed.meaning || '').trim(),
+      keyLines: Array.isArray(parsed.keyLines) ? parsed.keyLines.slice(0, 5) : [],
+      translation: String(parsed.translation || '').trim(),
+      provider: result.provider,
+      model: result.model
+    };
+  }
+
+  return {
+    ok: true,
+    mood: '',
+    meaning: mode === 'translate' ? '' : result.text,
+    keyLines: [],
+    translation: mode === 'translate' ? result.text : '',
+    provider: result.provider,
+    model: result.model
+  };
+}
+
+async function aiDjQueue({ currentTrack, recentTracks = [], mood = '', count = 6 }) {
+  const safeCount = Math.min(12, Math.max(3, Number(count) || 6));
+  const contextLines = [];
+  if (currentTrack?.title) {
+    contextLines.push(`Currently Playing: "${currentTrack.title}" by ${currentTrack.artist || 'Unknown'}`);
+  }
+  if (recentTracks.length > 0) {
+    contextLines.push(`Recently Played (avoid repeating): ${recentTracks.slice(0, 10).map(t => `"${t.title}" - ${t.artist || ''}`).join(', ')}`);
+  }
+  if (mood) {
+    contextLines.push(`Requested DJ Vibe/Mood: ${mood}`);
+  }
+
+  const systemPrompt = [
+    'You are OpenTune AI DJ. Queue seamless next tracks that flow smoothly in energy, tempo, and vibe.',
+    contextLines.join('\n'),
+    `Pick exactly ${safeCount} real songs that are NOT already in the recently played list.`,
+    'Respond with valid JSON ONLY (no markdown fences):',
+    '{"djIntro":"1 fun short DJ host line about this transition","tracks":[{"title":"Exact Song Name","artist":"Artist Name","reason":"short transition/vibe note"}]}'
+  ].join('\n');
+
+  const result = await callAi([
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: mood ? `Keep the vibe: ${mood}` : 'Pick the best next songs to keep the flow going.' }
+  ], { temperature: 0.8 });
+
+  const parsed = extractJsonObject(result.text);
+  if (!parsed || !Array.isArray(parsed.tracks) || parsed.tracks.length === 0) {
+    throw new Error('AI DJ could not generate queue picks right now.');
+  }
+
+  return {
+    ok: true,
+    djIntro: String(parsed.djIntro || 'Transitioning into your next set.').trim(),
+    tracks: parsed.tracks
+      .filter(t => t && t.title)
+      .slice(0, safeCount)
+      .map(t => ({
+        title: String(t.title).trim(),
+        artist: String(t.artist || '').trim(),
+        reason: String(t.reason || '').trim()
+      })),
+    provider: result.provider,
+    model: result.model
+  };
+}
+
+async function listModels(configOverride = null) {
+  const cfg = configOverride ? { ...getConfig(), ...configOverride } : getConfig();
+  const provider = cfg.provider || 'pollinations';
+  const apiKey = (cfg.apiKey && !cfg.apiKey.includes('••••')) ? cfg.apiKey.trim() : getConfig().apiKey;
+
+  if (provider === 'pollinations') {
+    const res = await fetch('https://text.pollinations.ai/models');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const arr = Array.isArray(data) ? data : [data];
+    const models = arr.filter(m => m && m.name).map(m => ({
+      id: m.name,
+      label: m.description ? `${m.name} — ${m.description.slice(0, 48)}` : m.name
+    }));
+    return { ok: true, provider, models };
+  }
+
+  if (provider === 'gemini') {
+    if (!apiKey) throw new Error('Enter your Google AI Studio API key first (or Save it), then click Fetch Models.');
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status}: ${txt.slice(0, 160)}`);
+    }
+    const data = await res.json();
+    const list = Array.isArray(data?.models) ? data.models : [];
+    const models = list
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => {
+        const id = String(m.name || '').replace(/^models\//, '');
+        const label = m.displayName ? `${m.displayName} (${id})` : id;
+        return { id, label };
+      })
+      .filter(m => m.id && !/embedding|imagen|veo|tts|aqa/i.test(m.id));
+    return { ok: true, provider, models };
+  }
+
+  if (provider === 'groq') {
+    if (!apiKey) throw new Error('Enter your Groq API key first, then click Fetch Models.');
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${apiKey}` }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const models = (Array.isArray(data?.data) ? data.data : [])
+      .filter(m => m?.id)
+      .map(m => ({ id: m.id, label: m.id }));
+    return { ok: true, provider, models };
+  }
+
+  if (provider === 'openrouter') {
+    const res = await fetch('https://openrouter.ai/api/v1/models', {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data?.data) ? data.data : [];
+    const free = list.filter(m => String(m?.id || '').endsWith(':free'));
+    const chosen = free.length > 0 ? free : list.slice(0, 50);
+    const models = chosen.map(m => ({
+      id: m.id,
+      label: m.name ? `${m.name} (${m.id})` : m.id
+    }));
+    return { ok: true, provider, models };
+  }
+
+  if (provider === 'custom' && cfg.customEndpoint) {
+    const modelsUrl = cfg.customEndpoint.replace(/\/chat\/completions\/?$/i, '/models');
+    const res = await fetch(modelsUrl, {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const models = (Array.isArray(data?.data) ? data.data : [])
+      .filter(m => m?.id)
+      .map(m => ({ id: m.id, label: m.id }));
+    return { ok: true, provider, models };
+  }
+
+  throw new Error('Could not fetch models for this provider.');
+}
+
+async function testConnection(configOverride = null) {
+  const start = Date.now();
+  const result = await callAi(
+    [{ role: 'user', content: 'Reply with just: OK' }],
+    { configOverride, temperature: 0, timeoutMs: 15000, isTest: true }
+  );
+  return {
+    ok: true,
+    reply: result.text.slice(0, 60),
+    provider: result.provider,
+    model: result.model,
+    latencyMs: Date.now() - start
+  };
+}
+
+module.exports = {
+  PROVIDERS,
+  initAi,
+  getConfig,
+  getPublicConfig,
+  saveConfig,
+  chat,
+  generatePlaylist,
+  analyzeLyrics,
+  aiDjQueue,
+  listModels,
+  testConnection
+};

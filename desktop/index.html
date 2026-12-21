@@ -162,6 +162,7 @@
           <m3e-nav-item class="nav-item" data-view="playlists" title="Playlists" aria-label="Playlists"><svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z" /></svg><span class="nav-label">Playlists</span></m3e-nav-item>
           <m3e-nav-item class="nav-item" data-view="history" title="History" aria-label="History"><svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z" /></svg><span class="nav-label">History</span></m3e-nav-item>
           <m3e-nav-item class="nav-item" data-view="stats" title="Stats & Insights" aria-label="Stats & Insights"><svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z" /></svg><span class="nav-label">Stats & Insights</span></m3e-nav-item>
+          <m3e-nav-item class="nav-item" data-view="ai" title="OpenTune AI" aria-label="OpenTune AI"><svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z" /></svg><span class="nav-label">OpenTune AI</span></m3e-nav-item>
           <m3e-nav-item class="nav-item" data-view="settings" title="Settings" aria-label="Settings"><svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" /></svg><span class="nav-label">Settings</span></m3e-nav-item>
         </m3e-nav-rail>
           <div id="rustle-sidebar-playlists" class="rustle-sidebar-playlists">
@@ -1003,6 +1004,110 @@
             </thead>
             <tbody id="stats-songs-list"></tbody>
           </table>
+        </section>
+
+        <!-- View: OpenTune AI -->
+        <section id="view-ai" class="view-section">
+          <div class="ai-header">
+            <div>
+              <h1 class="ai-title">OpenTune AI</h1>
+              <p class="ai-subtitle">Smart music assistant, playlist curator, lyrics explainer &amp; AI DJ</p>
+            </div>
+            <div class="ai-header-actions">
+              <button type="button" id="ai-wake-toggle-btn" class="ai-voice-pill" title="Toggle hands-free wake word ('Hey OpenTune')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+                <span id="ai-wake-toggle-label">Wake Word Off</span>
+              </button>
+              <button type="button" id="ai-tts-toggle-btn" class="ai-voice-pill active" title="Toggle AI spoken voice replies">
+                <span id="ai-tts-toggle-label">Voice Reply On</span>
+              </button>
+              <span id="ai-provider-badge" class="ai-pill-tag">Free Cloud • No Key</span>
+              <button type="button" id="ai-open-settings-btn" class="ai-secondary-btn">AI Settings</button>
+            </div>
+          </div>
+
+          <div class="ai-tabs">
+            <button type="button" class="ai-tab-btn active" data-ai-tab="chat">Assistant Chat</button>
+            <button type="button" class="ai-tab-btn" data-ai-tab="playlist">Playlist Generator</button>
+            <button type="button" class="ai-tab-btn" data-ai-tab="lyrics">Lyrics AI</button>
+            <button type="button" class="ai-tab-btn" data-ai-tab="dj">AI DJ Queue</button>
+          </div>
+
+          <!-- Tab: Chat -->
+          <div id="ai-panel-chat" class="ai-tab-panel active">
+            <div id="ai-chat-messages" class="ai-chat-messages"></div>
+            <div class="ai-chat-composer">
+              <button type="button" id="ai-mic-btn" class="ai-mic-btn" title="Speak a command or question">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+              </button>
+              <input id="ai-chat-input" type="text" placeholder="Ask or say &quot;Hey OpenTune, play Starboy&quot; or &quot;play my gym playlist&quot;..." autocomplete="off">
+              <button type="button" id="ai-chat-clear-btn" class="ai-secondary-btn">Clear</button>
+              <button type="button" id="ai-chat-send-btn" class="ai-primary-btn">Send</button>
+            </div>
+            <div id="ai-voice-status" class="ai-voice-status" hidden></div>
+          </div>
+
+          <!-- Tab: Playlist Generator -->
+          <div id="ai-panel-playlist" class="ai-tab-panel">
+            <div class="ai-tool-card">
+              <label for="ai-pl-prompt" class="ai-label">Describe your ideal playlist</label>
+              <textarea id="ai-pl-prompt" rows="3" placeholder="e.g., Sunset road trip through the mountains with indie pop, warm synths, and nostalgic anthems"></textarea>
+              <div class="ai-tool-row">
+                <label class="ai-inline-field">Tracks:
+                  <select id="ai-pl-count">
+                    <option value="8">8 songs</option>
+                    <option value="12" selected>12 songs</option>
+                    <option value="16">16 songs</option>
+                    <option value="20">20 songs</option>
+                  </select>
+                </label>
+                <button type="button" id="ai-pl-generate-btn" class="ai-primary-btn">Generate Playlist</button>
+              </div>
+            </div>
+            <div id="ai-pl-result" class="ai-result-area"></div>
+          </div>
+
+          <!-- Tab: Lyrics AI -->
+          <div id="ai-panel-lyrics" class="ai-tab-panel">
+            <div class="ai-tool-card">
+              <div id="ai-lyrics-track-banner" class="ai-context-banner">Play any song to explain or translate its lyrics.</div>
+              <div class="ai-tool-row">
+                <label class="ai-inline-field">Translate to:
+                  <select id="ai-lyrics-lang">
+                    <option value="English" selected>English</option>
+                    <option value="Hindi">Hindi</option>
+                    <option value="Hinglish">Hinglish</option>
+                    <option value="Spanish">Spanish</option>
+                    <option value="Japanese">Japanese</option>
+                    <option value="Korean">Korean</option>
+                    <option value="French">French</option>
+                    <option value="German">German</option>
+                    <option value="Arabic">Arabic</option>
+                  </select>
+                </label>
+                <div class="ai-pl-actions">
+                  <button type="button" id="ai-lyrics-explain-btn" class="ai-secondary-btn">Explain Meaning</button>
+                  <button type="button" id="ai-lyrics-translate-btn" class="ai-secondary-btn">Translate</button>
+                  <button type="button" id="ai-lyrics-both-btn" class="ai-primary-btn">Explain + Translate</button>
+                </div>
+              </div>
+            </div>
+            <div id="ai-lyrics-result" class="ai-result-area"></div>
+          </div>
+
+          <!-- Tab: AI DJ Queue -->
+          <div id="ai-panel-dj" class="ai-tab-panel">
+            <div class="ai-tool-card">
+              <div id="ai-dj-track-banner" class="ai-context-banner">No track playing yet — pick a vibe below and AI DJ will build your set!</div>
+              <label for="ai-dj-mood" class="ai-label">Optional vibe / energy direction</label>
+              <input id="ai-dj-mood" type="text" placeholder="e.g., smoothly build energy, chill down, late night acoustic, party hype...">
+              <div class="ai-tool-row">
+                <span class="ai-hint">AI DJ reads your current song and history to avoid repeats.</span>
+                <button type="button" id="ai-dj-run-btn" class="ai-primary-btn">Mix Next Queue</button>
+              </div>
+            </div>
+            <div id="ai-dj-result" class="ai-result-area"></div>
+          </div>
         </section>
 
         <!-- View: Settings Hub -->
@@ -1946,6 +2051,92 @@
                   <label class="aod-check-pill"><m3e-checkbox id="setting-aod-show-time" checked></m3e-checkbox><span>Time</span></label>
                   <label class="aod-check-pill"><m3e-checkbox id="setting-aod-show-progress" checked></m3e-checkbox><span>Progress</span></label>
                   <label class="aod-check-pill"><m3e-checkbox id="setting-aod-show-controls" checked></m3e-checkbox><span>Controls</span></label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Group: OpenTune AI -->
+            <div id="ai-settings-group" class="settings-group" data-cat="ai">
+              <div class="settings-group-header">
+                <span class="settings-icon-badge bento-blue"><svg viewBox="0 0 24 24">
+                    <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z" />
+                  </svg></span>
+                <div class="settings-group-title">OpenTune AI Assistant &amp; Providers</div>
+              </div>
+              <div class="ai-settings-body">
+                <p id="ai-setting-hint" class="ai-hint">Free cloud AI — works immediately with no API key and does not require your PC to stay on.</p>
+                <div class="ai-settings-grid">
+                  <label class="ai-setting-field">
+                    <span>Provider</span>
+                    <select id="ai-setting-provider" class="ai-select">
+                      <option value="pollinations">Pollinations AI (Free • No Key)</option>
+                      <option value="groq">Groq (Free Tier • Fast)</option>
+                      <option value="gemini">Google Gemini (Free Tier)</option>
+                      <option value="openrouter">OpenRouter (Free Models)</option>
+                      <option value="custom">Custom OpenAI Endpoint</option>
+                    </select>
+                  </label>
+                  <label class="ai-setting-field">
+                    <span>Model</span>
+                    <input id="ai-setting-model" type="text" placeholder="gemini-3.1-flash-lite-preview">
+                  </label>
+                  <label id="ai-setting-model-picker-row" class="ai-setting-field" style="display:none;">
+                    <span>Available Models (Fetched from API)</span>
+                    <select id="ai-setting-model-select" class="ai-select"></select>
+                  </label>
+                  <label id="ai-setting-key-row" class="ai-setting-field" style="display:none;">
+                    <span>API Key (Free Tier)</span>
+                    <input id="ai-setting-key" type="password" placeholder="Paste your free API key">
+                  </label>
+                  <label id="ai-setting-endpoint-row" class="ai-setting-field" style="display:none;">
+                    <span>Custom Endpoint URL</span>
+                    <input id="ai-setting-endpoint" type="text" placeholder="https://api.example.com/v1/chat/completions">
+                  </label>
+                  <label class="ai-setting-field">
+                    <span>Default Lyrics Translation Language</span>
+                    <select id="ai-setting-lang" class="ai-select">
+                      <option value="English">English</option>
+                      <option value="Hindi">Hindi</option>
+                      <option value="Hinglish">Hinglish</option>
+                      <option value="Spanish">Spanish</option>
+                      <option value="Japanese">Japanese</option>
+                      <option value="Korean">Korean</option>
+                      <option value="French">French</option>
+                      <option value="German">German</option>
+                      <option value="Arabic">Arabic</option>
+                    </select>
+                  </label>
+                  <label class="ai-setting-field">
+                    <span>Voice Wake Phrase</span>
+                    <input id="ai-setting-wake-phrase" type="text" placeholder="hey opentune">
+                  </label>
+                  <label class="ai-setting-field">
+                    <span>Microphone Input</span>
+                    <select id="ai-setting-mic" class="ai-select">
+                      <option value="">Auto (System Default)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="ai-key-guide">
+                  <div class="ai-key-guide-title">How to get a FREE API Key (No Credit Card • No PC Server Needed)</div>
+                  <ol class="ai-key-guide-steps">
+                    <li>Pick a provider:
+                      <button type="button" class="ai-link-btn" data-external-url="https://console.groq.com/keys">Groq (Recommended &amp; Fastest)</button> •
+                      <button type="button" class="ai-link-btn" data-external-url="https://aistudio.google.com/apikey">Google Gemini</button> •
+                      <button type="button" class="ai-link-btn" data-external-url="https://openrouter.ai/keys">OpenRouter</button>
+                    </li>
+                    <li>Sign in with Google/GitHub → click <strong>Create API Key</strong> → copy the key.</li>
+                    <li>Select that provider above, paste the key, click <strong>Save AI Settings</strong>, then <strong>Test Connection</strong>.</li>
+                    <li><strong>Recommended free Gemini model:</strong> <code>gemini-3.1-flash-lite-preview</code> (fast &amp; reliable on AI Studio free tier — set automatically when you pick Google Gemini).</li>
+                  </ol>
+                </div>
+
+                <div class="ai-settings-actions">
+                  <button type="button" id="ai-setting-fetch-models-btn" class="ai-secondary-btn">Fetch Models</button>
+                  <button type="button" id="ai-setting-test-btn" class="ai-secondary-btn">Test Connection</button>
+                  <button type="button" id="ai-setting-save-btn" class="ai-primary-btn">Save AI Settings</button>
+                  <span id="ai-setting-test-status" class="ai-hint"></span>
                 </div>
               </div>
             </div>
@@ -3075,6 +3266,12 @@
           <div id="np-lyrics-content" class="lyrics-container">
             <div class="lyrics-empty">No lyrics loaded for this track.</div>
           </div>
+          <m3e-button id="np-lyrics-ai-btn" class="lyrics-resync-pill np-lyrics-ai-pill" type="button" title="Explain or translate lyrics with OpenTune AI" variant="tonal" size="extra-small">
+            <svg slot="icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z"/>
+            </svg>
+            AI Explain
+          </m3e-button>
           <m3e-button id="np-best-part-btn" class="lyrics-resync-pill" type="button" style="display: none; right: 126px;" title="Jump to chorus / best part of the song" variant="tonal" size="extra-small">
             <svg slot="icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12 2l2.4 7.4h7.6l-6 4.6 2.3 7-6.3-4.6-6.3 4.6 2.3-7-6-4.6h7.6z"/>
@@ -3094,6 +3291,7 @@
             <span id="np-queue-count" style="font-size: 0.84rem; font-weight: 600; color: var(--text-secondary);">Up
               Next</span>
             <div class="np-queue-header-actions">
+              <m3e-button id="np-btn-ai-dj" class="btn-subtle btn-compact" title="AI DJ: queue cohesive next songs automatically" variant="tonal" size="extra-small">AI DJ</m3e-button>
               <m3e-button id="np-btn-edit-queue" class="btn-subtle btn-compact" title="Reorder or drag songs in Up Next" variant="tonal" size="extra-small">Edit Order</m3e-button>
               <m3e-button id="np-btn-shuffle-queue" class="btn-subtle btn-compact" title="Shuffle remaining queue" variant="tonal" size="extra-small">Shuffle</m3e-button>
               <m3e-button id="np-btn-toggle-played-queue" class="btn-subtle btn-compact" style="display: none;" title="Show or hide previously played songs" variant="tonal" size="extra-small">Played</m3e-button>
@@ -3249,6 +3447,43 @@
               </svg>
               <span>Stats & Info</span>
             </m3e-button>
+            <m3e-button id="np-btn-ask-ai" class="np-action-pill np-ai-pill" type="button" title="Ask AI or run instant voice/offline commands" variant="tonal" size="small">
+              <svg slot="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z"/>
+              </svg>
+              <span>Ask AI</span>
+            </m3e-button>
+            <m3e-button id="np-btn-voice-cmd" class="np-action-pill np-ai-pill" type="button" title="Speak a command (works offline for playback, queue &amp; volume)" variant="tonal" size="small">
+              <svg slot="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
+              </svg>
+              <span>Voice</span>
+            </m3e-button>
+          </div>
+
+          <!-- Inline Now Playing Quick AI Command Bar -->
+          <div id="np-ai-bar" class="np-ai-bar" hidden>
+            <div class="np-ai-bar-head">
+              <span class="np-ai-bar-title">OpenTune AI • Quick Control</span>
+              <span id="np-ai-net-pill" class="ai-pill-tag">Online</span>
+              <button type="button" id="np-ai-bar-close" class="np-ai-close" aria-label="Close">✕</button>
+            </div>
+            <div class="np-ai-bar-chips">
+              <button type="button" class="ai-prompt-chip" data-np-cmd="next song">Next</button>
+              <button type="button" class="ai-prompt-chip" data-np-cmd="shuffle queue">Shuffle Queue</button>
+              <button type="button" class="ai-prompt-chip" data-np-cmd="volume 50">Vol 50%</button>
+              <button type="button" class="ai-prompt-chip" data-np-cmd="repeat one">Repeat 1</button>
+              <button type="button" class="ai-prompt-chip" data-np-cmd="what is next">What's Next</button>
+              <button type="button" class="ai-prompt-chip" data-np-cmd="like this song">Like</button>
+            </div>
+            <div class="np-ai-bar-row">
+              <button type="button" id="np-ai-bar-mic" class="ai-mic-btn" title="Speak command (offline-ready)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+              </button>
+              <input id="np-ai-bar-input" type="text" placeholder="e.g., next song, volume 40, shuffle queue, seek forward 30, play Starboy..." autocomplete="off">
+              <button type="button" id="np-ai-bar-send" class="ai-primary-btn">Run</button>
+            </div>
+            <div id="np-ai-bar-reply" class="np-ai-bar-reply" hidden></div>
           </div>
         </div>
       </div>
@@ -3609,12 +3844,27 @@
 
     <!-- Native HTML5 Audio Engine -->
     <audio id="audio-player" preload="auto"></audio>
+
+    <!-- Gemini-style Floating Wake Word Mic Overlay -->
+    <div id="ai-floating-voice-overlay" class="ai-floating-voice-overlay" hidden>
+      <div class="ai-floating-voice-card" id="ai-floating-voice-card">
+        <div class="ai-floating-orb">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        </div>
+        <div class="ai-floating-voice-copy">
+          <div id="ai-floating-voice-title" class="ai-floating-voice-title">OpenTune AI • Listening...</div>
+          <div id="ai-floating-voice-text" class="ai-floating-voice-text">Yes? I'm listening...</div>
+        </div>
+        <button type="button" id="ai-floating-voice-close" class="np-ai-close" aria-label="Close">✕</button>
+      </div>
+    </div>
   </div>
 
   </m3e-theme>
 
   <script src="ui/m3e.bundle.js"></script>
   <script src="renderer.js"></script>
+  <script src="ai-ui.js"></script>
   <script src="ui/opentune-ui.js"></script>
 
   <script>
