@@ -945,9 +945,10 @@ body[data-player-bg="coloring"] .np-bg-glow { opacity: 0.9; filter: blur(70px); 
   width: min(520px, 100%);
   height: 100%;
   max-height: 100dvh;
+  overflow: hidden;
   border-radius: 0;
   border: none;
-  padding: calc(10px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
+  padding: calc(10px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
   background: linear-gradient(180deg, var(--surface-strong) 0%, var(--bg) 42%, var(--bg) 100%);
 }
 @media (min-width: 560px) {
@@ -996,7 +997,18 @@ body[data-player-bg="coloring"] .np-bg-glow { opacity: 0.9; filter: blur(70px); 
 
 /* Settings */
 .settings-sheet-card { max-height: 92dvh; padding-bottom: calc(20px + var(--safe-bottom)); }
-.settings-scroll { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-right: 2px; }
+.settings-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+  padding-bottom: 18px;
+}
 .settings-group-label { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); padding: 8px 6px 0; }
 .settings-group-card {
   background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border);
