@@ -1573,6 +1573,13 @@ export function PlayerProvider({ children }) {
     setDownloadQueue((prev) => prev.filter((it) => it.status === 'downloading' || it.status === 'queued'));
   }, []);
 
+  const retryFailedDownloads = useCallback(() => {
+    setDownloadQueue((prev) =>
+      prev.map((it) => (it.status === 'error' ? { ...it, status: 'queued', progress: 0 } : it))
+    );
+    setTimeout(runDownloadWorker, 0);
+  }, [runDownloadWorker]);
+
   const value = {
     activeView, setActiveView, activePlaylistId, setActivePlaylistId, navigate,
     goBack, goForward, canGoBack: navState.idx > 0, canGoForward: navState.idx < navState.maxIdx,
@@ -1580,7 +1587,7 @@ export function PlayerProvider({ children }) {
     settingsOpen, setSettingsOpen,
     loginOpen, setLoginOpen,
     toastMsg, toast, online, offlineMode, setOfflineMode, offlineTracks, removeOfflineTrack,
-    downloadQueue, enqueueDownload, downloadPlaylist, clearDownloadQueue,
+    downloadQueue, enqueueDownload, downloadPlaylist, clearDownloadQueue, retryFailedDownloads,
     queue, queueIndex, currentTrack, isPlaying, isShuffle, setIsShuffle, repeatMode, cycleRepeat,
     currentTime, duration, seekTo,
     currentVideoId, setCurrentVideoId,

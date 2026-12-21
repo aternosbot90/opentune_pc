@@ -426,7 +426,7 @@ async function fetchBlobWithProgress(url, onProgress, timeoutMs = 25000) {
 async function fetchChunkedProxy(track, quality, onProgress) {
   const metaRes = await fetch(
     `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${quality}`,
-    { signal: AbortSignal.timeout(10000) }
+    { signal: AbortSignal.timeout(15000) }
   );
   if (!metaRes.ok) throw new Error(`Meta HTTP ${metaRes.status}`);
   const meta = await metaRes.json();
@@ -439,7 +439,10 @@ async function fetchChunkedProxy(track, quality, onProgress) {
   } catch {}
 
   const total = Number(meta.contentLength || 0);
-  const baseProxy = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${quality}&proxy=1`;
+  const uParam = /^https:\/\/[a-z0-9.-]+\.(googlevideo\.com|saavncdn\.com)\//i.test(meta.url)
+    ? `&u=${encodeURIComponent(meta.url)}`
+    : '';
+  const baseProxy = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${quality}&proxy=1${uParam}`;
 
   if (total > 0 && total <= 3400000) {
     const single = await fetchBlobWithProgress(baseProxy, onProgress, 20000);
@@ -493,10 +496,12 @@ export async function downloadTrack(track, onToast, onProgress) {
   onToast?.(`Downloading ${track.title}...`);
   try {
     let blob = null;
-    try {
-      const b = await fetchChunkedProxy(track, 'low', onProgress);
-      if (b && b.size > 4096) blob = b;
-    } catch {}
+    for (let attempt = 0; attempt < 2 && !blob; attempt++) {
+      try {
+        const b = await fetchChunkedProxy(track, 'low', onProgress);
+        if (b && b.size > 4096) blob = b;
+      } catch {}
+    }
 
     if (!blob) {
       try {

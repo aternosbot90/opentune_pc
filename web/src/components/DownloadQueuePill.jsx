@@ -4,12 +4,13 @@ import { CheckCircle2, ChevronDown, ChevronUp, Download, Loader2, X, AlertCircle
 import { usePlayer } from '../context/PlayerContext';
 
 export default function DownloadQueuePill() {
-  const { downloadQueue, clearDownloadQueue } = usePlayer();
+  const { downloadQueue, clearDownloadQueue, retryFailedDownloads } = usePlayer();
   const [expanded, setExpanded] = useState(false);
 
   if (!downloadQueue.length) return null;
 
   const doneCount = downloadQueue.filter((d) => d.status === 'done').length;
+  const errCount = downloadQueue.filter((d) => d.status === 'error').length;
   const activeCount = downloadQueue.filter((d) => d.status === 'downloading' || d.status === 'queued').length;
   const totalPct = Math.round(
     downloadQueue.reduce((acc, d) => acc + (d.status === 'done' ? 100 : d.progress || 0), 0) / downloadQueue.length
@@ -30,13 +31,24 @@ export default function DownloadQueuePill() {
               <strong style={{ fontSize: '0.9rem' }}>
                 Downloads ({doneCount}/{downloadQueue.length})
               </strong>
-              <button
-                type="button"
-                className="pill-btn compact-pill"
-                onClick={() => { clearDownloadQueue(); setExpanded(false); }}
-              >
-                <X size={13} /> Clear
-              </button>
+              <div className="btn-row">
+                {errCount > 0 && (
+                  <button
+                    type="button"
+                    className="pill-btn compact-pill"
+                    onClick={retryFailedDownloads}
+                  >
+                    Retry ({errCount})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="pill-btn compact-pill"
+                  onClick={() => { clearDownloadQueue(); setExpanded(false); }}
+                >
+                  <X size={13} /> Clear
+                </button>
+              </div>
             </div>
             <div className="dl-queue-list">
               {downloadQueue.map((item) => (

@@ -183,12 +183,16 @@ module.exports = async (req, res) => {
   const title = String(req.query?.title || '').trim();
   const artist = String(req.query?.artist || '').trim();
   const quality = String(req.query?.quality || 'auto').trim();
+  const directUrl = String(req.query?.u || '').trim();
   const proxy = req.query?.proxy === '1';
-  if (!videoId && !title) return res.status(400).json({ ok: false, error: 'Missing id' });
+  if (!videoId && !title && !directUrl) return res.status(400).json({ ok: false, error: 'Missing id' });
 
   try {
     let stream = null;
-    if (videoId) {
+    if (proxy && directUrl && /^https:\/\/[a-z0-9.-]+\.(googlevideo\.com|saavncdn\.com)\//i.test(directUrl)) {
+      stream = { url: directUrl, mimeType: 'audio/mp4', source: 'direct' };
+    }
+    if (!stream?.url && videoId) {
       stream =
         (await resolveFromYoutubeJs(videoId, quality).catch(() => null)) ||
         (await resolveFromInnerTube(videoId, quality).catch(() => null)) ||
