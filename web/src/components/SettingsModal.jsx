@@ -5,8 +5,10 @@ import {
   ChevronRight,
   CloudUpload,
   Database,
+  FlaskConical,
   Globe,
   Info,
+  Moon,
   Palette,
   Play,
   RotateCw,
@@ -18,6 +20,9 @@ import {
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import {
+  COUNTRIES,
+  EQ_PRESETS,
+  LYRICS_ANIM_STYLES,
   LYRICS_PROVIDERS,
   PLAYER_BGS,
   PLAYER_STYLES,
@@ -32,11 +37,14 @@ const SUBPAGE_TITLES = {
   main: 'Settings',
   appearance: 'Appearance',
   player: 'Player and audio',
+  content: 'Content & Lyrics',
   account: 'Account & Sync',
   privacy: 'Privacy',
   storage: 'Storage',
   backup: 'Backup and restore',
   ai: 'OpenTune AI & Voice',
+  experimental: 'Experimental Settings',
+  updates: 'Updates',
   about: 'About',
 };
 
@@ -55,6 +63,9 @@ export default function SettingsModal() {
     syncYtPlaylists,
     importYtPlaylist,
     importSpotify,
+    sleepEndAt,
+    sleepMinutesLeft,
+    startSleepTimer,
     liked,
     playlists,
     recent,
@@ -122,7 +133,7 @@ export default function SettingsModal() {
           Icon: Palette,
           title: 'Appearance',
           subtitle: THEMES.find((t) => t.id === prefs.theme)?.label || 'Dark theme',
-          keywords: 'theme palette player design style seekbar slider liquid glass',
+          keywords: 'theme palette player design style seekbar slider liquid glass blur corner radius',
         },
       ],
     },
@@ -133,12 +144,19 @@ export default function SettingsModal() {
           id: 'player',
           Icon: Play,
           title: 'Player and audio',
-          subtitle: `Speed ${prefs.speed}x • ${prefs.lyricsProvider}`,
-          keywords: 'audio speed playback lyrics lrclib netease kugou offset',
+          subtitle: `Audio quality • ${prefs.speed}x • EQ: ${prefs.eqPreset}`,
+          keywords: 'audio quality speed playback equalizer sleep timer skip silence',
+        },
+        {
+          id: 'content',
+          Icon: Globe,
+          title: 'Content',
+          subtitle: `Default content language (${prefs.contentCountry}) & Lyrics`,
+          keywords: 'content language country explicit video lyrics lrclib netease kugou animation',
         },
         {
           id: 'account',
-          Icon: Globe,
+          Icon: User,
           title: 'Account & Sync',
           subtitle: accountName ? `Signed in as ${accountName}` : ytCookie ? 'Synced via cookie' : 'YouTube Music & Spotify',
           keywords: 'account login cookie youtube music spotify import sync',
@@ -164,7 +182,7 @@ export default function SettingsModal() {
           id: 'storage',
           Icon: Database,
           title: 'Storage',
-          subtitle: `${recent.length} history • ${playlists.length} playlists`,
+          subtitle: 'Cache',
           keywords: 'storage cache clear',
         },
         {
@@ -192,11 +210,18 @@ export default function SettingsModal() {
       label: 'SYSTEM & ABOUT',
       items: [
         {
-          id: 'about',
+          id: 'experimental',
+          Icon: FlaskConical,
+          title: 'Experimental Settings',
+          subtitle: 'Misc',
+          keywords: 'experimental codec seek extra seconds',
+        },
+        {
+          id: 'updates',
           Icon: RotateCw,
           title: 'Updates',
           subtitle: '3.1.28',
-          keywords: 'updates version',
+          keywords: 'updates changelog version',
         },
         {
           id: 'about',
@@ -293,6 +318,24 @@ export default function SettingsModal() {
                     transition={{ duration: 0.16 }}
                     className="stack"
                   >
+                    {/* Quick Actions Row matching Android SettingsQuickActions */}
+                    {!q && (
+                      <div className="settings-quick-row">
+                        <button type="button" className="squick-btn" onClick={() => setPage('account')}>
+                          <User size={18} /><span>Account</span>
+                        </button>
+                        <button type="button" className="squick-btn" onClick={() => setPage('appearance')}>
+                          <Palette size={18} /><span>Theme</span>
+                        </button>
+                        <button type="button" className="squick-btn" onClick={() => setPage('player')}>
+                          <Play size={18} /><span>Player</span>
+                        </button>
+                        <button type="button" className="squick-btn" onClick={() => setPage('backup')}>
+                          <CloudUpload size={18} /><span>Backup</span>
+                        </button>
+                      </div>
+                    )}
+
                     {filteredGroups.map((g) => (
                       <div key={g.label} className="android-sgroup-wrap">
                         <div className="android-sgroup-label">{g.label}</div>
@@ -384,13 +427,32 @@ export default function SettingsModal() {
                         className="native-slider"
                       />
                     </label>
+                    <label className="field-group">
+                      <span>Blur Radius ({prefs.blurRadius}px)</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="48"
+                        value={prefs.blurRadius}
+                        onChange={(e) => updatePref('blurRadius', Number(e.target.value))}
+                        className="native-slider"
+                      />
+                    </label>
+                    <label className="toggle-row">
+                      <span>Disable Blur Effects</span>
+                      <input type="checkbox" checked={prefs.disableBlur} onChange={(e) => updatePref('disableBlur', e.target.checked)} />
+                    </label>
+                    <label className="toggle-row">
+                      <span>Liquid Glass Surfaces</span>
+                      <input type="checkbox" checked={prefs.liquidGlass} onChange={(e) => updatePref('liquidGlass', e.target.checked)} />
+                    </label>
                     <label className="toggle-row">
                       <span>Apple Cover Motion Animation</span>
                       <input type="checkbox" checked={prefs.coverAnim} onChange={(e) => updatePref('coverAnim', e.target.checked)} />
                     </label>
                     <label className="toggle-row">
-                      <span>Liquid Glass Blur Surfaces</span>
-                      <input type="checkbox" checked={prefs.liquidGlass} onChange={(e) => updatePref('liquidGlass', e.target.checked)} />
+                      <span>Show Home Category Chips</span>
+                      <input type="checkbox" checked={prefs.showHomeChips} onChange={(e) => updatePref('showHomeChips', e.target.checked)} />
                     </label>
                   </motion.div>
                 )}
@@ -405,8 +467,17 @@ export default function SettingsModal() {
                     className="android-sgroup-card pad stack"
                   >
                     <label className="field-group">
+                      <span>Audio Quality</span>
+                      <select value={prefs.audioQuality} onChange={(e) => updatePref('audioQuality', e.target.value)}>
+                        <option value="auto">Auto (Best Available)</option>
+                        <option value="high">High (Opus / 256kbps+)</option>
+                        <option value="low">Low (Data Saver)</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
                       <span>Playback Speed</span>
                       <select value={String(prefs.speed)} onChange={(e) => { updatePref('speed', Number(e.target.value)); toast(`Speed: ${e.target.value}x`); }}>
+                        <option value="0.5">0.5x</option>
                         <option value="0.75">0.75x</option>
                         <option value="1">1.0x (Normal)</option>
                         <option value="1.25">1.25x</option>
@@ -415,10 +486,70 @@ export default function SettingsModal() {
                       </select>
                     </label>
                     <label className="field-group">
+                      <span>Equalizer Preset</span>
+                      <select value={prefs.eqPreset} onChange={(e) => { updatePref('eqPreset', e.target.value); toast(`EQ: ${e.target.value}`); }}>
+                        {EQ_PRESETS.map((eq) => <option key={eq.id} value={eq.id}>{eq.label}</option>)}
+                      </select>
+                    </label>
+                    <div className="field-group">
+                      <span>
+                        <Moon size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                        Sleep Timer {sleepMinutesLeft > 0 ? `(${sleepMinutesLeft}m left)` : sleepEndAt === -1 ? '(End of song)' : '(Off)'}
+                      </span>
+                      <div className="btn-row wrap">
+                        {[5, 15, 30, 45, 60].map((m) => (
+                          <button key={m} type="button" className="pill-btn compact-pill" onClick={() => startSleepTimer(m)}>{m}m</button>
+                        ))}
+                        <button type="button" className="pill-btn compact-pill" onClick={() => startSleepTimer(-1)}>End</button>
+                        {sleepEndAt !== 0 && (
+                          <button type="button" className="pill-btn compact-pill active" onClick={() => startSleepTimer(0)}>Off</button>
+                        )}
+                      </div>
+                    </div>
+                    <label className="toggle-row">
+                      <span>Persistent Queue</span>
+                      <input type="checkbox" checked={prefs.persistentQueue} onChange={(e) => updatePref('persistentQueue', e.target.checked)} />
+                    </label>
+                  </motion.div>
+                )}
+
+                {page === 'content' && (
+                  <motion.div
+                    key="settings-content"
+                    initial={{ opacity: 0, x: 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    transition={{ duration: 0.16 }}
+                    className="android-sgroup-card pad stack"
+                  >
+                    <label className="field-group">
+                      <span>Content Country</span>
+                      <select value={prefs.contentCountry} onChange={(e) => updatePref('contentCountry', e.target.value)}>
+                        {COUNTRIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                      </select>
+                    </label>
+                    <label className="field-group">
                       <span>Preferred Lyrics Provider</span>
                       <select value={prefs.lyricsProvider} onChange={(e) => updatePref('lyricsProvider', e.target.value)}>
                         {LYRICS_PROVIDERS.map((lp) => <option key={lp.id} value={lp.id}>{lp.label}</option>)}
                       </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Lyrics Animation Style</span>
+                      <select value={prefs.lyricsAnimStyle} onChange={(e) => updatePref('lyricsAnimStyle', e.target.value)}>
+                        {LYRICS_ANIM_STYLES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Lyrics Font Size ({prefs.lyricsFontSize}px)</span>
+                      <input
+                        type="range"
+                        min="16"
+                        max="28"
+                        value={prefs.lyricsFontSize}
+                        onChange={(e) => updatePref('lyricsFontSize', Number(e.target.value))}
+                        className="native-slider"
+                      />
                     </label>
                     <label className="field-group">
                       <span>Lyrics Sync Offset ({Number(prefs.lyricsOffset).toFixed(1)}s)</span>
@@ -431,6 +562,10 @@ export default function SettingsModal() {
                         onChange={(e) => updatePref('lyricsOffset', Number(e.target.value))}
                         className="native-slider"
                       />
+                    </label>
+                    <label className="toggle-row">
+                      <span>Hide Explicit Songs</span>
+                      <input type="checkbox" checked={prefs.hideExplicit} onChange={(e) => updatePref('hideExplicit', e.target.checked)} />
                     </label>
                   </motion.div>
                 )}
@@ -640,6 +775,40 @@ export default function SettingsModal() {
                   </motion.div>
                 )}
 
+                {page === 'experimental' && (
+                  <motion.div
+                    key="settings-exp"
+                    initial={{ opacity: 0, x: 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    transition={{ duration: 0.16 }}
+                    className="android-sgroup-card pad stack"
+                  >
+                    <label className="toggle-row">
+                      <span>Show Codec Badge on Player</span>
+                      <input type="checkbox" checked={prefs.showCodecOnPlayer} onChange={(e) => updatePref('showCodecOnPlayer', e.target.checked)} />
+                    </label>
+                    <label className="toggle-row">
+                      <span>Seek Extra Seconds (10s Skip)</span>
+                      <input type="checkbox" checked={prefs.seekExtraSeconds} onChange={(e) => updatePref('seekExtraSeconds', e.target.checked)} />
+                    </label>
+                  </motion.div>
+                )}
+
+                {page === 'updates' && (
+                  <motion.div
+                    key="settings-updates"
+                    initial={{ opacity: 0, x: 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    transition={{ duration: 0.16 }}
+                    className="android-sgroup-card pad stack"
+                  >
+                    <strong>OpenTune Web v3.1.28</strong>
+                    <span className="muted small">Up to date • React + Framer Motion + Full YouTube Audio + Parallel Synced Lyrics</span>
+                  </motion.div>
+                )}
+
                 {page === 'about' && (
                   <motion.div
                     key="settings-about"
@@ -649,7 +818,7 @@ export default function SettingsModal() {
                     transition={{ duration: 0.16 }}
                     className="android-sgroup-card pad stack"
                   >
-                    <strong>OpenTune Web</strong>
+                    <strong>OpenTune</strong>
                     <span className="muted small">Version 3.1.28</span>
                     <span className="muted small">Built with React, Framer Motion, Material 3 Expressive styling, and multi-provider synced lyrics.</span>
                   </motion.div>

@@ -4,23 +4,32 @@ import {
   ChevronDown,
   Download,
   FileText,
+  Gauge,
   Heart,
+  Info,
   ListMusic,
+  ListPlus,
   Mic,
+  Moon,
   MoreHorizontal,
+  Palette,
   Pause,
   Play,
+  Radio,
   Repeat,
   Repeat1,
   Share2,
   Shuffle,
   SkipBack,
   SkipForward,
+  Sliders,
   Sparkles,
   Trash2,
   Video,
+  X,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import { EQ_PRESETS } from '../lib/constants';
 import { fetchLyricsData, fmtTime } from '../lib/media';
 import ArtImage from './ArtImage';
 import SeekSlider from './SeekSlider';
@@ -41,12 +50,20 @@ export default function FullPlayer() {
     queue,
     queueIndex,
     liked,
+    playlists,
     prefs,
+    updatePref,
+    sleepEndAt,
+    sleepMinutesLeft,
+    startSleepTimer,
     playTrack,
+    startRadio,
     togglePlayback,
     playNext,
     playPrev,
     toggleLike,
+    addTrackToPlaylist,
+    savePlaylist,
     clearQueue,
     downloadTrack,
     setActiveView,
@@ -56,6 +73,8 @@ export default function FullPlayer() {
   } = usePlayer();
 
   const [overlay, setOverlay] = useState('none'); // 'none' | 'lyrics' | 'queue'
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
   const [lyrics, setLyrics] = useState({ trackId: '', lines: [], plain: '', provider: '', loading: false });
   const activeLineRef = useRef(null);
 
@@ -112,6 +131,7 @@ export default function FullPlayer() {
   };
 
   const toggleOverlay = (mode) => setOverlay((prev) => (prev === mode ? 'none' : mode));
+  const openMenu = () => { setMenuSub('root'); setMenuOpen(true); };
 
   return (
     <AnimatePresence>
@@ -155,7 +175,13 @@ export default function FullPlayer() {
                   <ChevronDown size={22} />
                 </button>
                 <div className="np-topbar-center">
-                  <span className="np-topbar-label">Now Playing</span>
+                  <span className="np-topbar-label">
+                    {sleepEndAt === -1
+                      ? 'Sleep: End of song'
+                      : sleepMinutesLeft > 0
+                      ? `Sleep: ${sleepMinutesLeft}m`
+                      : 'Now Playing'}
+                  </span>
                   <span className="np-topbar-sub">{currentTrack.title}</span>
                 </div>
                 <button type="button" className="icon-btn glass-icon" aria-label="Download" onClick={() => downloadTrack(currentTrack)}>
@@ -223,7 +249,10 @@ export default function FullPlayer() {
                           </button>
                         </div>
                       </div>
-                      <div className="np-lyrics-scroll">
+                      <div
+                        className={`np-lyrics-scroll anim-${prefs.lyricsAnimStyle || 'apple'}`}
+                        style={{ '--lyric-size': `${prefs.lyricsFontSize || 20}px` }}
+                      >
                         {lyrics.loading && <div className="muted small" style={{ padding: '12px 0' }}>Fetching synced lyrics...</div>}
                         {!lyrics.loading && lyrics.lines.length > 0 && lyrics.lines.map((line, i) => {
                           const isActive = i === activeLyricIdx;
@@ -314,7 +343,7 @@ export default function FullPlayer() {
                   >
                     <Heart size={19} fill={isLiked ? 'currentColor' : 'none'} />
                   </motion.button>
-                  <motion.button type="button" whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Appearance" onClick={() => setSettingsOpen(true)}>
+                  <motion.button type="button" whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Player menu" onClick={openMenu}>
                     <MoreHorizontal size={20} />
                   </motion.button>
                 </div>
@@ -332,7 +361,11 @@ export default function FullPlayer() {
               </div>
               <div className="time-row">
                 <span>{fmtTime(currentTime)}</span>
-                <span className="quality-badge">{currentTrack.previewUrl ? 'AAC PREVIEW' : 'OPUS HQ'}</span>
+                {prefs.showCodecOnPlayer && (
+                  <span className="quality-badge">
+                    {String(currentTrack.id).startsWith('itunes_') ? 'AAC PREVIEW' : 'OPUS HQ'}
+                  </span>
+                )}
                 <span>{fmtTime(duration)}</span>
               </div>
 
@@ -409,6 +442,154 @@ export default function FullPlayer() {
                 </button>
               </div>
             </div>
+
+            {/* Android PlayerMenu Modal Sheet */}
+            <AnimatePresence>
+              {menuOpen && (
+                <motion.div
+                  className="player-menu-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={(e) => { if (e.target === e.currentTarget) setMenuOpen(false); }}
+                >
+                  <motion.div
+                    className="player-menu-sheet"
+                    initial={{ y: '100%' }}
+                    animate={{ y: 0 }}
+                    exit={{ y: '100%' }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                  >
+                    <div className="sheet-head">
+                      <strong>
+                        {menuSub === 'root' ? currentTrack.title
+                          : menuSub === 'sleep' ? 'Sleep Timer'
+                          : menuSub === 'playlist' ? 'Add to Playlist'
+                          : menuSub === 'speed' ? 'Playback & Equalizer'
+                          : 'Media Details'}
+                      </strong>
+                      <button type="button" className="icon-btn tiny" onClick={() => (menuSub === 'root' ? setMenuOpen(false) : setMenuSub('root'))}>
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    {menuSub === 'root' && (
+                      <div className="player-menu-grid">
+                        <button type="button" className="pmenu-item" onClick={() => setMenuSub('playlist')}>
+                          <ListPlus size={20} /><span>Add to playlist</span>
+                        </button>
+                        <button type="button" className="pmenu-item" onClick={() => { startRadio(currentTrack); setMenuOpen(false); }}>
+                          <Radio size={20} /><span>Start radio</span>
+                        </button>
+                        <button type="button" className="pmenu-item" onClick={() => setMenuSub('sleep')}>
+                          <Moon size={20} /><span>{sleepMinutesLeft > 0 ? `Sleep (${sleepMinutesLeft}m)` : sleepEndAt === -1 ? 'Sleep (End)' : 'Sleep timer'}</span>
+                        </button>
+                        <button type="button" className="pmenu-item" onClick={() => setMenuSub('speed')}>
+                          <Sliders size={20} /><span>Speed &amp; EQ</span>
+                        </button>
+                        <button type="button" className="pmenu-item" onClick={() => { downloadTrack(currentTrack); setMenuOpen(false); }}>
+                          <Download size={20} /><span>Download</span>
+                        </button>
+                        <button type="button" className="pmenu-item" onClick={() => { handleShare(); setMenuOpen(false); }}>
+                          <Share2 size={20} /><span>Share</span>
+                        </button>
+                        <button type="button" className="pmenu-item" onClick={() => setMenuSub('details')}>
+                          <Info size={20} /><span>Song info</span>
+                        </button>
+                        <button type="button" className="pmenu-item" onClick={() => { setMenuOpen(false); setSettingsOpen(true); }}>
+                          <Palette size={20} /><span>Appearance</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {menuSub === 'sleep' && (
+                      <div className="stack">
+                        <div className="btn-row wrap">
+                          {[5, 15, 30, 45, 60].map((m) => (
+                            <button key={m} type="button" className="pill-btn" onClick={() => { startSleepTimer(m); setMenuOpen(false); }}>
+                              {m} min
+                            </button>
+                          ))}
+                          <button type="button" className="pill-btn" onClick={() => { startSleepTimer(-1); setMenuOpen(false); }}>
+                            End of song
+                          </button>
+                          {(sleepEndAt !== 0) && (
+                            <button type="button" className="pill-btn active" onClick={() => { startSleepTimer(0); setMenuOpen(false); }}>
+                              Turn off
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {menuSub === 'playlist' && (
+                      <div className="stack" style={{ maxHeight: '42vh', overflowY: 'auto' }}>
+                        <button
+                          type="button"
+                          className="primary-btn compact"
+                          onClick={() => {
+                            const n = prompt('New playlist name:');
+                            if (n?.trim()) { savePlaylist(n.trim(), [currentTrack]); setMenuOpen(false); }
+                          }}
+                        >
+                          + Create new playlist
+                        </button>
+                        {playlists.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className="android-srow"
+                            onClick={() => { addTrackToPlaylist(p.id, currentTrack); setMenuOpen(false); }}
+                          >
+                            <ListMusic size={18} />
+                            <span className="android-srow-text">
+                              <strong>{p.name}</strong>
+                              <span>{p.tracks.length} songs</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {menuSub === 'speed' && (
+                      <div className="stack">
+                        <div className="field-group">
+                          <span>Playback Speed ({prefs.speed}x)</span>
+                          <div className="btn-row wrap">
+                            {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
+                              <button
+                                key={sp}
+                                type="button"
+                                className={`pill-btn ${prefs.speed === sp ? 'active' : ''}`}
+                                onClick={() => updatePref('speed', sp)}
+                              >
+                                <Gauge size={14} /> {sp}x
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <label className="field-group">
+                          <span>Equalizer Preset</span>
+                          <select value={prefs.eqPreset} onChange={(e) => { updatePref('eqPreset', e.target.value); toast(`EQ: ${e.target.value}`); }}>
+                            {EQ_PRESETS.map((eq) => <option key={eq.id} value={eq.id}>{eq.label}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                    )}
+
+                    {menuSub === 'details' && (
+                      <div className="stack small muted">
+                        <div><strong>Title:</strong> {currentTrack.title}</div>
+                        <div><strong>Artist:</strong> {currentTrack.artist || 'Unknown'}</div>
+                        <div><strong>Track ID:</strong> {currentTrack.id}</div>
+                        <div><strong>Duration:</strong> {fmtTime(duration)}</div>
+                        <div><strong>Stream:</strong> {String(currentTrack.id).startsWith('itunes_') ? 'Preview Fallback' : 'YouTube Full Audio'}</div>
+                      </div>
+                    )}
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         </motion.div>
       )}

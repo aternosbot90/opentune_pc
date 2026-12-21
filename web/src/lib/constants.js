@@ -8,12 +8,28 @@ export const STORAGE_KEYS = {
   speed: 'opentune_web_speed',
   playerStyle: 'opentune_web_player_style',
   playerBg: 'opentune_web_player_bg',
+  playerButtonsStyle: 'opentune_web_player_buttons_style',
   sliderStyle: 'opentune_web_slider_style',
   cornerRadius: 'opentune_web_corner_radius',
+  blurRadius: 'opentune_web_blur_radius',
+  disableBlur: 'opentune_web_disable_blur',
   coverAnim: 'opentune_web_cover_anim',
   liquidGlass: 'opentune_web_liquid_glass',
+  showHomeChips: 'opentune_web_show_home_chips',
+  audioQuality: 'opentune_web_audio_quality',
+  eqPreset: 'opentune_web_eq_preset',
+  skipSilence: 'opentune_web_skip_silence',
+  persistentQueue: 'opentune_web_persistent_queue',
+  contentCountry: 'opentune_web_content_country',
+  contentLang: 'opentune_web_content_lang',
+  hideExplicit: 'opentune_web_hide_explicit',
+  hideVideo: 'opentune_web_hide_video',
   lyricsProvider: 'opentune_web_lyrics_provider',
+  lyricsAnimStyle: 'opentune_web_lyrics_anim_style',
+  lyricsFontSize: 'opentune_web_lyrics_font_size',
   lyricsOffset: 'opentune_web_lyrics_offset',
+  showCodecOnPlayer: 'opentune_web_show_codec',
+  seekExtraSeconds: 'opentune_web_seek_extra',
   pauseHistory: 'opentune_web_pause_history',
   playCount: 'opentune_web_play_count',
   accountName: 'opentune_web_account_name',
@@ -57,17 +73,21 @@ export const THEMES = [
 ];
 
 export const PLAYER_STYLES = [
-  { id: 'v4', name: 'V4 Classic', desc: 'Squircle' },
+  { id: 'v4', name: 'V4 Classic', desc: 'Squircle (Default)' },
   { id: 'v8', name: 'V8 Apple', desc: 'Full Bleed' },
+  { id: 'v7', name: 'V7 Cinematic', desc: 'Backdrop' },
   { id: 'spotify', name: 'Spotify', desc: 'Clean' },
   { id: 'v2', name: 'V2 Pill', desc: 'Expressive' },
+  { id: 'v3', name: 'V3 Minimal', desc: 'Compact' },
 ];
 
 export const PLAYER_BGS = [
-  { id: 'glow-animated', label: 'Animated Glow (Default)' },
+  { id: 'glow-animated', label: 'Glow Animated (Default)' },
+  { id: 'glow', label: 'Glow Static' },
   { id: 'blur', label: 'Blurred Cover Art' },
   { id: 'blur-gradient', label: 'Blur + Gradient' },
   { id: 'gradient', label: 'Extracted Gradient' },
+  { id: 'coloring', label: 'Coloring' },
   { id: 'default', label: 'Solid / Pure Black' },
 ];
 
@@ -75,7 +95,17 @@ export const SLIDER_STYLES = [
   { id: 'standard', name: 'Standard', desc: 'M3 Track' },
   { id: 'wavy', name: 'Wavy', desc: 'Squiggly' },
   { id: 'thick', name: 'Thick', desc: 'Apple' },
+  { id: 'circular', name: 'Circular', desc: 'Dot Thumb' },
   { id: 'simple', name: 'Simple', desc: 'Slim' },
+];
+
+export const EQ_PRESETS = [
+  { id: 'flat', label: 'Flat (Default)' },
+  { id: 'bass', label: 'Bass Boost' },
+  { id: 'pop', label: 'Pop' },
+  { id: 'rock', label: 'Rock' },
+  { id: 'vocal', label: 'Vocal / Clear' },
+  { id: 'club', label: 'Club / Party' },
 ];
 
 export const LYRICS_PROVIDERS = [
@@ -84,6 +114,23 @@ export const LYRICS_PROVIDERS = [
   { id: 'netease', label: 'NetEase (Synced)' },
   { id: 'kugou', label: 'KuGou (Synced)' },
   { id: 'lyricsovh', label: 'Lyrics.ovh (Plain)' },
+];
+
+export const LYRICS_ANIM_STYLES = [
+  { id: 'apple', label: 'Apple Music (Scale + Glow)' },
+  { id: 'glow', label: 'Glow Focus' },
+  { id: 'slide', label: 'Slide Up' },
+  { id: 'none', label: 'Instant (No Animation)' },
+];
+
+export const COUNTRIES = [
+  { id: 'IN', label: 'India (IN)' },
+  { id: 'US', label: 'United States (US)' },
+  { id: 'GB', label: 'United Kingdom (GB)' },
+  { id: 'JP', label: 'Japan (JP)' },
+  { id: 'KR', label: 'South Korea (KR)' },
+  { id: 'CA', label: 'Canada (CA)' },
+  { id: 'AU', label: 'Australia (AU)' },
 ];
 
 export function loadJson(key, fallback) {

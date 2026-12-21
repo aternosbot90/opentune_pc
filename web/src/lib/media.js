@@ -89,14 +89,16 @@ export async function pipedFetch(path) {
   throw lastErr || new Error('Music API unreachable');
 }
 
-export async function searchSongs(query, type = 'song') {
+export async function searchSongs(query, type = 'song', opts = {}) {
   const q = String(query || '').trim();
   if (!q) return [];
   const normType = type === 'videos' || type === 'video' ? 'video' : 'song';
+  const gl = opts.gl || 'IN';
+  const hl = opts.hl || 'en';
 
   try {
-    const apiRes = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${normType}`, {
-      signal: AbortSignal.timeout(9000),
+    const apiRes = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${normType}&gl=${encodeURIComponent(gl)}&hl=${encodeURIComponent(hl)}`, {
+      signal: AbortSignal.timeout(10000),
     });
     if (apiRes.ok) {
       const apiData = await apiRes.json();

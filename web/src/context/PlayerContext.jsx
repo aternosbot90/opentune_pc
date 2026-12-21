@@ -45,7 +45,10 @@ export function PlayerProvider({ children }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [currentVideoId, setCurrentVideoId] = useState('');
-  const [pendingVideoQuery, setPendingVideoQuery] = useState('');
+
+  // Sleep Timer state
+  const [sleepEndAt, setSleepEndAt] = useState(0); // timestamp ms, or -1 for end of song
+  const [sleepMinutesLeft, setSleepMinutesLeft] = useState(0);
 
   const [liked, setLiked] = useState(() => loadJson(STORAGE_KEYS.liked, []));
   const [playlists, setPlaylists] = useState(() => loadJson(STORAGE_KEYS.playlists, []));
@@ -64,13 +67,29 @@ export function PlayerProvider({ children }) {
     theme: localStorage.getItem(STORAGE_KEYS.theme) || 'rustle',
     playerStyle: localStorage.getItem(STORAGE_KEYS.playerStyle) || 'v4',
     playerBg: localStorage.getItem(STORAGE_KEYS.playerBg) || 'glow-animated',
+    playerButtonsStyle: localStorage.getItem(STORAGE_KEYS.playerButtonsStyle) || 'default',
     sliderStyle: localStorage.getItem(STORAGE_KEYS.sliderStyle) || 'wavy',
     cornerRadius: Number(localStorage.getItem(STORAGE_KEYS.cornerRadius) || 24),
+    blurRadius: Number(localStorage.getItem(STORAGE_KEYS.blurRadius) || 36),
+    disableBlur: localStorage.getItem(STORAGE_KEYS.disableBlur) === '1',
     coverAnim: localStorage.getItem(STORAGE_KEYS.coverAnim) !== '0',
     liquidGlass: localStorage.getItem(STORAGE_KEYS.liquidGlass) !== '0',
+    showHomeChips: localStorage.getItem(STORAGE_KEYS.showHomeChips) !== '0',
     speed: Number(localStorage.getItem(STORAGE_KEYS.speed) || 1),
+    audioQuality: localStorage.getItem(STORAGE_KEYS.audioQuality) || 'auto',
+    eqPreset: localStorage.getItem(STORAGE_KEYS.eqPreset) || 'flat',
+    skipSilence: localStorage.getItem(STORAGE_KEYS.skipSilence) === '1',
+    persistentQueue: localStorage.getItem(STORAGE_KEYS.persistentQueue) !== '0',
+    contentCountry: localStorage.getItem(STORAGE_KEYS.contentCountry) || 'IN',
+    contentLang: localStorage.getItem(STORAGE_KEYS.contentLang) || 'en',
+    hideExplicit: localStorage.getItem(STORAGE_KEYS.hideExplicit) === '1',
+    hideVideo: localStorage.getItem(STORAGE_KEYS.hideVideo) === '1',
     lyricsProvider: localStorage.getItem(STORAGE_KEYS.lyricsProvider) || 'auto',
+    lyricsAnimStyle: localStorage.getItem(STORAGE_KEYS.lyricsAnimStyle) || 'apple',
+    lyricsFontSize: Number(localStorage.getItem(STORAGE_KEYS.lyricsFontSize) || 20),
     lyricsOffset: Number(localStorage.getItem(STORAGE_KEYS.lyricsOffset) || 0),
+    showCodecOnPlayer: localStorage.getItem(STORAGE_KEYS.showCodecOnPlayer) !== '0',
+    seekExtraSeconds: localStorage.getItem(STORAGE_KEYS.seekExtraSeconds) === '1',
     pauseHistory: localStorage.getItem(STORAGE_KEYS.pauseHistory) === '1',
   }));
 
@@ -86,7 +105,7 @@ export function PlayerProvider({ children }) {
   const engineRef = useRef('audio');
   const toastTimerRef = useRef(null);
   const stateRef = useRef({});
-  stateRef.current = { queue, queueIndex, currentTrack, isShuffle, repeatMode, prefs, aiConfig };
+  stateRef.current = { queue, queueIndex, currentTrack, isShuffle, repeatMode, prefs, aiConfig, sleepEndAt };
 
   const toast = useCallback((msg) => {
     setToastMsg(msg);
@@ -94,15 +113,15 @@ export function PlayerProvider({ children }) {
     toastTimerRef.current = setTimeout(() => setToastMsg(''), 2600);
   }, []);
 
-  // Apply theme & visual prefs to body
   useEffect(() => {
     document.body.dataset.theme = prefs.theme;
     document.body.dataset.playerStyle = prefs.playerStyle;
     document.body.dataset.playerBg = prefs.playerBg;
     document.body.dataset.sliderStyle = prefs.sliderStyle;
     document.body.classList.toggle('cover-anim', Boolean(prefs.coverAnim));
-    document.body.classList.toggle('no-glass', !prefs.liquidGlass);
+    document.body.classList.toggle('no-glass', !prefs.liquidGlass || prefs.disableBlur);
     document.documentElement.style.setProperty('--art-radius', `${prefs.cornerRadius}px`);
+    document.documentElement.style.setProperty('--player-blur', `${prefs.disableBlur ? 0 : prefs.blurRadius}px`);
     if (audioRef.current) audioRef.current.playbackRate = prefs.speed || 1;
     if (ytPlayerRef.current && ytReadyRef.current) {
       try { ytPlayerRef.current.setPlaybackRate(prefs.speed || 1); } catch {}
@@ -125,20 +144,36 @@ export function PlayerProvider({ children }) {
   }, []);
 
   const updatePref = useCallback((key, value) => {
-    const storageKeyMap = {
+    const keyMap = {
       theme: STORAGE_KEYS.theme,
       playerStyle: STORAGE_KEYS.playerStyle,
       playerBg: STORAGE_KEYS.playerBg,
+      playerButtonsStyle: STORAGE_KEYS.playerButtonsStyle,
       sliderStyle: STORAGE_KEYS.sliderStyle,
       cornerRadius: STORAGE_KEYS.cornerRadius,
+      blurRadius: STORAGE_KEYS.blurRadius,
+      disableBlur: STORAGE_KEYS.disableBlur,
       coverAnim: STORAGE_KEYS.coverAnim,
       liquidGlass: STORAGE_KEYS.liquidGlass,
+      showHomeChips: STORAGE_KEYS.showHomeChips,
       speed: STORAGE_KEYS.speed,
+      audioQuality: STORAGE_KEYS.audioQuality,
+      eqPreset: STORAGE_KEYS.eqPreset,
+      skipSilence: STORAGE_KEYS.skipSilence,
+      persistentQueue: STORAGE_KEYS.persistentQueue,
+      contentCountry: STORAGE_KEYS.contentCountry,
+      contentLang: STORAGE_KEYS.contentLang,
+      hideExplicit: STORAGE_KEYS.hideExplicit,
+      hideVideo: STORAGE_KEYS.hideVideo,
       lyricsProvider: STORAGE_KEYS.lyricsProvider,
+      lyricsAnimStyle: STORAGE_KEYS.lyricsAnimStyle,
+      lyricsFontSize: STORAGE_KEYS.lyricsFontSize,
       lyricsOffset: STORAGE_KEYS.lyricsOffset,
+      showCodecOnPlayer: STORAGE_KEYS.showCodecOnPlayer,
+      seekExtraSeconds: STORAGE_KEYS.seekExtraSeconds,
       pauseHistory: STORAGE_KEYS.pauseHistory,
     };
-    const sk = storageKeyMap[key];
+    const sk = keyMap[key];
     if (sk) {
       localStorage.setItem(sk, typeof value === 'boolean' ? (value ? '1' : '0') : String(value));
     }
@@ -155,7 +190,10 @@ export function PlayerProvider({ children }) {
     setHomeChip(q);
     setHomeLoading(true);
     try {
-      const items = await searchSongs(q, 'song');
+      const items = await searchSongs(q, 'song', {
+        gl: stateRef.current.prefs.contentCountry,
+        hl: stateRef.current.prefs.contentLang,
+      });
       if (items.length) setHomeFeed(items);
     } catch {
       toast('Could not load home feed');
@@ -175,6 +213,41 @@ export function PlayerProvider({ children }) {
     }
     setIsPlaying(false);
   }, []);
+
+  // Sleep Timer countdown
+  useEffect(() => {
+    if (sleepEndAt <= 0) {
+      setSleepMinutesLeft(0);
+      return undefined;
+    }
+    const tick = () => {
+      const diff = sleepEndAt - Date.now();
+      if (diff <= 0) {
+        pauseAll();
+        setSleepEndAt(0);
+        setSleepMinutesLeft(0);
+        toast('Sleep timer paused playback');
+      } else {
+        setSleepMinutesLeft(Math.ceil(diff / 60000));
+      }
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [sleepEndAt, pauseAll, toast]);
+
+  const startSleepTimer = useCallback((minutes) => {
+    if (minutes === -1) {
+      setSleepEndAt(-1);
+      toast('Sleep timer: pause after current song');
+    } else if (minutes > 0) {
+      setSleepEndAt(Date.now() + minutes * 60000);
+      toast(`Sleep timer set for ${minutes} min`);
+    } else {
+      setSleepEndAt(0);
+      toast('Sleep timer cancelled');
+    }
+  }, [toast]);
 
   const playNextRef = useRef(() => {});
 
@@ -208,7 +281,15 @@ export function PlayerProvider({ children }) {
             const s = ev.data;
             if (s === 1 || s === 3) setIsPlaying(true);
             else if (s === 2) setIsPlaying(false);
-            else if (s === 0) playNextRef.current();
+            else if (s === 0) {
+              if (stateRef.current.sleepEndAt === -1) {
+                setSleepEndAt(0);
+                setIsPlaying(false);
+                toast('Sleep timer paused playback');
+              } else {
+                playNextRef.current();
+              }
+            }
           },
           onError: () => {
             if (engineRef.current === 'yt') {
@@ -221,7 +302,6 @@ export function PlayerProvider({ children }) {
     });
   }, [toast]);
 
-  // Poll YouTube player progress when active
   useEffect(() => {
     const id = setInterval(() => {
       if (engineRef.current === 'yt' && ytPlayerRef.current && ytReadyRef.current) {
@@ -238,9 +318,26 @@ export function PlayerProvider({ children }) {
 
   const playTrack = useCallback(async (rawTrack, newQueue = null, idx = 0) => {
     if (!rawTrack?.id) return;
-    const track = normalizeTrack(rawTrack);
+    let track = normalizeTrack(rawTrack);
+
+    // CRITICAL FIX: Never get stuck on 29s iTunes preview! Resolve full YouTube track first.
+    if (String(track.id).startsWith('itunes_') || track.previewUrl) {
+      toast(`Resolving full song for ${track.title}...`);
+      try {
+        const ytHits = await searchSongs(`${track.title} ${track.artist || ''}`, 'song', {
+          gl: stateRef.current.prefs.contentCountry,
+          hl: stateRef.current.prefs.contentLang,
+        });
+        const fullMatch = ytHits.find((h) => h.id && !String(h.id).startsWith('itunes_'));
+        if (fullMatch) {
+          track = { ...fullMatch, thumbnail: fullMatch.thumbnail || track.thumbnail, rawThumbnail: fullMatch.rawThumbnail || track.rawThumbnail };
+        }
+      } catch {}
+    }
+
     if (Array.isArray(newQueue)) {
       const normalized = newQueue.map(normalizeTrack).filter(Boolean);
+      if (normalized[idx]) normalized[idx] = track;
       setQueue(normalized);
       setQueueIndex(idx);
     }
@@ -272,6 +369,39 @@ export function PlayerProvider({ children }) {
       } catch {}
     }
 
+    if (!String(track.id).startsWith('itunes_') && !track.previewUrl) {
+      toast(`Playing ${track.title}...`);
+      try {
+        audioRef.current?.pause();
+        engineRef.current = 'yt';
+        const player = await ensureYtPlayer(track.id);
+        if (player.loadVideoById) player.loadVideoById(track.id);
+        player.setPlaybackRate?.(stateRef.current.prefs.speed || 1);
+        player.playVideo?.();
+        setIsPlaying(true);
+        return;
+      } catch {}
+
+      try {
+        engineRef.current = 'audio';
+        const url = await getAudioStreamUrl(track);
+        const el = audioRef.current;
+        if (el) {
+          el.src = url;
+          el.playbackRate = stateRef.current.prefs.speed || 1;
+          await el.play();
+          setIsPlaying(true);
+          return;
+        }
+      } catch {
+        toast('Opening Video Player...');
+        setCurrentVideoId(track.id);
+        setActiveView('video');
+        return;
+      }
+    }
+
+    // Last-resort preview fallback if YouTube failed completely
     if (track.previewUrl) {
       if (ytPlayerRef.current && ytReadyRef.current) {
         try { ytPlayerRef.current.pauseVideo(); } catch {}
@@ -283,37 +413,25 @@ export function PlayerProvider({ children }) {
         el.playbackRate = stateRef.current.prefs.speed || 1;
         el.play().then(() => setIsPlaying(true)).catch(() => toast('Tap Play to start audio'));
       }
-      return;
-    }
-
-    toast(`Playing ${track.title}...`);
-    try {
-      audioRef.current?.pause();
-      engineRef.current = 'yt';
-      const player = await ensureYtPlayer(track.id);
-      if (player.loadVideoById) player.loadVideoById(track.id);
-      player.setPlaybackRate?.(stateRef.current.prefs.speed || 1);
-      player.playVideo?.();
-      setIsPlaying(true);
-      return;
-    } catch {}
-
-    try {
-      engineRef.current = 'audio';
-      const url = await getAudioStreamUrl(track);
-      const el = audioRef.current;
-      if (el) {
-        el.src = url;
-        el.playbackRate = stateRef.current.prefs.speed || 1;
-        await el.play();
-        setIsPlaying(true);
-      }
-    } catch {
-      toast('Opening Video Player...');
-      setCurrentVideoId(track.id);
-      setActiveView('video');
     }
   }, [ensureYtPlayer, toast]);
+
+  const startRadio = useCallback(async (track = currentTrack) => {
+    if (!track?.title) return;
+    toast(`Starting radio from ${track.title}...`);
+    try {
+      const hits = await searchSongs(`${track.artist || track.title} mix songs`, 'song', {
+        gl: stateRef.current.prefs.contentCountry,
+        hl: stateRef.current.prefs.contentLang,
+      });
+      const radioQueue = [track, ...hits.filter((h) => h.id !== track.id)].slice(0, 20);
+      setQueue(radioQueue);
+      setQueueIndex(0);
+      toast(`Radio queue ready (${radioQueue.length} songs)`);
+    } catch {
+      toast('Could not start radio');
+    }
+  }, [currentTrack, toast]);
 
   const seekTo = useCallback((sec) => {
     const target = Math.max(0, Number(sec) || 0);
@@ -384,7 +502,7 @@ export function PlayerProvider({ children }) {
       const exists = prev.some((x) => x.id === track.id);
       const next = exists ? prev.filter((x) => x.id !== track.id) : [normalizeTrack(track), ...prev];
       saveJson(STORAGE_KEYS.liked, next);
-      toast(exists ? 'Removed from Liked' : 'Added to Liked Music');
+      toast(exists ? 'Removed from Liked' : 'Added to Liked Songs');
       return next;
     });
   }, [currentTrack, toast]);
@@ -400,6 +518,21 @@ export function PlayerProvider({ children }) {
     toast(`Saved "${cleanName}" (${pl.tracks.length} songs)`);
     return pl;
   }, [toast]);
+
+  const addTrackToPlaylist = useCallback((playlistId, track = currentTrack) => {
+    if (!track?.id) return;
+    const norm = normalizeTrack(track);
+    setPlaylists((prev) => {
+      const next = prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        if (p.tracks.some((t) => t.id === norm.id)) return p;
+        return { ...p, tracks: [...p.tracks, norm] };
+      });
+      saveJson(STORAGE_KEYS.playlists, next);
+      return next;
+    });
+    toast(`Added "${track.title}" to playlist`);
+  }, [currentTrack, toast]);
 
   const deletePlaylist = useCallback((idx) => {
     setPlaylists((prev) => {
@@ -593,14 +726,15 @@ export function PlayerProvider({ children }) {
     toastMsg, toast, online,
     queue, queueIndex, currentTrack, isPlaying, isShuffle, setIsShuffle, repeatMode, cycleRepeat,
     currentTime, duration, seekTo,
-    currentVideoId, setCurrentVideoId, pendingVideoQuery, setPendingVideoQuery,
+    currentVideoId, setCurrentVideoId,
+    sleepEndAt, sleepMinutesLeft, startSleepTimer,
     liked, playlists, recent, playCount, accountName, ytCookie,
     homeFeed, homeLoading, homeChip, loadHomeFeed,
     voiceState, setVoiceState, triggerVoiceMic,
     prefs, updatePref,
     aiConfig, saveAiConfig,
-    playTrack, togglePlayback, playNext, playPrev, pauseAll,
-    toggleLike, savePlaylist, deletePlaylist, clearHistory, clearQueue,
+    playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
+    toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
     openVideo, saveAccount, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
     downloadTrack: (t) => downloadTrack(t || currentTrack, toast),
@@ -621,7 +755,16 @@ export function PlayerProvider({ children }) {
         }}
         onPlay={() => { if (engineRef.current === 'audio') setIsPlaying(true); }}
         onPause={() => { if (engineRef.current === 'audio') setIsPlaying(false); }}
-        onEnded={() => { if (engineRef.current === 'audio') playNext(); }}
+        onEnded={() => {
+          if (engineRef.current !== 'audio') return;
+          if (stateRef.current.sleepEndAt === -1) {
+            setSleepEndAt(0);
+            setIsPlaying(false);
+            toast('Sleep timer paused playback');
+          } else {
+            playNext();
+          }
+        }}
       />
     </PlayerContext.Provider>
   );
