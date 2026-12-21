@@ -1,21 +1,71 @@
 import React from 'react';
-import { BarChart3, Bell, History } from 'lucide-react';
+import { BarChart3, Bell, ChevronLeft, ChevronRight, History } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
 export default function TopBar() {
-  const { setActiveView, setSettingsOpen, online, accountName, accountAvatar, toast } = usePlayer();
+  const {
+    setActiveView,
+    setSettingsOpen,
+    online,
+    offlineMode,
+    setOfflineMode,
+    goBack,
+    goForward,
+    canGoBack,
+    canGoForward,
+    accountName,
+    accountAvatar,
+    toast,
+  } = usePlayer();
   const initial = (accountName?.trim()[0] || 'O').toUpperCase();
+  const isOffline = !online || offlineMode;
 
   return (
     <header className="topbar">
-      <div className="brand" onClick={() => setActiveView('home')} role="button" tabIndex={0}>
-        <div className="brand-tile">
-          <img src="/icon.png" alt="OpenTune" className="brand-icon" />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+        <button
+          type="button"
+          className="icon-btn tiny"
+          onClick={goBack}
+          disabled={!canGoBack}
+          aria-label="Back"
+          title="Back"
+          style={{ opacity: canGoBack ? 1 : 0.35 }}
+        >
+          <ChevronLeft size={19} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn tiny"
+          onClick={goForward}
+          disabled={!canGoForward}
+          aria-label="Forward"
+          title="Forward"
+          style={{ opacity: canGoForward ? 1 : 0.35 }}
+        >
+          <ChevronRight size={19} />
+        </button>
+        <div className="brand" onClick={() => setActiveView('home')} role="button" tabIndex={0}>
+          <div className="brand-tile">
+            <img src="/icon.png" alt="OpenTune" className="brand-icon" />
+          </div>
+          <span className="brand-name">OpenTune</span>
         </div>
-        <span className="brand-name">OpenTune</span>
       </div>
       <div className="topbar-actions">
-        <span className={`net-pill ${online ? '' : 'offline'}`}>{online ? 'Online' : 'Offline'}</span>
+        <button
+          type="button"
+          className={`net-pill ${isOffline ? 'offline' : ''}`}
+          onClick={() => {
+            const next = !offlineMode;
+            setOfflineMode(next);
+            toast(next ? 'Offline Mode enabled — playing cached songs' : 'Online Mode enabled');
+          }}
+          title="Toggle Offline Mode"
+          style={{ cursor: 'pointer' }}
+        >
+          {!online ? 'No Net' : offlineMode ? 'Offline Mode' : 'Online'}
+        </button>
         <button type="button" className="icon-btn" onClick={() => setActiveView('history')} aria-label="History">
           <History size={20} />
         </button>

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, Disc3, Download, ExternalLink, History, ListMusic, Music2, Play, RefreshCw, Shuffle, Trash2, User } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Disc3, Download, ExternalLink, HardDriveDownload, History, ListMusic, Music2, Play, RefreshCw, Shuffle, Trash2, User } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import ArtImage from '../components/ArtImage';
 import PlaylistCollage from '../components/PlaylistCollage';
@@ -8,6 +8,7 @@ import PlaylistCollage from '../components/PlaylistCollage';
 const FILTERS = [
   { id: 'all', label: 'All', Icon: ListMusic },
   { id: 'playlists', label: 'Playlists', Icon: ListMusic },
+  { id: 'downloaded', label: 'Downloaded', Icon: HardDriveDownload },
   { id: 'songs', label: 'Songs', Icon: Music2 },
   { id: 'artists', label: 'Artists', Icon: User },
   { id: 'spotify', label: 'Spotify', Icon: Disc3 },
@@ -18,6 +19,10 @@ export default function LibraryView() {
     liked,
     recent,
     playlists,
+    offlineTracks,
+    removeOfflineTrack,
+    activePlaylistId,
+    setActivePlaylistId,
     accountName,
     googleToken,
     ytCookie,
@@ -37,8 +42,15 @@ export default function LibraryView() {
   } = usePlayer();
 
   const [filter, setFilter] = useState('all');
-  const [detailPl, setDetailPl] = useState(null);
   const [spInput, setSpInput] = useState('');
+  const detailPl = useMemo(() => {
+    if (!activePlaylistId) return null;
+    if (activePlaylistId === 'liked') return { id: 'liked', name: 'Liked Songs', tracks: liked };
+    if (activePlaylistId === 'recent') return { id: 'recent', name: 'Recent History', tracks: recent };
+    return playlists.find((p) => p.id === activePlaylistId) || null;
+  }, [activePlaylistId, playlists, liked, recent]);
+  const setDetailPl = (pl) => setActivePlaylistId(pl ? pl.id : '');
+  const offlineIds = useMemo(() => new Set(offlineTracks.map((t) => t.id)), [offlineTracks]);
 
   const combinedSongs = [...liked, ...recent].filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i);
   const artistCounts = {};
@@ -164,13 +176,16 @@ export default function LibraryView() {
                 className="secondary-btn compact"
                 onClick={async () => {
                   if (!detailPl.tracks.length) return;
-                  toast(`Downloading ${detailPl.tracks.length} songs from ${detailPl.name}...`);
-                  for (const tr of detailPl.tracks.slice(0, 15)) {
-                    await downloadTrack(tr);
+                  let okCount = 0;
+                  toast(`Caching ${detailPl.tracks.length} songs from ${detailPl.name}...`);
+                  for (let i = 0; i < detailPl.tracks.length; i++) {
+                    const ok = await downloadTrack(detailPl.tracks[i]);
+                    if (ok) okCount++;
                   }
+                  toast(`Cached ${okCount}/${detailPl.tracks.length} songs for offline playback`);
                 }}
               >
-                <Download size={14} /> Download
+                <Download size={14} /> Download All
               </button>
               <button type="button" className="secondary-btn compact" onClick={() => setDetailPl(null)}>Back</button>
             </div>
@@ -183,8 +198,15 @@ export default function LibraryView() {
                   <div className="track-title">{t.title}</div>
                   <div className="track-sub">{t.artist || ''}</div>
                 </div>
-                <button type="button" className="icon-btn" aria-label="Download" onClick={(e) => { e.stopPropagation(); downloadTrack(t); }}>
-                  <Download size={18} />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Download"
+                  onClick={(e) => { e.stopPropagation(); downloadTrack(t); }}
+                  style={{ color: offlineIds.has(t.id) ? '#4ade80' : undefined }}
+                  title={offlineIds.has(t.id) ? 'Saved offline' : 'Download offline'}
+                >
+                  {offlineIds.has(t.id) ? <CheckCircle2 size={18} /> : <Download size={18} />}
                 </button>
               </div>
             ))}
@@ -229,7 +251,7 @@ export default function LibraryView() {
               <motion.div
                 className="android-pl-card"
                 whileTap={{ scale: 0.985 }}
-                onClick={() => (liked.length ? setDetailPl({ name: 'Liked Songs', tracks: liked }) : toast('Tap the heart icon on any song to like it'))}
+                onClick={() => (liked.length ? setDetailPl({ id: 'liked', name: 'Liked Songs', tracks: liked }) : toast('Tap the heart icon on any song to like it'))}
               >
                 <PlaylistCollage tracks={liked} isLiked size={62} />
                 <div className="track-info">
@@ -242,7 +264,7 @@ export default function LibraryView() {
                 <motion.div
                   className="android-pl-card"
                   whileTap={{ scale: 0.985 }}
-                  onClick={() => (recent.length ? setDetailPl({ name: 'Recent History', tracks: recent }) : toast('No listening history yet'))}
+                  onClick={() => (recent.length ? setDetailPl({ id: 'recent', name: 'Recent History', tracks: recent }) : toast('No listening history yet'))}
                 >
                   {recent.length >= 4 ? (
                     <PlaylistCollage tracks={recent} size={62} />
@@ -256,6 +278,49 @@ export default function LibraryView() {
                     <div className="android-pl-sub">{recent.length} songs</div>
                   </div>
                 </motion.div>
+              )}
+            </div>
+          )}
+
+          {(filter === 'all' || filter === 'downloaded') && (
+            <div className="glass-card stack">
+              <div className="section-head">
+                <div>
+                  <strong>Downloaded Offline</strong>
+                  <div className="muted small">{offlineTracks.length} cached songs (plays without internet)</div>
+                </div>
+                {offlineTracks.length > 0 && (
+                  <button
+                    type="button"
+                    className="primary-btn compact"
+                    onClick={() => playTrack(offlineTracks[0], offlineTracks, 0)}
+                  >
+                    <Play size={14} fill="currentColor" /> Play Offline
+                  </button>
+                )}
+              </div>
+              {offlineTracks.length === 0 ? (
+                <div className="muted small">Tap the download icon on any song or playlist to cache it in your browser for offline playback.</div>
+              ) : (
+                <div className="track-list">
+                  {offlineTracks.map((t, ti) => (
+                    <div key={`off-${t.id}`} className="track-row" onClick={() => playTrack(t, offlineTracks, ti)}>
+                      <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
+                      <div className="track-info">
+                        <div className="track-title">{t.title}</div>
+                        <div className="track-sub">{t.artist || 'Cached offline'}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Remove offline copy"
+                        onClick={(e) => { e.stopPropagation(); removeOfflineTrack(t.id); toast(`Removed ${t.title} from offline cache`); }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           )}

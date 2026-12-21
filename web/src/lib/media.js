@@ -212,12 +212,40 @@ export async function searchSongs(query, type = 'song', opts = {}) {
 }
 
 export async function getAudioStreamUrl(track, quality = 'auto') {
-  const data = await pipedFetch(`/streams/${encodeURIComponent(track.id)}`);
-  const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
-  if (!streams.length) throw new Error('No audio stream available');
-  streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-  if (quality === 'low') return streams[streams.length - 1].url;
-  return streams[0].url;
+  try {
+    const data = await pipedFetch(`/streams/${encodeURIComponent(track.id)}`);
+    const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
+    if (streams.length) {
+      streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+      return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
+    }
+  } catch {}
+
+  const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu'];
+  for (const base of invInstances) {
+    try {
+      const r = await fetch(`${base}/api/v1/videos/${encodeURIComponent(track.id)}`, {
+        signal: AbortSignal.timeout(5500),
+      });
+      if (!r.ok) continue;
+      const d = await r.json();
+      const streams = (d?.adaptiveFormats || []).filter((f) => f?.url && String(f.type || '').startsWith('audio/'));
+      if (streams.length) {
+        streams.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+        return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
+      }
+    } catch {}
+  }
+
+  try {
+    const r = await fetch(`/api/audio?id=${encodeURIComponent(track.id)}`, { signal: AbortSignal.timeout(8000) });
+    if (r.ok) {
+      const d = await r.json();
+      if (d?.ok && d.url) return d.url;
+    }
+  } catch {}
+
+  throw new Error('No audio stream available');
 }
 
 export function parseLrc(raw) {
@@ -274,24 +302,108 @@ export async function fetchLyricsData(title, artist, provider = 'auto', duration
   return { lines: [], plain: '', provider: '' };
 }
 
-export async function downloadTrack(track, onToast) {
-  if (!track?.id) return;
-  onToast?.(`Preparing ${track.title}...`);
+export const OFFLINE_AUDIO_CACHE = 'opentune-offline-audio-v1';
+export const OFFLINE_META_KEY = 'opentune_web_offline_tracks';
+
+export function getOfflineTracks() {
   try {
-    const url = await getAudioStreamUrl(track);
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const blob = await res.blob();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    const safeName = `${track.title}${track.artist ? ' - ' + track.artist : ''}`.replace(/[\\/:*?"<>|]/g, '_');
-    a.download = `${safeName}.m4a`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-    onToast?.(`Saved ${track.title}`);
+    const list = JSON.parse(localStorage.getItem(OFFLINE_META_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
   } catch {
-    onToast?.(`Direct download unavailable for ${track.title}`);
+    return [];
+  }
+}
+
+export function isTrackCached(id) {
+  if (!id) return false;
+  return getOfflineTracks().some((t) => t.id === id);
+}
+
+export async function getOfflineAudioUrl(id) {
+  if (!id || typeof caches === 'undefined') return '';
+  try {
+    const cache = await caches.open(OFFLINE_AUDIO_CACHE);
+    const match = await cache.match(`/offline-audio/${encodeURIComponent(id)}`);
+    if (!match) return '';
+    const blob = await match.blob();
+    if (!blob || blob.size < 1024) return '';
+    return URL.createObjectURL(blob);
+  } catch {
+    return '';
+  }
+}
+
+export async function removeOfflineTrack(id) {
+  if (!id) return;
+  try {
+    if (typeof caches !== 'undefined') {
+      const cache = await caches.open(OFFLINE_AUDIO_CACHE);
+      await cache.delete(`/offline-audio/${encodeURIComponent(id)}`);
+    }
+  } catch {}
+  const next = getOfflineTracks().filter((t) => t.id !== id);
+  localStorage.setItem(OFFLINE_META_KEY, JSON.stringify(next));
+  window.dispatchEvent(new Event('opentune:offline-updated'));
+}
+
+export async function downloadTrack(track, onToast) {
+  if (!track?.id) return false;
+  if (isTrackCached(track.id)) {
+    const cachedUrl = await getOfflineAudioUrl(track.id);
+    if (cachedUrl) {
+      URL.revokeObjectURL(cachedUrl);
+      onToast?.(`Already cached offline: ${track.title}`);
+      return true;
+    }
+  }
+  onToast?.(`Caching ${track.title} for offline...`);
+  try {
+    let blob = null;
+    try {
+      const url = await getAudioStreamUrl(track);
+      const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      if (res.ok) {
+        const b = await res.blob();
+        if (b && b.size > 4096) blob = b;
+      }
+    } catch {}
+
+    if (!blob) {
+      const proxyRes = await fetch(`/api/audio?id=${encodeURIComponent(track.id)}&proxy=1`, {
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!proxyRes.ok) throw new Error(`HTTP ${proxyRes.status}`);
+      const b = await proxyRes.blob();
+      if (!b || b.size <= 4096) throw new Error('Empty audio response');
+      blob = b;
+    }
+
+    if (typeof caches !== 'undefined') {
+      const cache = await caches.open(OFFLINE_AUDIO_CACHE);
+      await cache.put(
+        `/offline-audio/${encodeURIComponent(track.id)}`,
+        new Response(blob, {
+          headers: {
+            'Content-Type': blob.type || 'audio/mp4',
+            'Content-Length': String(blob.size),
+          },
+        })
+      );
+    }
+
+    const cleanTrack = normalizeTrack({
+      ...track,
+      cachedAt: Date.now(),
+      cachedBytes: blob.size,
+    });
+    const prev = getOfflineTracks().filter((t) => t.id !== track.id);
+    localStorage.setItem(OFFLINE_META_KEY, JSON.stringify([cleanTrack, ...prev]));
+    window.dispatchEvent(new Event('opentune:offline-updated'));
+    onToast?.(`Downloaded offline: ${track.title}`);
+    return true;
+  } catch {
+    onToast?.(`Could not cache ${track.title}`);
+    return false;
   }
 }
 

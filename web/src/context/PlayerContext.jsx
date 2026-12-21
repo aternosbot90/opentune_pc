@@ -6,9 +6,12 @@ import {
   downloadTrack,
   extractArtColors,
   getAudioStreamUrl,
+  getOfflineAudioUrl,
+  getOfflineTracks,
   hexToRgb,
   loadYtIframeApi,
   normalizeTrack,
+  removeOfflineTrack,
   searchSongs,
 } from '../lib/media';
 import { callAi, extractJson } from '../lib/ai';
@@ -32,13 +35,94 @@ const DEFAULT_AI = {
   voiceReplies: true,
 };
 
+const VALID_VIEWS = new Set(['home', 'search', 'library', 'video', 'ai', 'history', 'stats']);
+
+function parseRoute(pathname) {
+  const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
+  if (clean === '/') return { view: 'home', playlistId: '' };
+  const parts = clean.slice(1).split('/');
+  if (parts[0] === 'library' && parts[1]) {
+    return { view: 'library', playlistId: decodeURIComponent(parts[1]) };
+  }
+  if (VALID_VIEWS.has(parts[0])) return { view: parts[0], playlistId: '' };
+  return { view: 'home', playlistId: '' };
+}
+
+function toRoutePath(view, playlistId = '') {
+  if (view === 'library' && playlistId) return `/library/${encodeURIComponent(playlistId)}`;
+  if (!view || view === 'home') return '/';
+  return `/${view}`;
+}
+
 export function PlayerProvider({ children }) {
-  const [activeView, setActiveView] = useState('home');
+  const initialRoute = parseRoute(window.location.pathname);
+  const [activeView, setActiveViewState] = useState(initialRoute.view);
+  const [activePlaylistId, setActivePlaylistIdState] = useState(initialRoute.playlistId);
+  const [navState, setNavState] = useState(() => ({ idx: 0, maxIdx: 0 }));
   const [playerOpen, setPlayerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [online, setOnline] = useState(() => navigator.onLine !== false);
+  const [offlineMode, setOfflineModeState] = useState(() => localStorage.getItem('opentune_web_offline_mode') === '1');
+  const [offlineTracks, setOfflineTracks] = useState(() => getOfflineTracks());
+  const offlineBlobUrlRef = useRef('');
+
+  useEffect(() => {
+    const syncOff = () => setOfflineTracks(getOfflineTracks());
+    window.addEventListener('opentune:offline-updated', syncOff);
+    return () => window.removeEventListener('opentune:offline-updated', syncOff);
+  }, []);
+
+  useEffect(() => {
+    if (!window.history.state || typeof window.history.state.idx !== 'number') {
+      window.history.replaceState({ idx: 0, view: initialRoute.view, playlistId: initialRoute.playlistId }, '', toRoutePath(initialRoute.view, initialRoute.playlistId));
+    }
+    const onPopState = (e) => {
+      const r = e.state?.view ? { view: e.state.view, playlistId: e.state.playlistId || '' } : parseRoute(window.location.pathname);
+      const idx = typeof e.state?.idx === 'number' ? e.state.idx : 0;
+      setActiveViewState(r.view);
+      setActivePlaylistIdState(r.playlistId);
+      setNavState((prev) => ({ idx, maxIdx: Math.max(prev.maxIdx, idx) }));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigate = useCallback((view, playlistId = '') => {
+    const nextPath = toRoutePath(view, playlistId);
+    const curPath = toRoutePath(activeView, activePlaylistId);
+    if (nextPath === curPath) return;
+    setActiveViewState(view);
+    setActivePlaylistIdState(playlistId);
+    setNavState((prev) => {
+      const nextIdx = prev.idx + 1;
+      window.history.pushState({ idx: nextIdx, view, playlistId }, '', nextPath);
+      return { idx: nextIdx, maxIdx: nextIdx };
+    });
+  }, [activeView, activePlaylistId]);
+
+  const setActiveView = useCallback((view) => {
+    navigate(view, '');
+  }, [navigate]);
+
+  const setActivePlaylistId = useCallback((plId) => {
+    navigate('library', plId || '');
+  }, [navigate]);
+
+  const goBack = useCallback(() => {
+    if (navState.idx > 0) window.history.back();
+  }, [navState.idx]);
+
+  const goForward = useCallback(() => {
+    if (navState.idx < navState.maxIdx) window.history.forward();
+  }, [navState.idx, navState.maxIdx]);
+
+  const setOfflineMode = useCallback((val) => {
+    const next = Boolean(val);
+    setOfflineModeState(next);
+    localStorage.setItem('opentune_web_offline_mode', next ? '1' : '0');
+  }, []);
 
   const [queue, setQueue] = useState([]);
   const [queueIndex, setQueueIndex] = useState(-1);
@@ -428,6 +512,32 @@ export function PlayerProvider({ children }) {
       } catch {}
     }
 
+    // 1. Play from browser offline cache first (zero internet used)
+    try {
+      const cachedUrl = await getOfflineAudioUrl(track.id);
+      if (cachedUrl) {
+        if (offlineBlobUrlRef.current) URL.revokeObjectURL(offlineBlobUrlRef.current);
+        offlineBlobUrlRef.current = cachedUrl;
+        try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
+        engineRef.current = 'audio';
+        const el = audioRef.current;
+        if (el) {
+          el.src = cachedUrl;
+          el.playbackRate = stateRef.current.prefs.speed || 1;
+          el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+          await el.play();
+          setIsPlaying(true);
+          toast(`Playing offline: ${track.title}`);
+          return;
+        }
+      }
+    } catch {}
+
+    if (offlineMode || !online) {
+      toast('Offline mode — this song is not downloaded yet');
+      return;
+    }
+
     toast(`Playing ${track.title}...`);
     try {
       audioRef.current?.pause();
@@ -806,62 +916,72 @@ export function PlayerProvider({ children }) {
     setSyncError('');
     toast('Syncing your YouTube playlists & liked songs...');
     try {
-      const pRes = await fetch(
-        `https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=25&access_token=${encodeURIComponent(token)}`
-      );
-      const pd = await pRes.json().catch(() => ({}));
-      if (!pRes.ok) {
-        const msg = pd?.error?.message || `YouTube sync HTTP ${pRes.status}`;
-        const reason = pd?.error?.errors?.[0]?.reason || '';
-        if (pRes.status === 401) {
-          setGoogleToken('');
-          localStorage.removeItem('opentune_web_google_token');
-          const err = 'Google sign-in expired. Click Reconnect Google to sync playlists.';
-          setSyncError(err);
-          toast(err);
+      // Fetch all user playlists with pagination
+      const rawPlaylists = [];
+      let plPageToken = '';
+      do {
+        const pageUrl = `https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50${plPageToken ? `&pageToken=${encodeURIComponent(plPageToken)}` : ''}&access_token=${encodeURIComponent(token)}`;
+        const pRes = await fetch(pageUrl);
+        const pd = await pRes.json().catch(() => ({}));
+        if (!pRes.ok) {
+          const msg = pd?.error?.message || `YouTube sync HTTP ${pRes.status}`;
+          const reason = pd?.error?.errors?.[0]?.reason || '';
+          if (pRes.status === 401) {
+            setGoogleToken('');
+            localStorage.removeItem('opentune_web_google_token');
+            const err = 'Google sign-in expired. Click Reconnect Google to sync playlists.';
+            setSyncError(err);
+            toast(err);
+            return;
+          }
+          if (reason === 'accessNotConfigured' || /has not been used in project|is disabled/i.test(msg)) {
+            const err = 'YouTube Data API v3 is not enabled in your Google Cloud project (opentune). Enable it, then click Sync.';
+            setSyncError(err);
+            toast(err);
+            return;
+          }
+          if (reason === 'insufficientPermissions' || reason === 'forbidden' || pRes.status === 403) {
+            const err = `YouTube permission missing (${msg}). Reconnect Google and allow "View your YouTube account".`;
+            setSyncError(err);
+            toast(err);
+            return;
+          }
+          setSyncError(msg);
+          toast(msg);
           return;
         }
-        if (reason === 'accessNotConfigured' || /has not been used in project|is disabled/i.test(msg)) {
-          const err = 'YouTube Data API v3 is not enabled in your Google Cloud project (opentune). Enable it, then click Sync.';
-          setSyncError(err);
-          toast(err);
-          return;
-        }
-        if (reason === 'insufficientPermissions' || reason === 'forbidden' || pRes.status === 403) {
-          const err = `YouTube permission missing (${msg}). Reconnect Google and allow "View your YouTube account".`;
-          setSyncError(err);
-          toast(err);
-          return;
-        }
-        setSyncError(msg);
-        toast(msg);
-        return;
-      }
+        if (Array.isArray(pd.items)) rawPlaylists.push(...pd.items);
+        plPageToken = pd.nextPageToken || '';
+      } while (plPageToken && rawPlaylists.length < 100);
 
-      const rawPlaylists = Array.isArray(pd.items) ? pd.items : [];
       const fetchedPlaylists = [];
-      for (const pl of rawPlaylists.slice(0, 15)) {
+      for (const pl of rawPlaylists) {
         try {
-          const iRes = await fetch(
-            `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(pl.id)}&access_token=${encodeURIComponent(token)}`
-          );
-          if (!iRes.ok) continue;
-          const idata = await iRes.json();
-          const tracks = (idata.items || [])
-            .map((item) => {
+          const tracks = [];
+          let itemPageToken = '';
+          do {
+            const iUrl = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50${itemPageToken ? `&pageToken=${encodeURIComponent(itemPageToken)}` : ''}&playlistId=${encodeURIComponent(pl.id)}&access_token=${encodeURIComponent(token)}`;
+            const iRes = await fetch(iUrl);
+            if (!iRes.ok) break;
+            const idata = await iRes.json();
+            for (const item of (idata.items || [])) {
               const sn = item.snippet;
               const vid = sn?.resourceId?.videoId;
-              if (!vid || sn?.title === 'Deleted video' || sn?.title === 'Private video') return null;
+              if (!vid || sn?.title === 'Deleted video' || sn?.title === 'Private video') continue;
               const thumbs = sn?.thumbnails || {};
-              const thumb = thumbs.maxres?.url || thumbs.high?.url || thumbs.medium?.url || `https://i.ytimg.com/vi/${vid}/hq720.jpg`;
-              return normalizeTrack({
+              const thumb = thumbs.maxres?.url || thumbs.high?.url || thumbs.medium?.url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+              const fb = thumbs.high?.url || thumbs.medium?.url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+              tracks.push(normalizeTrack({
                 id: vid,
                 title: sn.title || 'Unknown',
                 artist: (sn.videoOwnerChannelTitle || '').replace(/\s*-\s*Topic$/i, ''),
                 thumbnail: thumb,
-              });
-            })
-            .filter(Boolean);
+                rawThumbnail: fb,
+              }));
+            }
+            itemPageToken = idata.nextPageToken || '';
+          } while (itemPageToken && tracks.length < 500);
+
           fetchedPlaylists.push({
             id: `yt_${pl.id}`,
             name: pl.snippet?.title || 'YouTube Playlist',
@@ -880,35 +1000,40 @@ export function PlayerProvider({ children }) {
         });
       }
 
-      // Also sync Liked Videos/Music
+      // Also sync Liked Videos/Music with pagination
       let likedAdded = 0;
       try {
-        const lRes = await fetch(
-          `https://www.googleapis.com/youtube/v3/videos?part=snippet&myRating=like&maxResults=30&access_token=${encodeURIComponent(token)}`
-        );
-        if (lRes.ok) {
+        const likedTracks = [];
+        let likePageToken = '';
+        do {
+          const lRes = await fetch(
+            `https://www.googleapis.com/youtube/v3/videos?part=snippet&myRating=like&maxResults=50${likePageToken ? `&pageToken=${encodeURIComponent(likePageToken)}` : ''}&access_token=${encodeURIComponent(token)}`
+          );
+          if (!lRes.ok) break;
           const ld = await lRes.json();
-          const likedTracks = (ld.items || [])
-            .map((v) => {
-              const sn = v.snippet;
-              const thumbs = sn?.thumbnails || {};
-              const thumb = thumbs.maxres?.url || thumbs.high?.url || thumbs.medium?.url || `https://i.ytimg.com/vi/${v.id}/hq720.jpg`;
-              return normalizeTrack({
-                id: v.id,
-                title: sn?.title || 'Unknown',
-                artist: (sn?.channelTitle || '').replace(/\s*-\s*Topic$/i, ''),
-                thumbnail: thumb,
-              });
-            })
-            .filter(Boolean);
-          if (likedTracks.length) {
-            likedAdded = likedTracks.length;
-            setLiked((prev) => {
-              const merged = [...likedTracks, ...prev.filter((p) => !likedTracks.some((lt) => lt.id === p.id))];
-              saveJson(STORAGE_KEYS.liked, merged);
-              return merged;
-            });
+          for (const v of (ld.items || [])) {
+            const sn = v.snippet;
+            const thumbs = sn?.thumbnails || {};
+            const thumb = thumbs.maxres?.url || thumbs.high?.url || thumbs.medium?.url || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
+            const fb = thumbs.high?.url || thumbs.medium?.url || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
+            likedTracks.push(normalizeTrack({
+              id: v.id,
+              title: sn?.title || 'Unknown',
+              artist: (sn?.channelTitle || '').replace(/\s*-\s*Topic$/i, ''),
+              thumbnail: thumb,
+              rawThumbnail: fb,
+            }));
           }
+          likePageToken = ld.nextPageToken || '';
+        } while (likePageToken && likedTracks.length < 250);
+
+        if (likedTracks.length) {
+          likedAdded = likedTracks.length;
+          setLiked((prev) => {
+            const merged = [...likedTracks, ...prev.filter((p) => !likedTracks.some((lt) => lt.id === p.id))];
+            saveJson(STORAGE_KEYS.liked, merged);
+            return merged;
+          });
         }
       } catch {}
 
@@ -1036,11 +1161,12 @@ export function PlayerProvider({ children }) {
   }, [playTrack, toast]);
 
   const value = {
-    activeView, setActiveView,
+    activeView, setActiveView, activePlaylistId, setActivePlaylistId, navigate,
+    goBack, goForward, canGoBack: navState.idx > 0, canGoForward: navState.idx < navState.maxIdx,
     playerOpen, setPlayerOpen,
     settingsOpen, setSettingsOpen,
     loginOpen, setLoginOpen,
-    toastMsg, toast, online,
+    toastMsg, toast, online, offlineMode, setOfflineMode, offlineTracks, removeOfflineTrack,
     queue, queueIndex, currentTrack, isPlaying, isShuffle, setIsShuffle, repeatMode, cycleRepeat,
     currentTime, duration, seekTo,
     currentVideoId, setCurrentVideoId,

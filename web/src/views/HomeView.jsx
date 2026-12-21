@@ -15,6 +15,9 @@ export default function HomeView() {
     loadHomeFeed,
     recent,
     playlists,
+    offlineTracks,
+    online,
+    offlineMode,
     prefs,
     currentTrack,
     isPlaying,
@@ -22,6 +25,7 @@ export default function HomeView() {
     downloadTrack,
     savePlaylist,
     setActiveView,
+    setActivePlaylistId,
     setSettingsOpen,
   } = usePlayer();
 
@@ -40,6 +44,38 @@ export default function HomeView() {
 
   return (
     <div className="view-stack">
+      {(offlineMode || !online) && (
+        <div className="glass-card pad stack">
+          <div className="section-head">
+            <div>
+              <strong>Offline Mode</strong>
+              <div className="muted small">{offlineTracks.length} downloaded songs available without internet</div>
+            </div>
+            {offlineTracks.length > 0 && (
+              <button
+                type="button"
+                className="primary-btn compact"
+                onClick={() => playTrack(offlineTracks[0], offlineTracks, 0)}
+              >
+                <Play size={14} fill="currentColor" /> Play Offline
+              </button>
+            )}
+          </div>
+          {offlineTracks.length > 0 && (
+            <div className="track-list">
+              {offlineTracks.slice(0, 8).map((t, i) => (
+                <div key={`home-off-${t.id}`} className="track-row" onClick={() => playTrack(t, offlineTracks, i)}>
+                  <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
+                  <div className="track-info">
+                    <div className="track-title">{t.title}</div>
+                    <div className="track-sub">{t.artist || 'Cached offline'}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {prefs.showHomeChips && (
         <div className="chip-strip">
           {HOME_CHIPS.map((c) => {
