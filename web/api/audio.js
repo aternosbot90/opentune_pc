@@ -14,7 +14,7 @@ const INVIDIOUS_INSTANCES = [
   'https://yt.artemislena.eu',
 ];
 
-async function resolveFromInnerTube(videoId) {
+async function resolveFromInnerTube(videoId, quality = 'auto') {
   const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
     method: 'POST',
     headers: {
@@ -48,7 +48,7 @@ async function resolveFromInnerTube(videoId) {
     const aMp4 = String(a.mimeType || '').includes('audio/mp4') ? 1 : 0;
     const bMp4 = String(b.mimeType || '').includes('audio/mp4') ? 1 : 0;
     if (aMp4 !== bMp4) return bMp4 - aMp4;
-    return (b.bitrate || 0) - (a.bitrate || 0);
+    return quality === 'low' ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0);
   });
   return { url: formats[0].url, mimeType: formats[0].mimeType || 'audio/mp4', source: 'youtube' };
 }
@@ -97,17 +97,28 @@ async function resolveFromInvidious(videoId) {
   return null;
 }
 
+function titleWordsMatch(reqTitle, candidateTitle) {
+  const clean = (s) => String(s || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+  const a = clean(reqTitle);
+  const b = new Set(clean(candidateTitle));
+  if (!a.length || !b.size) return false;
+  const hits = a.filter((w) => b.has(w)).length;
+  return hits / a.length >= 0.6;
+}
+
 async function resolveFromSaavn(title, artist) {
   const q = `${title || ''} ${artist || ''}`.trim();
   if (!q) return null;
   try {
-    const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=3`, {
+    const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=5`, {
       signal: AbortSignal.timeout(5500),
     });
     if (!r.ok) return null;
     const d = await r.json();
-    const hit = d?.data?.results?.[0];
-    const dl = Array.isArray(hit?.downloadUrl) ? hit.downloadUrl : [];
+    const results = Array.isArray(d?.data?.results) ? d.data.results : [];
+    const hit = results.find((item) => titleWordsMatch(title, item?.name));
+    if (!hit) return null;
+    const dl = Array.isArray(hit.downloadUrl) ? hit.downloadUrl : [];
     const best = dl[dl.length - 1]?.url || dl[0]?.url;
     if (!best) return null;
     return { url: best, mimeType: 'audio/mp4', source: 'saavn' };
@@ -124,6 +135,7 @@ module.exports = async (req, res) => {
   const videoId = String(req.query?.id || '').trim();
   const title = String(req.query?.title || '').trim();
   const artist = String(req.query?.artist || '').trim();
+  const quality = String(req.query?.quality || 'auto').trim();
   const proxy = req.query?.proxy === '1';
   if (!videoId && !title) return res.status(400).json({ ok: false, error: 'Missing id' });
 
@@ -131,7 +143,7 @@ module.exports = async (req, res) => {
     let stream = null;
     if (videoId) {
       stream =
-        (await resolveFromInnerTube(videoId).catch(() => null)) ||
+        (await resolveFromInnerTube(videoId, quality).catch(() => null)) ||
         (await resolveFromPiped(videoId).catch(() => null)) ||
         (await resolveFromInvidious(videoId).catch(() => null));
     }
@@ -163,10 +175,20 @@ module.exports = async (req, res) => {
       return res.status(502).json({ ok: false, error: `Upstream HTTP ${upstream?.status || 502}` });
     }
 
-    const buf = Buffer.from(await upstream.arrayBuffer());
     res.setHeader('Content-Type', upstream.headers.get('content-type') || stream.mimeType || 'audio/mp4');
-    res.setHeader('Content-Length', String(buf.length));
+    const len = upstream.headers.get('content-length');
+    if (len) res.setHeader('Content-Length', len);
     res.setHeader('Cache-Control', 'public, max-age=3600');
+    if (upstream.body && typeof upstream.body.getReader === 'function') {
+      const reader = upstream.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        res.write(Buffer.from(value));
+      }
+      return res.end();
+    }
+    const buf = Buffer.from(await upstream.arrayBuffer());
     return res.status(200).send(buf);
   } catch (e) {
     return res.status(500).json({ ok: false, error: e.message });

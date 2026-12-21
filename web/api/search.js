@@ -245,6 +245,20 @@ module.exports = async (req, res) => {
   const gl = String(req.query?.gl || 'IN').slice(0, 2).toUpperCase();
   if (!q) return res.status(400).json({ ok: false, items: [], error: 'Missing query' });
 
+  if (req.query?.suggest === '1') {
+    try {
+      const r = await fetch(
+        `https://suggestqueries-clients6.youtube.com/complete/search?client=firefox&ds=yt&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&q=${encodeURIComponent(q)}`,
+        { signal: AbortSignal.timeout(4000) }
+      );
+      const arr = await r.json();
+      const suggestions = Array.isArray(arr?.[1]) ? arr[1].map((s) => String(s || '').trim()).filter(Boolean).slice(0, 10) : [];
+      return res.status(200).json({ ok: true, suggestions });
+    } catch {
+      return res.status(200).json({ ok: true, suggestions: [] });
+    }
+  }
+
   const steps = [
     { name: 'ytmusic', fn: () => searchYtmInnerTube(q, type, hl, gl) },
     { name: 'ytweb', fn: () => searchYtWebInnerTube(type === 'song' ? `${q} audio` : q, hl, gl) },

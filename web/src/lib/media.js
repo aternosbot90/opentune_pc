@@ -211,18 +211,28 @@ export async function searchSongs(query, type = 'song', opts = {}) {
   throw new Error('Could not reach music search servers');
 }
 
+function saavnTitleMatches(reqTitle, candidateTitle) {
+  const clean = (s) => String(s || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+  const a = clean(reqTitle);
+  const b = new Set(clean(candidateTitle));
+  if (!a.length || !b.size) return false;
+  return a.filter((w) => b.has(w)).length / a.length >= 0.6;
+}
+
 export async function resolveSaavnStream(title, artist, quality = 'auto') {
   const cleanTitle = String(title || '').replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ').trim();
   const q = `${cleanTitle || title || ''} ${artist || ''}`.trim();
   if (!q) return '';
   try {
-    const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=3`, {
+    const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=5`, {
       signal: AbortSignal.timeout(6000),
     });
     if (!r.ok) return '';
     const d = await r.json();
-    const hit = d?.data?.results?.[0];
-    const dl = Array.isArray(hit?.downloadUrl) ? hit.downloadUrl : [];
+    const results = Array.isArray(d?.data?.results) ? d.data.results : [];
+    const hit = results.find((item) => saavnTitleMatches(title, item?.name));
+    if (!hit) return '';
+    const dl = Array.isArray(hit.downloadUrl) ? hit.downloadUrl : [];
     if (!dl.length) return '';
     if (quality === 'low') return dl[1]?.url || dl[0]?.url || '';
     return dl[dl.length - 1]?.url || dl[0]?.url || '';
@@ -426,6 +436,14 @@ export async function downloadTrack(track, onToast, onProgress) {
       try {
         const proxyUrl = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&proxy=1`;
         const b = await fetchBlobWithProgress(proxyUrl, onProgress, 25000);
+        if (b && b.size > 4096) blob = b;
+      } catch {}
+    }
+
+    if (!blob) {
+      try {
+        const lowProxyUrl = `/api/audio?id=${encodeURIComponent(track.id)}&quality=low&proxy=1`;
+        const b = await fetchBlobWithProgress(lowProxyUrl, onProgress, 25000);
         if (b && b.size > 4096) blob = b;
       } catch {}
     }

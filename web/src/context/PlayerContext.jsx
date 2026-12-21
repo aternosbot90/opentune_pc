@@ -67,6 +67,7 @@ export function PlayerProvider({ children }) {
   const [offlineMode, setOfflineModeState] = useState(() => localStorage.getItem('opentune_web_offline_mode') === '1');
   const [offlineTracks, setOfflineTracks] = useState(() => getOfflineTracks());
   const offlineBlobUrlRef = useRef('');
+  const playSeqRef = useRef(0);
 
   useEffect(() => {
     const syncOff = () => setOfflineTracks(getOfflineTracks());
@@ -456,6 +457,19 @@ export function PlayerProvider({ children }) {
 
   const playTrack = useCallback(async (rawTrack, newQueue = null, idx = 0) => {
     if (!rawTrack?.id) return;
+    const seq = ++playSeqRef.current;
+
+    // Immediately stop any previous song so clicking another song never leaves the old one playing
+    try {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.removeAttribute('src');
+        audioRef.current.load();
+      }
+    } catch {}
+    try { ytPlayerRef.current?.stopVideo?.(); } catch {}
+    setIsPlaying(false);
+
     let track = normalizeTrack(rawTrack);
     delete track.previewUrl;
 
@@ -467,6 +481,7 @@ export function PlayerProvider({ children }) {
           gl: stateRef.current.prefs.contentCountry,
           hl: stateRef.current.prefs.contentLang,
         });
+        if (playSeqRef.current !== seq) return;
         const fullMatch = ytHits.find((h) => h.id && !String(h.id).startsWith('itunes_'));
         if (fullMatch) {
           track = { ...fullMatch, thumbnail: fullMatch.thumbnail || track.thumbnail, rawThumbnail: fullMatch.rawThumbnail || track.rawThumbnail };
@@ -474,6 +489,7 @@ export function PlayerProvider({ children }) {
       } catch {}
     }
 
+    if (playSeqRef.current !== seq) return;
     if (String(track.id).startsWith('itunes_')) {
       return toast('Could not resolve full song stream. Try another result.');
     }
@@ -515,10 +531,13 @@ export function PlayerProvider({ children }) {
     // 1. Play from browser offline cache first (zero internet used)
     try {
       const cachedUrl = await getOfflineAudioUrl(track.id);
+      if (playSeqRef.current !== seq) {
+        if (cachedUrl) URL.revokeObjectURL(cachedUrl);
+        return;
+      }
       if (cachedUrl) {
         if (offlineBlobUrlRef.current) URL.revokeObjectURL(offlineBlobUrlRef.current);
         offlineBlobUrlRef.current = cachedUrl;
-        try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
         engineRef.current = 'audio';
         const el = audioRef.current;
         if (el) {
@@ -526,6 +545,7 @@ export function PlayerProvider({ children }) {
           el.playbackRate = stateRef.current.prefs.speed || 1;
           el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
           await el.play();
+          if (playSeqRef.current !== seq) { el.pause(); return; }
           setIsPlaying(true);
           toast(`Playing offline: ${track.title}`);
           return;
@@ -533,6 +553,7 @@ export function PlayerProvider({ children }) {
       }
     } catch {}
 
+    if (playSeqRef.current !== seq) return;
     if (offlineMode || !online) {
       toast('Offline mode — this song is not downloaded yet');
       return;
@@ -541,25 +562,28 @@ export function PlayerProvider({ children }) {
     toast(`Playing ${track.title}...`);
     // 2. Try native <audio> stream FIRST so background & lock-screen playback continue when minimized/locked
     try {
-      try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
-      engineRef.current = 'audio';
       const url = await getAudioStreamUrl(track, stateRef.current.prefs.audioQuality);
+      if (playSeqRef.current !== seq) return;
+      engineRef.current = 'audio';
       const el = audioRef.current;
       if (el) {
         el.src = url;
         el.playbackRate = stateRef.current.prefs.speed || 1;
         el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
         await el.play();
+        if (playSeqRef.current !== seq) { el.pause(); return; }
         setIsPlaying(true);
         return;
       }
     } catch {}
 
+    if (playSeqRef.current !== seq) return;
     // 3. Fallback to YouTube IFrame if direct audio stream failed
     try {
       audioRef.current?.pause();
       engineRef.current = 'yt';
       const player = await ensureYtPlayer(track.id);
+      if (playSeqRef.current !== seq) return;
       if (player.loadVideoById) player.loadVideoById(track.id);
       player.setPlaybackRate?.(stateRef.current.prefs.speed || 1);
       player.setVolume?.(Math.round((stateRef.current.prefs.audioVolume ?? 1) * 100));
@@ -567,6 +591,7 @@ export function PlayerProvider({ children }) {
       setIsPlaying(true);
       return;
     } catch {
+      if (playSeqRef.current !== seq) return;
       toast('Opening Video Player...');
       setCurrentVideoId(track.id);
       setActiveView('video');

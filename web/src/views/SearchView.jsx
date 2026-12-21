@@ -1,9 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Download, Search, X } from 'lucide-react';
+import { ArrowUpLeft, Download, History, Search, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { fmtTime, searchSongs } from '../lib/media';
 import ArtImage from '../components/ArtImage';
+
+const SEARCH_HIST_KEY = 'opentune_web_search_history';
+
+function loadSearchHistory() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(SEARCH_HIST_KEY) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
 
 export default function SearchView() {
   const { currentTrack, playTrack, openVideo, downloadTrack } = usePlayer();
@@ -11,13 +22,47 @@ export default function SearchView() {
   const [type, setType] = useState('song');
   const [status, setStatus] = useState('');
   const [results, setResults] = useState([]);
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggest, setShowSuggest] = useState(false);
+  const [history, setHistory] = useState(loadSearchHistory);
   const [loading, setLoading] = useState(false);
+  const suggestTimerRef = useRef(null);
+
+  useEffect(() => {
+    const q = query.trim();
+    clearTimeout(suggestTimerRef.current);
+    if (q.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    suggestTimerRef.current = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/search?suggest=1&q=${encodeURIComponent(q)}`, {
+          signal: AbortSignal.timeout(4000),
+        });
+        if (r.ok) {
+          const d = await r.json();
+          if (Array.isArray(d?.suggestions)) {
+            setSuggestions(d.suggestions);
+          }
+        }
+      } catch {}
+    }, 200);
+    return () => clearTimeout(suggestTimerRef.current);
+  }, [query]);
 
   const runSearch = async (qStr, searchType = type) => {
     const q = String(qStr || '').trim();
     if (!q) return;
+    setQuery(q);
+    setShowSuggest(false);
     setLoading(true);
     setStatus('');
+    setHistory((prev) => {
+      const next = [q, ...prev.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 12);
+      localStorage.setItem(SEARCH_HIST_KEY, JSON.stringify(next));
+      return next;
+    });
     try {
       const items = await searchSongs(q, searchType);
       setResults(items);
@@ -30,6 +75,14 @@ export default function SearchView() {
     }
   };
 
+  const matchingHistory = history.filter((h) => !query.trim() || h.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 4);
+  const mergedSuggestions = [
+    ...matchingHistory.map((text) => ({ text, isHistory: true })),
+    ...suggestions
+      .filter((s) => !matchingHistory.some((h) => h.toLowerCase() === s.toLowerCase()))
+      .map((text) => ({ text, isHistory: false })),
+  ].slice(0, 9);
+
   return (
     <div className="view-stack">
       <form
@@ -38,24 +91,43 @@ export default function SearchView() {
       >
         <Search size={19} className="muted" />
         <input
-          type="search"
+          type="text"
           placeholder="Search songs, artists, albums, playlists..."
           autoComplete="off"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onFocus={() => setShowSuggest(true)}
+          onChange={(e) => { setQuery(e.target.value); setShowSuggest(true); }}
         />
         {query && (
           <button
             type="button"
             className="icon-btn tiny"
             aria-label="Clear search"
-            onClick={() => { setQuery(''); setResults([]); setStatus(''); }}
+            onClick={() => { setQuery(''); setResults([]); setSuggestions([]); setStatus(''); setShowSuggest(true); }}
           >
             <X size={16} />
           </button>
         )}
         <button type="submit" className="primary-btn compact">Go</button>
       </form>
+
+      {showSuggest && mergedSuggestions.length > 0 && !loading && (
+        <div className="glass-card" style={{ padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {mergedSuggestions.map((item) => (
+            <button
+              key={`${item.isHistory ? 'h' : 's'}-${item.text}`}
+              type="button"
+              className="android-srow"
+              style={{ padding: '10px 10px', borderRadius: 12 }}
+              onClick={() => runSearch(item.text, type)}
+            >
+              {item.isHistory ? <History size={16} className="muted" /> : <Search size={16} className="muted" />}
+              <span style={{ flex: 1, textAlign: 'left', fontSize: '0.9rem' }}>{item.text}</span>
+              <ArrowUpLeft size={15} className="muted" />
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="chip-strip">
         {['song', 'video'].map((t) => {
