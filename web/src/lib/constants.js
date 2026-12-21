@@ -4,6 +4,9 @@ export const STORAGE_KEYS = {
   liked: 'opentune_web_liked',
   recent: 'opentune_web_recent',
   theme: 'opentune_web_theme',
+  dynamicTheme: 'opentune_web_dynamic_theme',
+  pureBlack: 'opentune_web_pure_black',
+  customSeed: 'opentune_web_custom_seed',
   installDismissed: 'opentune_web_ios_dismissed',
   speed: 'opentune_web_speed',
   playerStyle: 'opentune_web_player_style',
@@ -63,13 +66,16 @@ export const HOME_CHIPS = [
 ];
 
 export const THEMES = [
-  { id: 'rustle', label: 'Rustle (Default Dark)' },
-  { id: 'rustle-black', label: 'Pure Black (AMOLED)' },
+  { id: 'rustle', label: 'Rustle (Default)' },
+  { id: 'monet', label: 'Monet (Dynamic Song Theme)' },
   { id: 'ocean', label: 'Ocean Blue' },
   { id: 'spotify', label: 'Spotify Green' },
   { id: 'tokyo', label: 'Tokyo Night' },
   { id: 'crimson', label: 'Crimson Red' },
   { id: 'lavender', label: 'Lavender Haze' },
+  { id: 'amber', label: 'Sunset Amber' },
+  { id: 'emerald', label: 'Emerald Mint' },
+  { id: 'custom', label: 'Custom Monet Color' },
 ];
 
 export const PLAYER_STYLES = [

@@ -39,7 +39,57 @@ export function normalizeTrack(t) {
   return { ...t, rawThumbnail: rawThumb, thumbnail: hiResThumb(rawThumb) };
 }
 
-export function extractArtColors(url) {
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+      case g: h = (b - r) / d + 2; break;
+      default: h = (r - g) / d + 4; break;
+    }
+    h /= 6;
+  }
+  return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
+}
+
+export function hexToRgb(hex) {
+  const clean = String(hex || '#fa2d48').replace('#', '');
+  const num = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
+  if (Number.isNaN(num)) return [250, 45, 72];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+export function applyMonetPalette(r, g, b, pureBlack = false) {
+  const [h, s] = rgbToHsl(r, g, b);
+  const sat = Math.max(58, Math.min(90, s));
+  const bgSat = Math.min(30, Math.max(12, s));
+  const root = document.documentElement.style;
+  const accent = `hsl(${h}, ${sat}%, 60%)`;
+  const accent2 = `hsl(${(h + 22) % 360}, ${sat}%, 72%)`;
+  const bg = pureBlack ? '#000000' : `hsl(${h}, ${bgSat}%, 5%)`;
+  root.setProperty('--accent', accent);
+  root.setProperty('--accent-2', accent2);
+  root.setProperty('--accent-soft', `hsla(${h}, ${sat}%, 56%, 0.24)`);
+  root.setProperty('--accent-text', `hsl(${h}, 92%, 88%)`);
+  root.setProperty('--bg', bg);
+  root.setProperty('--surface', pureBlack ? 'rgba(16, 16, 16, 0.86)' : `hsla(${h}, ${bgSat}%, 12%, 0.76)`);
+  root.setProperty('--surface-strong', pureBlack ? 'rgba(12, 12, 12, 0.96)' : `hsla(${h}, ${bgSat}%, 11%, 0.94)`);
+  root.setProperty('--card-bg', pureBlack ? 'rgba(18, 18, 18, 0.9)' : `hsla(${h}, ${bgSat}%, 11%, 0.86)`);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', bg);
+}
+
+export function clearMonetOverrides() {
+  const root = document.documentElement.style;
+  ['--accent', '--accent-2', '--accent-soft', '--accent-text', '--bg', '--surface', '--surface-strong', '--card-bg'].forEach((p) => root.removeProperty(p));
+}
+
+export function extractArtColors(url, applyMonet = false, pureBlack = false) {
   if (!url || url === '/icon.png') {
     document.documentElement.style.setProperty('--art-c1', '#fa2d48');
     document.documentElement.style.setProperty('--art-c2', '#6c5ce7');
@@ -68,8 +118,12 @@ export function extractArtColors(url) {
           if (sat > 0.18 || n2 < 10) { r2 += r; g2 += g; b2 += b; n2++; }
         }
       }
-      if (n1) document.documentElement.style.setProperty('--art-c1', `rgb(${Math.round(r1 / n1)},${Math.round(g1 / n1)},${Math.round(b1 / n1)})`);
+      const cr1 = n1 ? Math.round(r1 / n1) : 250;
+      const cg1 = n1 ? Math.round(g1 / n1) : 45;
+      const cb1 = n1 ? Math.round(b1 / n1) : 72;
+      if (n1) document.documentElement.style.setProperty('--art-c1', `rgb(${cr1},${cg1},${cb1})`);
       if (n2) document.documentElement.style.setProperty('--art-c2', `rgb(${Math.round(r2 / n2)},${Math.round(g2 / n2)},${Math.round(b2 / n2)})`);
+      if (applyMonet) applyMonetPalette(cr1, cg1, cb1, pureBlack);
     } catch {}
   };
   img.src = url;

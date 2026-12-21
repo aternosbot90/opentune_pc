@@ -15,6 +15,7 @@ export default function HomeView() {
     loadHomeFeed,
     recent,
     playlists,
+    prefs,
     currentTrack,
     isPlaying,
     playTrack,
@@ -39,28 +40,30 @@ export default function HomeView() {
 
   return (
     <div className="view-stack">
-      <div className="chip-strip">
-        {HOME_CHIPS.map((c) => {
-          const active = homeChip === c.query;
-          return (
-            <button
-              key={c.label}
-              type="button"
-              className={`mood-chip ${active ? 'active' : ''}`}
-              onClick={() => loadHomeFeed(c.query)}
-            >
-              {active && (
-                <motion.span
-                  layoutId="homeChipBg"
-                  className="chip-bg"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                />
-              )}
-              <span className="chip-label">{c.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {prefs.showHomeChips && (
+        <div className="chip-strip">
+          {HOME_CHIPS.map((c) => {
+            const active = homeChip === c.query;
+            return (
+              <button
+                key={c.label}
+                type="button"
+                className={`mood-chip ${active ? 'active' : ''}`}
+                onClick={() => loadHomeFeed(c.query)}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="homeChipBg"
+                    className="chip-bg"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  />
+                )}
+                <span className="chip-label">{c.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {showIosBanner && (
         <div className="glass-card install-banner">

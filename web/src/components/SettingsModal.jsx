@@ -386,6 +386,25 @@ export default function SettingsModal() {
                         {THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                       </select>
                     </label>
+                    {prefs.theme === 'custom' && (
+                      <label className="toggle-row">
+                        <span>Custom Monet Seed Color</span>
+                        <input
+                          type="color"
+                          value={prefs.customSeed || '#fa2d48'}
+                          onChange={(e) => updatePref('customSeed', e.target.value)}
+                          style={{ width: 44, height: 32, padding: 2, borderRadius: 10, cursor: 'pointer' }}
+                        />
+                      </label>
+                    )}
+                    <label className="toggle-row">
+                      <span>Song Theme Sync (Monet Dynamic)</span>
+                      <input type="checkbox" checked={prefs.dynamicTheme} onChange={(e) => updatePref('dynamicTheme', e.target.checked)} />
+                    </label>
+                    <label className="toggle-row">
+                      <span>Pure Black (AMOLED)</span>
+                      <input type="checkbox" checked={prefs.pureBlack} onChange={(e) => updatePref('pureBlack', e.target.checked)} />
+                    </label>
                     <div className="field-group">
                       <span>Player Design Style</span>
                       <div className="style-card-grid">

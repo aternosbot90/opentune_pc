@@ -1,9 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { HOME_CHIPS, STORAGE_KEYS, loadJson, saveJson } from '../lib/constants';
 import {
+  applyMonetPalette,
+  clearMonetOverrides,
   downloadTrack,
   extractArtColors,
   getAudioStreamUrl,
+  hexToRgb,
   loadYtIframeApi,
   normalizeTrack,
   searchSongs,
@@ -68,6 +71,9 @@ export function PlayerProvider({ children }) {
 
   const [prefs, setPrefs] = useState(() => ({
     theme: localStorage.getItem(STORAGE_KEYS.theme) || 'rustle',
+    dynamicTheme: localStorage.getItem(STORAGE_KEYS.dynamicTheme) === '1',
+    pureBlack: localStorage.getItem(STORAGE_KEYS.pureBlack) === '1',
+    customSeed: localStorage.getItem(STORAGE_KEYS.customSeed) || '#fa2d48',
     playerStyle: localStorage.getItem(STORAGE_KEYS.playerStyle) || 'v4',
     playerBg: localStorage.getItem(STORAGE_KEYS.playerBg) || 'glow-animated',
     playerButtonsStyle: localStorage.getItem(STORAGE_KEYS.playerButtonsStyle) || 'default',
@@ -117,19 +123,45 @@ export function PlayerProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    document.body.dataset.theme = prefs.theme;
+    const useSongMonet = prefs.dynamicTheme || prefs.theme === 'monet';
+    document.body.dataset.theme = prefs.pureBlack ? 'rustle-black' : prefs.theme;
     document.body.dataset.playerStyle = prefs.playerStyle;
     document.body.dataset.playerBg = prefs.playerBg;
     document.body.dataset.sliderStyle = prefs.sliderStyle;
     document.body.classList.toggle('cover-anim', Boolean(prefs.coverAnim));
     document.body.classList.toggle('no-glass', !prefs.liquidGlass || prefs.disableBlur);
+    document.body.classList.toggle('pure-black', Boolean(prefs.pureBlack));
     document.documentElement.style.setProperty('--art-radius', `${prefs.cornerRadius}px`);
     document.documentElement.style.setProperty('--player-blur', `${prefs.disableBlur ? 0 : prefs.blurRadius}px`);
+
+    if (useSongMonet && currentTrack?.thumbnail) {
+      extractArtColors(currentTrack.thumbnail, true, prefs.pureBlack);
+    } else if (prefs.theme === 'custom') {
+      const [r, g, b] = hexToRgb(prefs.customSeed);
+      applyMonetPalette(r, g, b, prefs.pureBlack);
+    } else {
+      clearMonetOverrides();
+      const themeBgMap = {
+        rustle: '#0c0809',
+        monet: '#0c0809',
+        ocean: '#071018',
+        spotify: '#08110b',
+        tokyo: '#0f111c',
+        crimson: '#110709',
+        lavender: '#0e0914',
+        amber: '#110b06',
+        emerald: '#06110d',
+      };
+      const bg = prefs.pureBlack ? '#000000' : (themeBgMap[prefs.theme] || '#0c0809');
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', bg);
+    }
+
     if (audioRef.current) audioRef.current.playbackRate = prefs.speed || 1;
     if (ytPlayerRef.current && ytReadyRef.current) {
       try { ytPlayerRef.current.setPlaybackRate(prefs.speed || 1); } catch {}
     }
-  }, [prefs]);
+  }, [prefs, currentTrack?.thumbnail]);
 
   useEffect(() => {
     document.body.classList.toggle('is-playing', isPlaying);
@@ -149,6 +181,9 @@ export function PlayerProvider({ children }) {
   const updatePref = useCallback((key, value) => {
     const keyMap = {
       theme: STORAGE_KEYS.theme,
+      dynamicTheme: STORAGE_KEYS.dynamicTheme,
+      pureBlack: STORAGE_KEYS.pureBlack,
+      customSeed: STORAGE_KEYS.customSeed,
       playerStyle: STORAGE_KEYS.playerStyle,
       playerBg: STORAGE_KEYS.playerBg,
       playerButtonsStyle: STORAGE_KEYS.playerButtonsStyle,
@@ -347,7 +382,7 @@ export function PlayerProvider({ children }) {
     setCurrentTrack(track);
     setCurrentTime(0);
     setDuration(Number(track.duration) || 0);
-    extractArtColors(track.thumbnail);
+    extractArtColors(track.thumbnail, stateRef.current.prefs.dynamicTheme || stateRef.current.prefs.theme === 'monet', stateRef.current.prefs.pureBlack);
 
     if (!stateRef.current.prefs.pauseHistory) {
       setRecent((prev) => {
