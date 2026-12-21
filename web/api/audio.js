@@ -14,6 +14,32 @@ const INVIDIOUS_INSTANCES = [
   'https://yt.artemislena.eu',
 ];
 
+let ytInstancePromise = null;
+async function getYtClient() {
+  if (!ytInstancePromise) {
+    ytInstancePromise = import('youtubei.js').then(({ Innertube }) =>
+      Innertube.create({ retrieve_player: false })
+    );
+  }
+  return ytInstancePromise;
+}
+
+async function resolveFromYoutubeJs(videoId, quality = 'auto') {
+  const yt = await getYtClient();
+  const info = await yt.getBasicInfo(videoId, { client: 'ANDROID_VR' });
+  const formats = (info?.streaming_data?.adaptive_formats || []).filter(
+    (f) => f?.url && String(f.mime_type || '').startsWith('audio/')
+  );
+  if (!formats.length) return null;
+  formats.sort((a, b) => {
+    const aMp4 = String(a.mime_type || '').includes('audio/mp4') ? 1 : 0;
+    const bMp4 = String(b.mime_type || '').includes('audio/mp4') ? 1 : 0;
+    if (aMp4 !== bMp4) return bMp4 - aMp4;
+    return quality === 'low' ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0);
+  });
+  return { url: formats[0].url, mimeType: formats[0].mime_type || 'audio/mp4', source: 'youtubejs' };
+}
+
 async function resolveFromInnerTube(videoId, quality = 'auto') {
   const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
     method: 'POST',
@@ -154,6 +180,7 @@ module.exports = async (req, res) => {
     let stream = null;
     if (videoId) {
       stream =
+        (await resolveFromYoutubeJs(videoId, quality).catch(() => null)) ||
         (await resolveFromInnerTube(videoId, quality).catch(() => null)) ||
         (await resolveFromPiped(videoId).catch(() => null)) ||
         (await resolveFromInvidious(videoId).catch(() => null));
@@ -171,7 +198,6 @@ module.exports = async (req, res) => {
     }
 
     let upstream = await fetch(stream.url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
       signal: AbortSignal.timeout(20000),
     }).catch(() => null);
 
