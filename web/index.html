@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body data-theme="rustle">
   <div class="ambient-bg" aria-hidden="true">
@@ -66,11 +66,20 @@
           <button type="button" id="dismiss-install-btn" class="pill-btn">Got it</button>
         </div>
 
+        <!-- Featured Hero Carousel (Matches Android Home Screen!) -->
+        <div id="home-hero-strip" class="hero-strip"></div>
+
         <div class="section-head">
           <h2>Keep listening</h2>
-          <button type="button" class="link-btn" data-nav="search">Search</button>
+          <button type="button" class="link-btn" id="home-refresh-btn">Refresh</button>
         </div>
         <div id="home-quick-picks" class="card-grid"></div>
+
+        <div class="section-head">
+          <h2>Trending right now</h2>
+          <button type="button" class="link-btn" data-nav="search">See all</button>
+        </div>
+        <div id="home-trending" class="track-list"></div>
 
         <div class="section-head">
           <h2>Your playlists</h2>
@@ -251,18 +260,32 @@
     </nav>
   </div>
 
-  <!-- Full-Screen Now Playing Sheet -->
+  <!-- Full-Screen Now Playing Sheet (Matches Android Player.kt!) -->
   <div id="player-sheet" class="sheet" hidden>
-    <div class="sheet-card">
+    <div class="sheet-card player-card">
       <div class="sheet-head">
-        <button type="button" id="player-close-btn" class="pill-btn">Hide</button>
+        <button type="button" id="player-close-btn" class="icon-btn" aria-label="Collapse">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+        </button>
         <span class="muted small">Now Playing</span>
-        <button type="button" id="player-like-btn" class="icon-btn" aria-label="Like"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>
+        <button type="button" id="player-download-btn" class="icon-btn" title="Download" aria-label="Download">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+        </button>
       </div>
       <img id="np-art" src="icon.png" alt="" class="np-art">
-      <div class="np-meta">
-        <h2 id="np-title">OpenTune</h2>
-        <p id="np-artist" class="muted">Pick a song to play</p>
+      <div class="np-header-row">
+        <div class="np-meta">
+          <h2 id="np-title">OpenTune</h2>
+          <p id="np-artist" class="muted">Pick a song to play</p>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="player-share-btn" class="icon-btn" title="Share" aria-label="Share">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+          </button>
+          <button type="button" id="player-like-btn" class="icon-btn" title="Like" aria-label="Like">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          </button>
+        </div>
       </div>
       <input type="range" id="np-seek" min="0" max="100" value="0" class="seek-slider">
       <div class="time-row">
@@ -272,17 +295,32 @@
       <div class="controls-row">
         <button type="button" id="np-shuffle" class="ctrl-btn" title="Shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04-2.04-3.13-3.13z"/></svg></button>
         <button type="button" id="np-prev" class="ctrl-btn" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
-        <button type="button" id="np-play" class="play-fab" title="Play/Pause" aria-label="Play/Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+        <button type="button" id="np-play" class="play-fab squircle" title="Play/Pause" aria-label="Play/Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
         <button type="button" id="np-next" class="ctrl-btn" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
         <button type="button" id="np-repeat" class="ctrl-btn" title="Repeat" aria-label="Repeat"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       </div>
-      <div class="btn-row center wrap">
-        <button type="button" class="pill-btn" id="np-to-video">Video</button>
-        <button type="button" class="pill-btn" id="np-to-ai">Ask AI</button>
-        <button type="button" class="pill-btn" id="np-to-lyrics">Lyrics</button>
-        <button type="button" class="pill-btn" id="np-voice-btn">Mic</button>
+      <!-- Android 3-pill row: Video | Ask AI | Wake On -->
+      <div class="player-action-pills">
+        <button type="button" class="player-chip" id="np-to-video">Video</button>
+        <button type="button" class="player-chip" id="np-to-ai">Ask AI</button>
+        <button type="button" class="player-chip" id="np-voice-btn">Wake On</button>
+      </div>
+      <!-- Android bottom row: Queue | Mic | Lyrics -->
+      <div class="player-bottom-bar">
+        <button type="button" class="player-bar-btn" id="np-to-queue">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
+          <span>Queue</span>
+        </button>
+        <button type="button" class="icon-btn" id="np-dl-circle" title="Download song" aria-label="Download song">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+        </button>
+        <button type="button" class="player-bar-btn" id="np-to-lyrics">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+          <span>Lyrics</span>
+        </button>
       </div>
       <div id="np-lyrics-box" class="glass-card lyrics-box" hidden></div>
+      <div id="np-queue-box" class="glass-card queue-box" hidden></div>
     </div>
   </div>
 
@@ -448,6 +486,6 @@
   <div id="toast" class="toast" hidden></div>
   <div id="yt-audio-host" class="yt-audio-host" aria-hidden="true"></div>
   <audio id="audio-el" playsinline preload="auto"></audio>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

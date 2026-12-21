@@ -508,3 +508,133 @@ body.has-mini-player .fab-ai { bottom: calc(146px + var(--safe-bottom)); }
 .ctrl-btn, .play-fab { display: inline-flex; align-items: center; justify-content: center; }
 .ctrl-btn svg { width: 22px; height: 22px; }
 .play-fab svg { width: 28px; height: 28px; }
+
+/* === Android-Exact Home Hero Carousel, Play Badges & Player Layout === */
+.hero-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.hero-strip::-webkit-scrollbar { display: none; }
+.hero-slide {
+  position: relative;
+  flex: 0 0 82%;
+  max-width: 340px;
+  aspect-ratio: 1 / 1;
+  border-radius: 22px;
+  overflow: hidden;
+  scroll-snap-align: start;
+  cursor: pointer;
+  background: #1a1214;
+}
+.hero-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-slide-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.15) 55%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 16px;
+}
+.hero-slide-title { font-size: 1.05rem; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-slide-artist { font-size: 0.8rem; color: rgba(255, 255, 255, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.pick-art-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #1d1517;
+}
+.pick-art-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 14px; }
+.pick-play-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.56);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+.pick-play-badge svg { width: 18px; height: 18px; }
+
+.player-card {
+  background: linear-gradient(180deg, rgba(28, 22, 24, 0.98), #0d090a 72%);
+  max-height: 96vh;
+}
+.np-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.np-header-row .np-meta {
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+}
+.np-header-row .np-meta h2,
+.np-header-row .np-meta p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.play-fab.squircle {
+  width: 72px;
+  height: 72px;
+  border-radius: 24px;
+  background: #e8e2e4;
+  color: #140f10;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.player-action-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.player-chip {
+  border: none;
+  border-radius: 999px;
+  padding: 10px 8px;
+  background: #e8e2e4;
+  color: #171113;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.player-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.player-bar-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.player-bar-btn svg { width: 18px; height: 18px; }
+.queue-box { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }

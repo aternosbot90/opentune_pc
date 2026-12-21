@@ -480,23 +480,101 @@
   }
 
   // ---------- HOME & LIBRARY ----------
+  let homeFeed = [];
+  let homeFeedLoading = false;
+
+  async function loadHomeFeed(query = 'trending hindi english songs') {
+    if (homeFeedLoading) return;
+    homeFeedLoading = true;
+    const heroEl = document.getElementById('home-hero-strip');
+    const trendEl = document.getElementById('home-trending');
+    if (heroEl && !heroEl.children.length) {
+      heroEl.innerHTML = `<div class="muted small" style="padding:12px 0;">Loading songs...</div>`;
+    }
+    try {
+      const items = await searchSongs(query, 'music_songs');
+      if (items.length) {
+        homeFeed = items;
+        renderHome();
+      }
+    } catch {
+      if (trendEl && !homeFeed.length) {
+        trendEl.innerHTML = `<div class="muted small">Could not load feed. Try searching or tapping Refresh.</div>`;
+      }
+    } finally {
+      homeFeedLoading = false;
+    }
+  }
+
   function renderHome() {
+    const heroEl = document.getElementById('home-hero-strip');
     const picksEl = document.getElementById('home-quick-picks');
-    const items = state.recent.length ? state.recent.slice(0, 6) : state.liked.slice(0, 6);
+    const trendEl = document.getElementById('home-trending');
+    const playSvg = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    const dlSvg = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>';
+
+    const heroItems = homeFeed.slice(0, 5);
+    if (heroEl) {
+      heroEl.innerHTML = heroItems.length
+        ? heroItems.map((t, i) => `
+          <div class="hero-slide" data-hero="${i}">
+            <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+            <div class="hero-slide-overlay">
+              <div class="hero-slide-title">${esc(t.title)}</div>
+              <div class="hero-slide-artist">${esc(t.artist || '')}</div>
+            </div>
+          </div>`).join('')
+        : `<div class="muted small" style="padding:12px 0;">Loading featured songs...</div>`;
+      heroEl.querySelectorAll('[data-hero]').forEach(el => {
+        el.addEventListener('click', () => {
+          const i = Number(el.dataset.hero);
+          playTrack(heroItems[i], homeFeed, i);
+        });
+      });
+    }
+
+    const items = state.recent.length ? state.recent.slice(0, 6) : homeFeed.slice(0, 6);
     picksEl.innerHTML = items.length
       ? items.map((t, i) => `
         <div class="pick-card" data-pick="${i}">
-          <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+          <div class="pick-art-wrap">
+            <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+            <span class="pick-play-badge">${playSvg}</span>
+          </div>
           <div class="pick-title">${esc(t.title)}</div>
           <div class="pick-artist">${esc(t.artist || '')}</div>
         </div>`).join('')
-      : `<div class="muted small" style="grid-column:1/-1;">Search or ask OpenTune AI to start listening!</div>`;
+      : `<div class="muted small" style="grid-column:1/-1;">Fetching songs...</div>`;
     picksEl.querySelectorAll('[data-pick]').forEach(el => {
       el.addEventListener('click', () => {
         const i = Number(el.dataset.pick);
         playTrack(items[i], items, i);
       });
     });
+
+    if (trendEl) {
+      const trendItems = homeFeed.slice(0, 10);
+      trendEl.innerHTML = trendItems.length
+        ? trendItems.map((t, i) => `
+          <div class="track-row" data-trend="${i}">
+            <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+            <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
+            <button type="button" class="icon-btn" data-trend-dl="${i}" aria-label="Download">${dlSvg}</button>
+          </div>`).join('')
+        : `<div class="muted small">Tap Refresh to load trending songs.</div>`;
+      trendEl.querySelectorAll('[data-trend-dl]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          downloadTrackWeb(trendItems[Number(btn.dataset.trendDl)]);
+        });
+      });
+      trendEl.querySelectorAll('[data-trend]').forEach(el => {
+        el.addEventListener('click', () => {
+          const i = Number(el.dataset.trend);
+          playTrack(trendItems[i], trendItems, i);
+        });
+      });
+    }
 
     const plEl = document.getElementById('home-playlists');
     plEl.innerHTML = state.playlists.length
@@ -961,8 +1039,42 @@
   document.getElementById('np-to-video').addEventListener('click', () => { document.getElementById('player-sheet').hidden = true; navigate('video'); });
   document.getElementById('np-to-ai').addEventListener('click', () => { document.getElementById('player-sheet').hidden = true; navigate('ai'); });
   document.getElementById('np-voice-btn').addEventListener('click', singleMic);
+  document.getElementById('player-download-btn')?.addEventListener('click', () => { if (state.currentTrack) downloadTrackWeb(state.currentTrack); });
+  document.getElementById('np-dl-circle')?.addEventListener('click', () => { if (state.currentTrack) downloadTrackWeb(state.currentTrack); });
+  document.getElementById('player-share-btn')?.addEventListener('click', async () => {
+    const t = state.currentTrack;
+    if (!t) return;
+    const url = t.id.startsWith('itunes_') ? location.href : `https://music.youtube.com/watch?v=${t.id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: t.title, text: `${t.title} - ${t.artist || ''}`, url });
+      else { await navigator.clipboard.writeText(url); toast('Link copied!'); }
+    } catch {}
+  });
+  document.getElementById('np-to-queue')?.addEventListener('click', () => {
+    const qBox = document.getElementById('np-queue-box');
+    const lBox = document.getElementById('np-lyrics-box');
+    if (lBox) lBox.hidden = true;
+    qBox.hidden = !qBox.hidden;
+    if (!qBox.hidden) {
+      qBox.innerHTML = state.queue.length
+        ? state.queue.map((t, i) => `
+          <div class="track-row" data-q-idx="${i}" style="${i === state.queueIndex ? 'border-color:var(--accent);' : ''}">
+            <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+            <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
+          </div>`).join('')
+        : `<div class="muted small">Queue is empty.</div>`;
+      qBox.querySelectorAll('[data-q-idx]').forEach(row => {
+        row.addEventListener('click', () => {
+          const i = Number(row.dataset.qIdx);
+          playTrack(state.queue[i], state.queue, i);
+        });
+      });
+    }
+  });
   document.getElementById('np-to-lyrics').addEventListener('click', async () => {
     const box = document.getElementById('np-lyrics-box');
+    const qBox = document.getElementById('np-queue-box');
+    if (qBox) qBox.hidden = true;
     box.hidden = !box.hidden;
     if (!box.hidden && state.currentTrack) {
       box.textContent = 'Fetching lyrics...';
@@ -970,6 +1082,7 @@
       box.textContent = txt || 'No lyrics found for this track.';
     }
   });
+  document.getElementById('home-refresh-btn')?.addEventListener('click', () => loadHomeFeed('top viral hits india global'));
 
   // AI Tabs & Tools
   document.querySelectorAll('.ai-tab').forEach(tab => tab.addEventListener('click', () => {
@@ -1310,6 +1423,7 @@
   syncSettingsUi();
   syncAccountUi();
   renderHome();
+  loadHomeFeed('trending hindi english songs');
   renderChat();
   if (state.aiConfig.wakeEnabled) startWakeWord();
 })();
