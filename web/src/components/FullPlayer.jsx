@@ -7,6 +7,7 @@ import {
   Gauge,
   Heart,
   Info,
+  Languages,
   ListMusic,
   ListPlus,
   Mic,
@@ -31,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import { callAi } from '../lib/ai';
 import { EQ_PRESETS } from '../lib/constants';
 import { fetchLyricsData, fmtTime } from '../lib/media';
 import ArtImage from './ArtImage';
@@ -55,6 +57,7 @@ export default function FullPlayer() {
     liked,
     playlists,
     prefs,
+    aiConfig,
     updatePref,
     sleepEndAt,
     sleepMinutesLeft,
@@ -84,7 +87,51 @@ export default function FullPlayer() {
   const [findArtist, setFindArtist] = useState('');
   const [editLyricsOpen, setEditLyricsOpen] = useState(false);
   const [editLyricsText, setEditLyricsText] = useState('');
+  const [hinglishLoading, setHinglishLoading] = useState(false);
   const activeLineRef = useRef(null);
+
+  const devanagariToHinglish = (str) => {
+    const map = {
+      'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au','अं':'an','अः':'ah',
+      'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'ng','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'ny',
+      'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+      'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h',
+      'ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ः':'h','ँ':'n','्':'',
+      '०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9','।':'.',
+    };
+    return String(str || '').split('').map((ch) => map[ch] ?? ch).join('');
+  };
+
+  const handleConvertHinglish = async () => {
+    const src = editLyricsText.trim();
+    if (!src) return toast('No lyrics to convert');
+    setHinglishLoading(true);
+    try {
+      const reply = await callAi(
+        aiConfig,
+        [
+          {
+            role: 'system',
+            content: 'Convert the given song lyrics into natural Hinglish (Roman script). Keep every [mm:ss.xx] timestamp and line break exact. Output ONLY the converted lyrics, no commentary.',
+          },
+          { role: 'user', content: src },
+        ],
+        0.3
+      );
+      if (reply && reply.trim()) {
+        setEditLyricsText(reply.trim());
+        toast('Converted to Hinglish');
+        return;
+      }
+      throw new Error('Empty AI reply');
+    } catch {
+      const local = devanagariToHinglish(src);
+      setEditLyricsText(local);
+      toast('Converted using offline Hinglish transliterator');
+    } finally {
+      setHinglishLoading(false);
+    }
+  };
 
   const isLiked = currentTrack && liked.some((x) => x.id === currentTrack.id);
   const nextTrack = queue[queueIndex + 1];
@@ -349,7 +396,7 @@ export default function FullPlayer() {
                             onChange={(e) => setEditLyricsText(e.target.value)}
                             style={{ width: '100%', resize: 'vertical' }}
                           />
-                          <div className="btn-row">
+                          <div className="btn-row wrap">
                             <button
                               type="button"
                               className="primary-btn compact"
@@ -364,6 +411,14 @@ export default function FullPlayer() {
                               }}
                             >
                               Save Lyrics
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary-btn compact"
+                              disabled={hinglishLoading}
+                              onClick={handleConvertHinglish}
+                            >
+                              <Languages size={13} /> {hinglishLoading ? 'Converting...' : 'Convert to Hinglish'}
                             </button>
                             <button
                               type="button"
