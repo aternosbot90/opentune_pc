@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|manifest\\.json|sw\\.js|icon\\.png).*)",
+      "source": "/((?!api/|assets/|branding/|manifest\\.json|sw\\.js|icon\\.png).*)",
       "destination": "/index.html"
     }
   ]

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenTune — Branding &amp; Legal</title>
+  <link rel="icon" type="image/png" href="/branding/logo.png" />
+  <style>
+    :root { --bg:#0c0809; --card:#191214; --text:#f7f0f1; --muted:rgba(247,240,241,0.68); --accent:#fa2d48; --border:rgba(255,255,255,0.1); }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif; line-height:1.6; padding:32px 18px; }
+    .wrap { max-width:740px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+    .hero { display:flex; align-items:center; gap:16px; background:var(--card); border:1px solid var(--border); border-radius:24px; padding:20px; }
+    .hero img { width:64px; height:64px; border-radius:16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:22px; padding:20px; }
+    h1,h2 { margin:0 0 8px; }
+    p,li { color:var(--muted); }
+    a { color:#ff8fa3; text-decoration:none; font-weight:600; }
+    a:hover { text-decoration:underline; }
+    .btn { display:inline-block; background:var(--accent); color:#fff; padding:10px 18px; border-radius:999px; font-weight:700; text-decoration:none; }
+    .btn:hover { text-decoration:none; opacity:0.92; }
+    .links { display:flex; gap:12px; flex-wrap:wrap; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <img src="/branding/logo.png" alt="OpenTune Logo" />
+      <div>
+        <h1>OpenTune</h1>
+        <p style="margin:0;">Material 3 Expressive Music Streaming, Synced Lyrics &amp; AI Companion</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>About OpenTune</h2>
+      <p>OpenTune is a modern music player and discovery client for Android, Desktop, and Web. It supports full-track playback, multi-provider synced lyrics, dynamic Monet theming, playlist management, and optional Google/YouTube account integration.</p>
+      <div class="links">
+        <a class="btn" href="/">Launch OpenTune Web</a>
+        <a class="btn" style="background:rgba(255,255,255,0.1);" href="/branding/privacy.html">Privacy Policy</a>
+        <a class="btn" style="background:rgba(255,255,255,0.1);" href="/branding/terms.html">Terms of Service</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Google OAuth Verification Links</h2>
+      <ul>
+        <li><strong>App Home Page:</strong> <code>https://opentunepc-web.vercel.app/</code></li>
+        <li><strong>Privacy Policy:</strong> <code>https://opentunepc-web.vercel.app/branding/privacy.html</code></li>
+        <li><strong>Terms of Service:</strong> <code>https://opentunepc-web.vercel.app/branding/terms.html</code></li>
+        <li><strong>App Logo:</strong> <a href="/branding/logo.png" download="opentune-logo.png">Download logo.png</a></li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>

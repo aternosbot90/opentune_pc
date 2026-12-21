@@ -1,0 +1,22 @@
+{
+  "appName": "OpenTune",
+  "supportEmail": "palkunal130@gmail.com",
+  "appHomePage": "https://opentunepc-web.vercel.app/",
+  "privacyPolicyLink": "https://opentunepc-web.vercel.app/branding/privacy.html",
+  "termsOfServiceLink": "https://opentunepc-web.vercel.app/branding/terms.html",
+  "authorizedDomains": [
+    "opentunepc-web.vercel.app",
+    "vercel.app"
+  ],
+  "authorizedJavaScriptOrigins": [
+    "https://opentunepc-web.vercel.app",
+    "http://localhost:5173"
+  ],
+  "logoUrl": "https://opentunepc-web.vercel.app/branding/logo.png",
+  "scopes": [
+    "openid",
+    "profile",
+    "email",
+    "https://www.googleapis.com/auth/youtube.readonly"
+  ]
+}
