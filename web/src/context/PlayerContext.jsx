@@ -795,13 +795,50 @@ export function PlayerProvider({ children }) {
     if (!accessToken) return { ok: false };
     toast('Signing in with Google...');
     try {
-      const res = await fetch('/api/account', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accessToken }),
-      });
-      const text = await res.text();
-      const data = text ? JSON.parse(text) : {};
+      let data = null;
+      // Call Google userinfo + YouTube Data API directly from the browser (zero backend dependency)
+      try {
+        const uRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (uRes.ok) {
+          const u = await uRes.json();
+          let ytPlaylists = [];
+          try {
+            const pRes = await fetch(
+              'https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=12',
+              { headers: { Authorization: `Bearer ${accessToken}` } }
+            );
+            if (pRes.ok) {
+              const pd = await pRes.json();
+              ytPlaylists = (pd.items || []).map((it) => ({
+                id: `VL${it.id}`,
+                title: it.snippet?.title || 'YouTube Playlist',
+              }));
+            }
+          } catch {}
+          data = {
+            ok: true,
+            name: u.name || u.given_name || 'Google User',
+            email: u.email || '',
+            handle: u.email ? `@${u.email.split('@')[0]}` : '',
+            avatar: u.picture || '',
+            playlists: ytPlaylists,
+          };
+        }
+      } catch {}
+
+      // Fallback to /api/account if direct browser call failed
+      if (!data) {
+        const res = await fetch('/api/account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessToken }),
+        });
+        const text = await res.text();
+        data = text ? JSON.parse(text) : {};
+      }
+
       if (!data?.ok) {
         toast(data?.error || 'Google sign in failed');
         return { ok: false };
