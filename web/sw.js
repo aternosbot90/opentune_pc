@@ -1,4 +1,4 @@
-const CACHE_NAME = "opentune-web-v6";
+const CACHE_NAME = "opentune-web-v7";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -31,26 +31,28 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// Network-first for same-origin app shell so deployments appear immediately
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
+
   event.respondWith(
-    caches.match(req).then((cached) => {
-      return (
-        cached ||
-        fetch(req)
-          .then((res) => {
-            const copy = res.clone();
-            caches
-              .open(CACHE_NAME)
-              .then((cache) => cache.put(req, copy))
-              .catch(() => {});
-            return res;
-          })
-          .catch(() => caches.match("./index.html"))
-      );
-    }),
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(req, copy))
+            .catch(() => {});
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req).then((cached) => cached || caches.match("./index.html")),
+      ),
   );
 });

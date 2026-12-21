@@ -174,22 +174,34 @@ body[data-theme="rustle-black"] .ambient-bg { display: none; }
 .btn-row.center { justify-content: center; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
 
-.card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-@media (min-width: 560px) { .card-grid { grid-template-columns: repeat(3, 1fr); } }
+.card-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+@media (max-width: 340px) { .card-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.yt-audio-host {
+  position: fixed;
+  width: 2px;
+  height: 2px;
+  bottom: 0;
+  right: 0;
+  opacity: 0.01;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
 
 .pick-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 10px;
+  background: transparent;
+  border: none;
+  border-radius: 12px;
+  padding: 2px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   cursor: pointer;
 }
 .pick-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: #1d1517; }
-.pick-title { font-size: 0.86rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pick-artist { font-size: 0.76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-title { font-size: 0.8rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-artist { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .search-bar {
   display: flex;
