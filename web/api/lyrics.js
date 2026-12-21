@@ -1,4 +1,4 @@
-﻿// Vercel Serverless Function: /api/lyrics?title=...&artist=...&duration=...&provider=auto|lrclib|netease|kugou|lyricsovh
+// Vercel Serverless Function: /api/lyrics?title=...&artist=...&duration=...&provider=auto|lrclib|netease|kugou|lyricsovh
 // Parallel provider lookup so synced lyrics return in <1.5s
 
 function parseLrc(raw) {
