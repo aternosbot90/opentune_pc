@@ -5,6 +5,7 @@ import { usePlayer } from '../context/PlayerContext';
 import { LYRICS_PROVIDERS, PROVIDERS } from '../lib/constants';
 import { callAi, extractJson } from '../lib/ai';
 import { fetchLyricsData, searchSongs } from '../lib/media';
+import StyledSelect from '../components/StyledSelect';
 
 const TABS = [
   { id: 'chat', label: 'Chat' },
@@ -218,9 +219,12 @@ export default function AiView() {
           <div className="glass-card stack">
             <textarea rows={3} placeholder="Describe your playlist vibe... e.g. Late night Bollywood drive" value={plPrompt} onChange={(e) => setPlPrompt(e.target.value)} />
             <div className="btn-row wrap">
-              <select value={plCount} onChange={(e) => setPlCount(Number(e.target.value))}>
-                {[8, 12, 16, 20].map((n) => <option key={n} value={n}>{n} songs</option>)}
-              </select>
+              <StyledSelect
+                style={{ flex: 1 }}
+                value={plCount}
+                options={[8, 12, 16, 20].map((n) => ({ id: n, label: `${n} songs` }))}
+                onChange={(val) => setPlCount(Number(val))}
+              />
               <button type="button" className="primary-btn" onClick={genPlaylist}>{plLoading ? 'Curating...' : 'Generate Playlist'}</button>
             </div>
           </div>
@@ -274,9 +278,12 @@ export default function AiView() {
               {currentTrack ? `Current song: ${currentTrack.title}${currentTrack.artist ? ` — ${currentTrack.artist}` : ''}` : 'Auto-detects the currently playing song.'}
             </div>
             <div className="btn-row wrap">
-              <select style={{ flex: 1 }} value={lyrProvider} onChange={(e) => setLyrProvider(e.target.value)}>
-                {LYRICS_PROVIDERS.map((lp) => <option key={lp.id} value={lp.id}>{lp.label}</option>)}
-              </select>
+              <StyledSelect
+                style={{ flex: 1 }}
+                value={lyrProvider}
+                options={LYRICS_PROVIDERS}
+                onChange={(val) => setLyrProvider(val)}
+              />
               <button type="button" className="secondary-btn compact" onClick={fetchLyricsForAi}>Fetch</button>
             </div>
             <input type="text" placeholder="Song title (auto-detected)" value={lyrTitle} onChange={(e) => setLyrTitle(e.target.value)} />

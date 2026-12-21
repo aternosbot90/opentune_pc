@@ -8,6 +8,12 @@ const PIPED_INSTANCES = [
   'https://pipedapi.adminforge.de',
   'https://api.piped.yt',
 ];
+const INVIDIOUS_INSTANCES = [
+  'https://inv.nadeko.net',
+  'https://invidious.nerdvpn.de',
+  'https://yt.artemislena.eu',
+];
+const YT_CONSENT_COOKIE = 'SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmVuIAEaBgiA_LyaBg';
 
 function getRunsText(runs) {
   if (!Array.isArray(runs)) return '';
@@ -143,6 +149,7 @@ async function searchYtWebInnerTube(q, hl, gl) {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
       Origin: 'https://www.youtube.com',
       Referer: 'https://www.youtube.com/',
+      Cookie: YT_CONSENT_COOKIE,
     },
     body: JSON.stringify({
       context: {
@@ -163,6 +170,7 @@ async function searchYtHtml(q) {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
       'Accept-Language': 'en-US,en;q=0.9',
+      Cookie: YT_CONSENT_COOKIE,
     },
     signal: AbortSignal.timeout(6500),
   });
@@ -171,6 +179,30 @@ async function searchYtHtml(q) {
   const m = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
   if (!m) return [];
   return extractYtWebItems(JSON.parse(m[1]));
+}
+
+async function searchInvidious(q) {
+  for (const base of INVIDIOUS_INSTANCES) {
+    try {
+      const r = await fetch(`${base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!r.ok) continue;
+      const arr = await r.json();
+      if (!Array.isArray(arr)) continue;
+      const items = arr
+        .filter((v) => v && v.videoId && v.lengthSeconds > 40)
+        .map((v) => ({
+          id: v.videoId,
+          title: v.title || 'Unknown',
+          artist: v.author || '',
+          duration: v.lengthSeconds || 0,
+          thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hq720.jpg`,
+        }));
+      if (items.length) return items;
+    } catch {}
+  }
+  return [];
 }
 
 async function searchPipedServer(q, type) {
@@ -217,6 +249,7 @@ module.exports = async (req, res) => {
     { name: 'ytmusic', fn: () => searchYtmInnerTube(q, type, hl, gl) },
     { name: 'ytweb', fn: () => searchYtWebInnerTube(type === 'song' ? `${q} audio` : q, hl, gl) },
     { name: 'ythtml', fn: () => searchYtHtml(type === 'song' ? `${q} song` : q) },
+    { name: 'invidious', fn: () => searchInvidious(type === 'song' ? `${q} song` : q) },
     { name: 'piped', fn: () => searchPipedServer(q, type) },
   ];
 

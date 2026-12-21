@@ -70,6 +70,30 @@ module.exports = async (req, res) => {
   const body = req.method === 'POST'
     ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}))
     : {};
+
+  // Handle YouTube @handle / Channel lookup without requiring cookie
+  const handleQuery = String(body.handle || '').trim();
+  if (handleQuery && !body.cookie) {
+    try {
+      const clean = handleQuery.startsWith('@') ? handleQuery : `@${handleQuery.replace(/^https?:\/\/(www\.|music\.)?youtube\.com\//, '').replace(/^@/, '')}`;
+      const r = await fetch(`https://www.youtube.com/${encodeURIComponent(clean)}`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          Cookie: 'SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmVuIAEaBgiA_LyaBg',
+        },
+        signal: AbortSignal.timeout(6500),
+      });
+      const html = await r.text();
+      const titleM = html.match(/<meta property="og:title" content="([^"]+)"/);
+      const imgM = html.match(/<meta property="og:image" content="([^"]+)"/);
+      const name = titleM?.[1] || clean.replace(/^@/, '');
+      const avatar = imgM?.[1] || '';
+      return res.status(200).json({ ok: true, name, handle: clean, email: '', avatar });
+    } catch (e) {
+      return res.status(200).json({ ok: false, error: e.message });
+    }
+  }
+
   const cookie = cleanCookieInput(body.cookie || '');
   if (!cookie) return res.status(400).json({ ok: false, error: 'Missing cookie' });
 

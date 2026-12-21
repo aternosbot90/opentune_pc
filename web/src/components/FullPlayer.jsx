@@ -33,6 +33,7 @@ import { EQ_PRESETS } from '../lib/constants';
 import { fetchLyricsData, fmtTime } from '../lib/media';
 import ArtImage from './ArtImage';
 import SeekSlider from './SeekSlider';
+import StyledSelect from './StyledSelect';
 
 export default function FullPlayer() {
   const {
@@ -570,9 +571,11 @@ export default function FullPlayer() {
                         </div>
                         <label className="field-group">
                           <span>Equalizer Preset</span>
-                          <select value={prefs.eqPreset} onChange={(e) => { updatePref('eqPreset', e.target.value); toast(`EQ: ${e.target.value}`); }}>
-                            {EQ_PRESETS.map((eq) => <option key={eq.id} value={eq.id}>{eq.label}</option>)}
-                          </select>
+                          <StyledSelect
+                            value={prefs.eqPreset}
+                            options={EQ_PRESETS}
+                            onChange={(val) => { updatePref('eqPreset', val); toast(`EQ: ${val}`); }}
+                          />
                         </label>
                       </div>
                     )}

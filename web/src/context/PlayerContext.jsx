@@ -36,6 +36,7 @@ export function PlayerProvider({ children }) {
   const [activeView, setActiveView] = useState('home');
   const [playerOpen, setPlayerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [online, setOnline] = useState(() => navigator.onLine !== false);
 
@@ -53,9 +54,9 @@ export function PlayerProvider({ children }) {
   const [sleepEndAt, setSleepEndAt] = useState(0); // timestamp ms, or -1 for end of song
   const [sleepMinutesLeft, setSleepMinutesLeft] = useState(0);
 
-  const [liked, setLiked] = useState(() => loadJson(STORAGE_KEYS.liked, []));
+  const [liked, setLiked] = useState(() => loadJson(STORAGE_KEYS.liked, []).filter((t) => t?.id && !String(t.id).startsWith('itunes_')));
   const [playlists, setPlaylists] = useState(() => loadJson(STORAGE_KEYS.playlists, []));
-  const [recent, setRecent] = useState(() => loadJson(STORAGE_KEYS.recent, []));
+  const [recent, setRecent] = useState(() => loadJson(STORAGE_KEYS.recent, []).filter((t) => t?.id && !String(t.id).startsWith('itunes_')));
   const [playCount, setPlayCount] = useState(() => Number(localStorage.getItem(STORAGE_KEYS.playCount) || 0));
   const [accountName, setAccountName] = useState(() => localStorage.getItem(STORAGE_KEYS.accountName) || '');
   const [accountEmail, setAccountEmail] = useState(() => localStorage.getItem('opentune_web_account_email') || '');
@@ -86,6 +87,9 @@ export function PlayerProvider({ children }) {
     showHomeChips: localStorage.getItem(STORAGE_KEYS.showHomeChips) !== '0',
     speed: Number(localStorage.getItem(STORAGE_KEYS.speed) || 1),
     audioQuality: localStorage.getItem(STORAGE_KEYS.audioQuality) || 'auto',
+    audioVolume: Number(localStorage.getItem('opentune_web_volume') ?? 1),
+    crossfade: Number(localStorage.getItem('opentune_web_crossfade') || 0),
+    normalizeAudio: localStorage.getItem('opentune_web_normalize') === '1',
     eqPreset: localStorage.getItem(STORAGE_KEYS.eqPreset) || 'flat',
     skipSilence: localStorage.getItem(STORAGE_KEYS.skipSilence) === '1',
     persistentQueue: localStorage.getItem(STORAGE_KEYS.persistentQueue) !== '0',
@@ -157,9 +161,15 @@ export function PlayerProvider({ children }) {
       if (meta) meta.setAttribute('content', bg);
     }
 
-    if (audioRef.current) audioRef.current.playbackRate = prefs.speed || 1;
+    if (audioRef.current) {
+      audioRef.current.playbackRate = prefs.speed || 1;
+      audioRef.current.volume = Math.max(0, Math.min(1, prefs.audioVolume ?? 1));
+    }
     if (ytPlayerRef.current && ytReadyRef.current) {
-      try { ytPlayerRef.current.setPlaybackRate(prefs.speed || 1); } catch {}
+      try {
+        ytPlayerRef.current.setPlaybackRate(prefs.speed || 1);
+        ytPlayerRef.current.setVolume(Math.round((prefs.audioVolume ?? 1) * 100));
+      } catch {}
     }
   }, [prefs, currentTrack?.thumbnail]);
 
@@ -196,6 +206,9 @@ export function PlayerProvider({ children }) {
       showHomeChips: STORAGE_KEYS.showHomeChips,
       speed: STORAGE_KEYS.speed,
       audioQuality: STORAGE_KEYS.audioQuality,
+      audioVolume: 'opentune_web_volume',
+      crossfade: 'opentune_web_crossfade',
+      normalizeAudio: 'opentune_web_normalize',
       eqPreset: STORAGE_KEYS.eqPreset,
       skipSilence: STORAGE_KEYS.skipSilence,
       persistentQueue: STORAGE_KEYS.persistentQueue,
@@ -357,10 +370,11 @@ export function PlayerProvider({ children }) {
   const playTrack = useCallback(async (rawTrack, newQueue = null, idx = 0) => {
     if (!rawTrack?.id) return;
     let track = normalizeTrack(rawTrack);
+    delete track.previewUrl;
 
-    // CRITICAL FIX: Never get stuck on 29s iTunes preview! Resolve full YouTube track first.
-    if (String(track.id).startsWith('itunes_') || track.previewUrl) {
-      toast(`Resolving full song for ${track.title}...`);
+    // Always resolve legacy itunes_ IDs to full YouTube tracks
+    if (String(track.id).startsWith('itunes_')) {
+      toast(`Finding full song for ${track.title}...`);
       try {
         const ytHits = await searchSongs(`${track.title} ${track.artist || ''}`, 'song', {
           gl: stateRef.current.prefs.contentCountry,
@@ -371,6 +385,10 @@ export function PlayerProvider({ children }) {
           track = { ...fullMatch, thumbnail: fullMatch.thumbnail || track.thumbnail, rawThumbnail: fullMatch.rawThumbnail || track.rawThumbnail };
         }
       } catch {}
+    }
+
+    if (String(track.id).startsWith('itunes_')) {
+      return toast('Could not resolve full song stream. Try another result.');
     }
 
     if (Array.isArray(newQueue)) {
@@ -407,50 +425,35 @@ export function PlayerProvider({ children }) {
       } catch {}
     }
 
-    if (!String(track.id).startsWith('itunes_') && !track.previewUrl) {
-      toast(`Playing ${track.title}...`);
-      try {
-        audioRef.current?.pause();
-        engineRef.current = 'yt';
-        const player = await ensureYtPlayer(track.id);
-        if (player.loadVideoById) player.loadVideoById(track.id);
-        player.setPlaybackRate?.(stateRef.current.prefs.speed || 1);
-        player.playVideo?.();
-        setIsPlaying(true);
-        return;
-      } catch {}
+    toast(`Playing ${track.title}...`);
+    try {
+      audioRef.current?.pause();
+      engineRef.current = 'yt';
+      const player = await ensureYtPlayer(track.id);
+      if (player.loadVideoById) player.loadVideoById(track.id);
+      player.setPlaybackRate?.(stateRef.current.prefs.speed || 1);
+      player.setVolume?.(Math.round((stateRef.current.prefs.audioVolume ?? 1) * 100));
+      player.playVideo?.();
+      setIsPlaying(true);
+      return;
+    } catch {}
 
-      try {
-        engineRef.current = 'audio';
-        const url = await getAudioStreamUrl(track);
-        const el = audioRef.current;
-        if (el) {
-          el.src = url;
-          el.playbackRate = stateRef.current.prefs.speed || 1;
-          await el.play();
-          setIsPlaying(true);
-          return;
-        }
-      } catch {
-        toast('Opening Video Player...');
-        setCurrentVideoId(track.id);
-        setActiveView('video');
-        return;
-      }
-    }
-
-    // Last-resort preview fallback if YouTube failed completely
-    if (track.previewUrl) {
-      if (ytPlayerRef.current && ytReadyRef.current) {
-        try { ytPlayerRef.current.pauseVideo(); } catch {}
-      }
+    try {
       engineRef.current = 'audio';
+      const url = await getAudioStreamUrl(track, stateRef.current.prefs.audioQuality);
       const el = audioRef.current;
       if (el) {
-        el.src = track.previewUrl;
+        el.src = url;
         el.playbackRate = stateRef.current.prefs.speed || 1;
-        el.play().then(() => setIsPlaying(true)).catch(() => toast('Tap Play to start audio'));
+        el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+        await el.play();
+        setIsPlaying(true);
+        return;
       }
+    } catch {
+      toast('Opening Video Player...');
+      setCurrentVideoId(track.id);
+      setActiveView('video');
     }
   }, [ensureYtPlayer, toast]);
 
@@ -630,6 +633,33 @@ export function PlayerProvider({ children }) {
     toast('Signed in!');
   }, [toast]);
 
+  const loginWithHandle = useCallback(async (handle) => {
+    const clean = String(handle || '').trim();
+    if (!clean) return { ok: false };
+    toast('Signing in...');
+    try {
+      const res = await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handle: clean }),
+      });
+      const data = await res.json();
+      if (!data?.ok) {
+        toast(data?.error || 'Could not find channel');
+        return { ok: false };
+      }
+      saveAccount(data.name || clean, '', {
+        email: '',
+        handle: data.handle || clean,
+        avatar: data.avatar || '',
+      });
+      return { ok: true, data };
+    } catch (e) {
+      toast(`Sign in failed: ${e.message}`);
+      return { ok: false };
+    }
+  }, [saveAccount, toast]);
+
   const loginWithCookie = useCallback(async (rawCookie) => {
     const raw = String(rawCookie || '').trim();
     if (!raw) return { ok: false, error: 'Paste your YouTube Music cookie first' };
@@ -806,6 +836,7 @@ export function PlayerProvider({ children }) {
     activeView, setActiveView,
     playerOpen, setPlayerOpen,
     settingsOpen, setSettingsOpen,
+    loginOpen, setLoginOpen,
     toastMsg, toast, online,
     queue, queueIndex, currentTrack, isPlaying, isShuffle, setIsShuffle, repeatMode, cycleRepeat,
     currentTime, duration, seekTo,
@@ -818,7 +849,7 @@ export function PlayerProvider({ children }) {
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
     toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
-    openVideo, saveAccount, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
+    openVideo, saveAccount, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
     downloadTrack: (t) => downloadTrack(t || currentTrack, toast),
   };

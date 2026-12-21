@@ -5,7 +5,6 @@ import {
   ChevronRight,
   CloudUpload,
   Database,
-  ExternalLink,
   FlaskConical,
   Globe,
   Info,
@@ -36,6 +35,7 @@ import {
   THEMES,
 } from '../lib/constants';
 import { callAi, fetchAiModels } from '../lib/ai';
+import StyledSelect from './StyledSelect';
 
 const SUBPAGE_TITLES = {
   main: 'Settings',
@@ -52,10 +52,50 @@ const SUBPAGE_TITLES = {
   about: 'About',
 };
 
+const AUDIO_QUALITIES = [
+  { id: 'auto', label: 'Auto (Best Available)' },
+  { id: 'high', label: 'High (Opus / Max Bitrate)' },
+  { id: 'low', label: 'Low (Data Saver)' },
+];
+
+const SPEEDS = [
+  { id: 0.5, label: '0.5x' },
+  { id: 0.75, label: '0.75x' },
+  { id: 1, label: '1.0x (Normal)' },
+  { id: 1.25, label: '1.25x' },
+  { id: 1.5, label: '1.5x' },
+  { id: 2, label: '2.0x' },
+];
+
+const CROSSFADES = [
+  { id: 0, label: 'Off' },
+  { id: 2, label: '2 seconds' },
+  { id: 5, label: '5 seconds' },
+  { id: 8, label: '8 seconds' },
+];
+
+const AI_PROVIDERS_LIST = [
+  { id: 'pollinations', label: 'Pollinations AI (Free • No Key)' },
+  { id: 'gemini', label: 'Google Gemini (Free Tier)' },
+  { id: 'groq', label: 'Groq (Free Tier • Fast)' },
+  { id: 'openrouter', label: 'OpenRouter (Free Models)' },
+  { id: 'custom', label: 'Custom OpenAI Endpoint' },
+];
+
+const TRANSLATE_LANGS = [
+  { id: 'English', label: 'English' },
+  { id: 'Hindi', label: 'Hindi' },
+  { id: 'Hinglish', label: 'Hinglish' },
+  { id: 'Spanish', label: 'Spanish' },
+  { id: 'Japanese', label: 'Japanese' },
+  { id: 'Korean', label: 'Korean' },
+];
+
 export default function SettingsModal() {
   const {
     settingsOpen,
     setSettingsOpen,
+    setLoginOpen,
     prefs,
     updatePref,
     aiConfig,
@@ -65,8 +105,6 @@ export default function SettingsModal() {
     accountHandle,
     accountAvatar,
     ytCookie,
-    saveAccount,
-    loginWithCookie,
     signOut,
     syncYtPlaylists,
     importYtPlaylist,
@@ -85,9 +123,6 @@ export default function SettingsModal() {
   const [page, setPage] = useState('main');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-
-  const [nameInput, setNameInput] = useState(accountName);
-  const [cookieInput, setCookieInput] = useState('');
   const [ytPlUrl, setYtPlUrl] = useState('');
   const [spUrl, setSpUrl] = useState('');
 
@@ -102,12 +137,11 @@ export default function SettingsModal() {
     setPage('main');
     setSearching(false);
     setQuery('');
-    setNameInput(accountName);
     setAiDraft(aiConfig);
     navigator.mediaDevices?.enumerateDevices?.().then((devs) => {
       setMics(devs.filter((d) => d.kind === 'audioinput'));
     }).catch(() => {});
-  }, [settingsOpen, accountName, aiConfig]);
+  }, [settingsOpen, aiConfig]);
 
   const exportBackup = () => {
     const data = { liked, playlists, recent, prefs };
@@ -141,7 +175,7 @@ export default function SettingsModal() {
           Icon: Palette,
           title: 'Appearance',
           subtitle: THEMES.find((t) => t.id === prefs.theme)?.label || 'Dark theme',
-          keywords: 'theme palette player design style seekbar slider liquid glass blur corner radius',
+          keywords: 'theme palette monet pure black player design style seekbar slider liquid glass blur corner radius',
         },
       ],
     },
@@ -152,22 +186,22 @@ export default function SettingsModal() {
           id: 'player',
           Icon: Play,
           title: 'Player and audio',
-          subtitle: `Audio quality • ${prefs.speed}x • EQ: ${prefs.eqPreset}`,
-          keywords: 'audio quality speed playback equalizer sleep timer skip silence',
+          subtitle: `Quality: ${prefs.audioQuality} • ${prefs.speed}x • EQ: ${prefs.eqPreset}`,
+          keywords: 'audio quality volume crossfade speed playback equalizer sleep timer skip silence normalize',
         },
         {
           id: 'content',
           Icon: Globe,
           title: 'Content',
-          subtitle: `Default content language (${prefs.contentCountry}) & Lyrics`,
+          subtitle: `Region (${prefs.contentCountry}) & Synced Lyrics`,
           keywords: 'content language country explicit video lyrics lrclib netease kugou animation',
         },
         {
           id: 'account',
           Icon: User,
           title: 'Account & Sync',
-          subtitle: accountName ? `Signed in as ${accountName}` : ytCookie ? 'Synced via cookie' : 'YouTube Music & Spotify',
-          keywords: 'account login cookie youtube music spotify import sync',
+          subtitle: accountName ? `Signed in as ${accountName}` : ytCookie ? 'Synced via YouTube Music' : 'Sign in to YouTube Music',
+          keywords: 'account login google youtube music spotify import sync',
         },
       ],
     },
@@ -326,17 +360,16 @@ export default function SettingsModal() {
                     transition={{ duration: 0.16 }}
                     className="stack"
                   >
-                    {/* Quick Actions Row matching Android SettingsQuickActions */}
                     {!q && (
                       <div className="settings-quick-row">
-                        <button type="button" className="squick-btn" onClick={() => setPage('account')}>
-                          <User size={18} /><span>Account</span>
+                        <button type="button" className="squick-btn" onClick={() => setLoginOpen(true)}>
+                          <LogIn size={18} /><span>Sign In</span>
                         </button>
                         <button type="button" className="squick-btn" onClick={() => setPage('appearance')}>
                           <Palette size={18} /><span>Theme</span>
                         </button>
                         <button type="button" className="squick-btn" onClick={() => setPage('player')}>
-                          <Play size={18} /><span>Player</span>
+                          <Play size={18} /><span>Audio</span>
                         </button>
                         <button type="button" className="squick-btn" onClick={() => setPage('backup')}>
                           <CloudUpload size={18} /><span>Backup</span>
@@ -382,9 +415,11 @@ export default function SettingsModal() {
                   >
                     <label className="field-group">
                       <span>Theme Palette</span>
-                      <select value={prefs.theme} onChange={(e) => updatePref('theme', e.target.value)}>
-                        {THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                      </select>
+                      <StyledSelect
+                        value={prefs.theme}
+                        options={THEMES}
+                        onChange={(val) => updatePref('theme', val)}
+                      />
                     </label>
                     {prefs.theme === 'custom' && (
                       <label className="toggle-row">
@@ -399,11 +434,11 @@ export default function SettingsModal() {
                     )}
                     <label className="toggle-row">
                       <span>Song Theme Sync (Monet Dynamic)</span>
-                      <input type="checkbox" checked={prefs.dynamicTheme} onChange={(e) => updatePref('dynamicTheme', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.dynamicTheme} onChange={(e) => updatePref('dynamicTheme', e.target.checked)} />
                     </label>
                     <label className="toggle-row">
                       <span>Pure Black (AMOLED)</span>
-                      <input type="checkbox" checked={prefs.pureBlack} onChange={(e) => updatePref('pureBlack', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.pureBlack} onChange={(e) => updatePref('pureBlack', e.target.checked)} />
                     </label>
                     <div className="field-group">
                       <span>Player Design Style</span>
@@ -423,9 +458,11 @@ export default function SettingsModal() {
                     </div>
                     <label className="field-group">
                       <span>Player Background</span>
-                      <select value={prefs.playerBg} onChange={(e) => updatePref('playerBg', e.target.value)}>
-                        {PLAYER_BGS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-                      </select>
+                      <StyledSelect
+                        value={prefs.playerBg}
+                        options={PLAYER_BGS}
+                        onChange={(val) => updatePref('playerBg', val)}
+                      />
                     </label>
                     <div className="field-group">
                       <span>Seekbar Style (SliderStyle)</span>
@@ -467,19 +504,19 @@ export default function SettingsModal() {
                     </label>
                     <label className="toggle-row">
                       <span>Disable Blur Effects</span>
-                      <input type="checkbox" checked={prefs.disableBlur} onChange={(e) => updatePref('disableBlur', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.disableBlur} onChange={(e) => updatePref('disableBlur', e.target.checked)} />
                     </label>
                     <label className="toggle-row">
                       <span>Liquid Glass Surfaces</span>
-                      <input type="checkbox" checked={prefs.liquidGlass} onChange={(e) => updatePref('liquidGlass', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.liquidGlass} onChange={(e) => updatePref('liquidGlass', e.target.checked)} />
                     </label>
                     <label className="toggle-row">
                       <span>Apple Cover Motion Animation</span>
-                      <input type="checkbox" checked={prefs.coverAnim} onChange={(e) => updatePref('coverAnim', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.coverAnim} onChange={(e) => updatePref('coverAnim', e.target.checked)} />
                     </label>
                     <label className="toggle-row">
                       <span>Show Home Category Chips</span>
-                      <input type="checkbox" checked={prefs.showHomeChips} onChange={(e) => updatePref('showHomeChips', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.showHomeChips} onChange={(e) => updatePref('showHomeChips', e.target.checked)} />
                     </label>
                   </motion.div>
                 )}
@@ -495,28 +532,47 @@ export default function SettingsModal() {
                   >
                     <label className="field-group">
                       <span>Audio Quality</span>
-                      <select value={prefs.audioQuality} onChange={(e) => updatePref('audioQuality', e.target.value)}>
-                        <option value="auto">Auto (Best Available)</option>
-                        <option value="high">High (Opus / 256kbps+)</option>
-                        <option value="low">Low (Data Saver)</option>
-                      </select>
+                      <StyledSelect
+                        value={prefs.audioQuality}
+                        options={AUDIO_QUALITIES}
+                        onChange={(val) => { updatePref('audioQuality', val); toast(`Audio quality: ${val}`); }}
+                      />
                     </label>
                     <label className="field-group">
                       <span>Playback Speed</span>
-                      <select value={String(prefs.speed)} onChange={(e) => { updatePref('speed', Number(e.target.value)); toast(`Speed: ${e.target.value}x`); }}>
-                        <option value="0.5">0.5x</option>
-                        <option value="0.75">0.75x</option>
-                        <option value="1">1.0x (Normal)</option>
-                        <option value="1.25">1.25x</option>
-                        <option value="1.5">1.5x</option>
-                        <option value="2">2.0x</option>
-                      </select>
+                      <StyledSelect
+                        value={prefs.speed}
+                        options={SPEEDS}
+                        onChange={(val) => { updatePref('speed', Number(val)); toast(`Speed: ${val}x`); }}
+                      />
                     </label>
                     <label className="field-group">
                       <span>Equalizer Preset</span>
-                      <select value={prefs.eqPreset} onChange={(e) => { updatePref('eqPreset', e.target.value); toast(`EQ: ${e.target.value}`); }}>
-                        {EQ_PRESETS.map((eq) => <option key={eq.id} value={eq.id}>{eq.label}</option>)}
-                      </select>
+                      <StyledSelect
+                        value={prefs.eqPreset}
+                        options={EQ_PRESETS}
+                        onChange={(val) => { updatePref('eqPreset', val); toast(`EQ: ${val}`); }}
+                      />
+                    </label>
+                    <label className="field-group">
+                      <span>Audio Volume ({Math.round((prefs.audioVolume ?? 1) * 100)}%)</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={prefs.audioVolume ?? 1}
+                        onChange={(e) => updatePref('audioVolume', Number(e.target.value))}
+                        className="native-slider"
+                      />
+                    </label>
+                    <label className="field-group">
+                      <span>Crossfade</span>
+                      <StyledSelect
+                        value={prefs.crossfade}
+                        options={CROSSFADES}
+                        onChange={(val) => updatePref('crossfade', Number(val))}
+                      />
                     </label>
                     <div className="field-group">
                       <span>
@@ -534,8 +590,16 @@ export default function SettingsModal() {
                       </div>
                     </div>
                     <label className="toggle-row">
+                      <span>Audio Normalization</span>
+                      <input type="checkbox" className="m3-switch" checked={prefs.normalizeAudio} onChange={(e) => updatePref('normalizeAudio', e.target.checked)} />
+                    </label>
+                    <label className="toggle-row">
+                      <span>Skip Silence</span>
+                      <input type="checkbox" className="m3-switch" checked={prefs.skipSilence} onChange={(e) => updatePref('skipSilence', e.target.checked)} />
+                    </label>
+                    <label className="toggle-row">
                       <span>Persistent Queue</span>
-                      <input type="checkbox" checked={prefs.persistentQueue} onChange={(e) => updatePref('persistentQueue', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.persistentQueue} onChange={(e) => updatePref('persistentQueue', e.target.checked)} />
                     </label>
                   </motion.div>
                 )}
@@ -551,21 +615,27 @@ export default function SettingsModal() {
                   >
                     <label className="field-group">
                       <span>Content Country</span>
-                      <select value={prefs.contentCountry} onChange={(e) => updatePref('contentCountry', e.target.value)}>
-                        {COUNTRIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                      </select>
+                      <StyledSelect
+                        value={prefs.contentCountry}
+                        options={COUNTRIES}
+                        onChange={(val) => updatePref('contentCountry', val)}
+                      />
                     </label>
                     <label className="field-group">
                       <span>Preferred Lyrics Provider</span>
-                      <select value={prefs.lyricsProvider} onChange={(e) => updatePref('lyricsProvider', e.target.value)}>
-                        {LYRICS_PROVIDERS.map((lp) => <option key={lp.id} value={lp.id}>{lp.label}</option>)}
-                      </select>
+                      <StyledSelect
+                        value={prefs.lyricsProvider}
+                        options={LYRICS_PROVIDERS}
+                        onChange={(val) => updatePref('lyricsProvider', val)}
+                      />
                     </label>
                     <label className="field-group">
                       <span>Lyrics Animation Style</span>
-                      <select value={prefs.lyricsAnimStyle} onChange={(e) => updatePref('lyricsAnimStyle', e.target.value)}>
-                        {LYRICS_ANIM_STYLES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-                      </select>
+                      <StyledSelect
+                        value={prefs.lyricsAnimStyle}
+                        options={LYRICS_ANIM_STYLES}
+                        onChange={(val) => updatePref('lyricsAnimStyle', val)}
+                      />
                     </label>
                     <label className="field-group">
                       <span>Lyrics Font Size ({prefs.lyricsFontSize}px)</span>
@@ -592,7 +662,7 @@ export default function SettingsModal() {
                     </label>
                     <label className="toggle-row">
                       <span>Hide Explicit Songs</span>
-                      <input type="checkbox" checked={prefs.hideExplicit} onChange={(e) => updatePref('hideExplicit', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.hideExplicit} onChange={(e) => updatePref('hideExplicit', e.target.checked)} />
                     </label>
                   </motion.div>
                 )}
@@ -606,8 +676,7 @@ export default function SettingsModal() {
                     transition={{ duration: 0.16 }}
                     className="stack"
                   >
-                    {/* Profile Card */}
-                    <div className="android-sgroup-card pad">
+                    <div className="android-sgroup-card pad stack">
                       <div className="account-profile-row">
                         {accountAvatar ? (
                           <img src={accountAvatar} alt="" className="account-avatar-lg" />
@@ -617,60 +686,21 @@ export default function SettingsModal() {
                           </div>
                         )}
                         <div className="track-info">
-                          <strong style={{ fontSize: '1.04rem' }}>{accountName || 'Guest Account'}</strong>
+                          <strong style={{ fontSize: '1.04rem' }}>{accountName || 'Not signed in'}</strong>
                           <div className="muted small">
-                            {accountHandle || accountEmail || (ytCookie ? 'YouTube Music connected' : 'Sign in to sync your YouTube Music library')}
+                            {accountHandle || accountEmail || 'Sign in to YouTube Music or set up your profile'}
                           </div>
                         </div>
                         {(accountName || ytCookie) && (
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            title="Sign Out"
-                            onClick={() => { signOut(); setNameInput(''); setCookieInput(''); }}
-                          >
+                          <button type="button" className="icon-btn" title="Sign Out" onClick={signOut}>
                             <LogOut size={18} />
                           </button>
                         )}
                       </div>
-                    </div>
 
-                    {/* Google / YouTube Music Login */}
-                    <div className="android-sgroup-card pad stack">
-                      <strong>Sign in with YouTube Music</strong>
-                      <span className="muted small">
-                        1. Open Google / YouTube Music sign-in, then copy your cookie (or cURL header) and paste below to verify &amp; sync your real account.
-                      </span>
-                      <a
-                        className="secondary-btn compact"
-                        href="https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <ExternalLink size={15} /> Open Google Sign-In (YouTube Music)
-                      </a>
-                      <label className="field-group">
-                        <span>YouTube Music Cookie / cURL Header</span>
-                        <textarea
-                          rows={2}
-                          placeholder="Paste SAPISID / cookie string or full cURL header..."
-                          value={cookieInput}
-                          onChange={(e) => setCookieInput(e.target.value)}
-                        />
-                      </label>
                       <div className="btn-row wrap">
-                        <button
-                          type="button"
-                          className="primary-btn compact"
-                          onClick={async () => {
-                            const r = await loginWithCookie(cookieInput);
-                            if (r?.ok) {
-                              setCookieInput('');
-                              syncYtPlaylists(r.data?.cookie || '');
-                            }
-                          }}
-                        >
-                          <LogIn size={15} /> Sign In &amp; Sync
+                        <button type="button" className="primary-btn" onClick={() => setLoginOpen(true)}>
+                          <LogIn size={16} /> {accountName ? 'Switch Account' : 'Sign In with YouTube / Google'}
                         </button>
                         {ytCookie && (
                           <button type="button" className="secondary-btn compact" onClick={() => syncYtPlaylists(ytCookie)}>
@@ -680,23 +710,6 @@ export default function SettingsModal() {
                       </div>
                     </div>
 
-                    {/* Quick Local Profile */}
-                    <div className="android-sgroup-card pad stack">
-                      <strong>Local Profile</strong>
-                      <label className="field-group">
-                        <span>Display Name</span>
-                        <input type="text" placeholder="Your name" value={nameInput} onChange={(e) => setNameInput(e.target.value)} />
-                      </label>
-                      <button
-                        type="button"
-                        className="secondary-btn compact"
-                        onClick={() => nameInput.trim() ? saveAccount(nameInput.trim(), cookieInput.trim()) : toast('Enter a display name')}
-                      >
-                        Save Profile Name
-                      </button>
-                    </div>
-
-                    {/* Playlist URL Imports */}
                     <div className="android-sgroup-card pad stack">
                       <strong>Import Playlists by URL</strong>
                       <label className="field-group">
@@ -724,7 +737,7 @@ export default function SettingsModal() {
                   >
                     <label className="toggle-row">
                       <span>Pause Listen History</span>
-                      <input type="checkbox" checked={prefs.pauseHistory} onChange={(e) => updatePref('pauseHistory', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.pauseHistory} onChange={(e) => updatePref('pauseHistory', e.target.checked)} />
                     </label>
                   </motion.div>
                 )}
@@ -773,19 +786,11 @@ export default function SettingsModal() {
                   >
                     <label className="field-group">
                       <span>AI Provider</span>
-                      <select
+                      <StyledSelect
                         value={aiDraft.provider}
-                        onChange={(e) => {
-                          const p = e.target.value;
-                          setAiDraft((d) => ({ ...d, provider: p, model: PROVIDERS[p]?.defaultModel || '' }));
-                        }}
-                      >
-                        <option value="pollinations">Pollinations AI (Free • No Key)</option>
-                        <option value="gemini">Google Gemini (Free Tier)</option>
-                        <option value="groq">Groq (Free Tier • Fast)</option>
-                        <option value="openrouter">OpenRouter (Free Models)</option>
-                        <option value="custom">Custom OpenAI Endpoint</option>
-                      </select>
+                        options={AI_PROVIDERS_LIST}
+                        onChange={(p) => setAiDraft((d) => ({ ...d, provider: p, model: PROVIDERS[p]?.defaultModel || '' }))}
+                      />
                     </label>
                     <label className="field-group">
                       <span>Model</span>
@@ -794,9 +799,11 @@ export default function SettingsModal() {
                     {models.length > 0 && (
                       <label className="field-group">
                         <span>Fetched Models</span>
-                        <select value={aiDraft.model} onChange={(e) => setAiDraft((d) => ({ ...d, model: e.target.value }))}>
-                          {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                        </select>
+                        <StyledSelect
+                          value={aiDraft.model}
+                          options={models}
+                          onChange={(val) => setAiDraft((d) => ({ ...d, model: val }))}
+                        />
                       </label>
                     )}
                     {aiDraft.provider !== 'pollinations' && (
@@ -813,14 +820,11 @@ export default function SettingsModal() {
                     )}
                     <label className="field-group">
                       <span>Lyrics Translation Language</span>
-                      <select value={aiDraft.translateLanguage} onChange={(e) => setAiDraft((d) => ({ ...d, translateLanguage: e.target.value }))}>
-                        <option value="English">English</option>
-                        <option value="Hindi">Hindi</option>
-                        <option value="Hinglish">Hinglish</option>
-                        <option value="Spanish">Spanish</option>
-                        <option value="Japanese">Japanese</option>
-                        <option value="Korean">Korean</option>
-                      </select>
+                      <StyledSelect
+                        value={aiDraft.translateLanguage}
+                        options={TRANSLATE_LANGS}
+                        onChange={(val) => setAiDraft((d) => ({ ...d, translateLanguage: val }))}
+                      />
                     </label>
                     <label className="field-group">
                       <span>Voice Wake Phrase</span>
@@ -828,10 +832,14 @@ export default function SettingsModal() {
                     </label>
                     <label className="field-group">
                       <span>Microphone Input</span>
-                      <select value={micId} onChange={(e) => { setMicId(e.target.value); localStorage.setItem(STORAGE_KEYS.micId, e.target.value || ''); }}>
-                        <option value="">Auto (System Default)</option>
-                        {mics.map((m, i) => <option key={m.deviceId} value={m.deviceId}>{m.label || `Microphone ${i + 1}`}</option>)}
-                      </select>
+                      <StyledSelect
+                        value={micId}
+                        options={[
+                          { id: '', label: 'Auto (System Default)' },
+                          ...mics.map((m, i) => ({ id: m.deviceId, label: m.label || `Microphone ${i + 1}` })),
+                        ]}
+                        onChange={(val) => { setMicId(val); localStorage.setItem(STORAGE_KEYS.micId, val || ''); }}
+                      />
                     </label>
                     <div className="btn-row wrap">
                       <button
@@ -890,11 +898,11 @@ export default function SettingsModal() {
                   >
                     <label className="toggle-row">
                       <span>Show Codec Badge on Player</span>
-                      <input type="checkbox" checked={prefs.showCodecOnPlayer} onChange={(e) => updatePref('showCodecOnPlayer', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.showCodecOnPlayer} onChange={(e) => updatePref('showCodecOnPlayer', e.target.checked)} />
                     </label>
                     <label className="toggle-row">
                       <span>Seek Extra Seconds (10s Skip)</span>
-                      <input type="checkbox" checked={prefs.seekExtraSeconds} onChange={(e) => updatePref('seekExtraSeconds', e.target.checked)} />
+                      <input type="checkbox" className="m3-switch" checked={prefs.seekExtraSeconds} onChange={(e) => updatePref('seekExtraSeconds', e.target.checked)} />
                     </label>
                   </motion.div>
                 )}
@@ -909,7 +917,7 @@ export default function SettingsModal() {
                     className="android-sgroup-card pad stack"
                   >
                     <strong>OpenTune Web v3.1.28</strong>
-                    <span className="muted small">Up to date • React + Framer Motion + Full YouTube Audio + Parallel Synced Lyrics</span>
+                    <span className="muted small">Up to date • React + Framer Motion + Full YouTube Audio + Monet Dynamic Theme</span>
                   </motion.div>
                 )}
 

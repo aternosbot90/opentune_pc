@@ -7,6 +7,7 @@ import BottomNav from './components/BottomNav';
 import MiniPlayer from './components/MiniPlayer';
 import FullPlayer from './components/FullPlayer';
 import SettingsModal from './components/SettingsModal';
+import LoginModal from './components/LoginModal';
 import VoiceOverlay from './components/VoiceOverlay';
 import HomeView from './views/HomeView';
 import SearchView from './views/SearchView';
@@ -118,6 +119,7 @@ function AppShell() {
 
       <FullPlayer />
       <SettingsModal />
+      <LoginModal />
       <VoiceOverlay />
 
       <AnimatePresence>

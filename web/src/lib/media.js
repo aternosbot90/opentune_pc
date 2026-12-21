@@ -182,27 +182,41 @@ export async function searchSongs(query, type = 'song', opts = {}) {
     if (mapped.length > 0) return mapped;
   } catch {}
 
-  const itRes = await fetch(`https://itunes.apple.com/search?media=music&limit=18&term=${encodeURIComponent(q)}`);
-  if (!itRes.ok) throw new Error('Search unavailable');
-  const itData = await itRes.json();
-  return (itData.results || []).map((r) =>
-    normalizeTrack({
-      id: `itunes_${r.trackId}`,
-      previewUrl: r.previewUrl || '',
-      title: r.trackName || 'Unknown',
-      artist: r.artistName || '',
-      duration: Math.round((r.trackTimeMillis || 0) / 1000),
-      thumbnail: String(r.artworkUrl100 || '/icon.png').replace('100x100bb', '1000x1000bb'),
-    })
-  );
+  // Never fall back to 30-second iTunes previews — try Invidious full tracks instead
+  const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu'];
+  for (const base of invInstances) {
+    try {
+      const r = await fetch(`${base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`, {
+        signal: AbortSignal.timeout(5500),
+      });
+      if (!r.ok) continue;
+      const arr = await r.json();
+      if (Array.isArray(arr) && arr.length) {
+        return arr
+          .filter((v) => v && v.videoId)
+          .slice(0, 18)
+          .map((v) =>
+            normalizeTrack({
+              id: v.videoId,
+              title: v.title || 'Unknown',
+              artist: v.author || '',
+              duration: v.lengthSeconds || 0,
+              thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hq720.jpg`,
+            })
+          );
+      }
+    } catch {}
+  }
+
+  throw new Error('Could not reach music search servers');
 }
 
-export async function getAudioStreamUrl(track) {
-  if (track?.previewUrl) return track.previewUrl;
+export async function getAudioStreamUrl(track, quality = 'auto') {
   const data = await pipedFetch(`/streams/${encodeURIComponent(track.id)}`);
   const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
   if (!streams.length) throw new Error('No audio stream available');
   streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  if (quality === 'low') return streams[streams.length - 1].url;
   return streams[0].url;
 }
 
