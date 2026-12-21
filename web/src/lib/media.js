@@ -211,7 +211,41 @@ export async function searchSongs(query, type = 'song', opts = {}) {
   throw new Error('Could not reach music search servers');
 }
 
+export async function resolveSaavnStream(title, artist, quality = 'auto') {
+  const cleanTitle = String(title || '').replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ').trim();
+  const q = `${cleanTitle || title || ''} ${artist || ''}`.trim();
+  if (!q) return '';
+  try {
+    const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=3`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return '';
+    const d = await r.json();
+    const hit = d?.data?.results?.[0];
+    const dl = Array.isArray(hit?.downloadUrl) ? hit.downloadUrl : [];
+    if (!dl.length) return '';
+    if (quality === 'low') return dl[1]?.url || dl[0]?.url || '';
+    return dl[dl.length - 1]?.url || dl[0]?.url || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function getAudioStreamUrl(track, quality = 'auto') {
+  try {
+    const r = await fetch(
+      `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (r.ok) {
+      const d = await r.json();
+      if (d?.ok && d.url) return d.url;
+    }
+  } catch {}
+
+  const saavnUrl = await resolveSaavnStream(track.title, track.artist, quality);
+  if (saavnUrl) return saavnUrl;
+
   try {
     const data = await pipedFetch(`/streams/${encodeURIComponent(track.id)}`);
     const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
@@ -236,14 +270,6 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
       }
     } catch {}
   }
-
-  try {
-    const r = await fetch(`/api/audio?id=${encodeURIComponent(track.id)}`, { signal: AbortSignal.timeout(8000) });
-    if (r.ok) {
-      const d = await r.json();
-      if (d?.ok && d.url) return d.url;
-    }
-  } catch {}
 
   throw new Error('No audio stream available');
 }
@@ -397,10 +423,22 @@ export async function downloadTrack(track, onToast, onProgress) {
     } catch {}
 
     if (!blob) {
-      const b = await fetchBlobWithProgress(`/api/audio?id=${encodeURIComponent(track.id)}&proxy=1`, onProgress, 28000);
-      if (!b || b.size <= 4096) throw new Error('Empty audio response');
-      blob = b;
+      try {
+        const proxyUrl = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&proxy=1`;
+        const b = await fetchBlobWithProgress(proxyUrl, onProgress, 25000);
+        if (b && b.size > 4096) blob = b;
+      } catch {}
     }
+
+    if (!blob) {
+      const saavnUrl = await resolveSaavnStream(track.title, track.artist);
+      if (saavnUrl) {
+        const b = await fetchBlobWithProgress(saavnUrl, onProgress, 25000);
+        if (b && b.size > 4096) blob = b;
+      }
+    }
+
+    if (!blob) throw new Error('Could not download audio');
 
     if (typeof caches !== 'undefined') {
       const cache = await caches.open(OFFLINE_AUDIO_CACHE);
