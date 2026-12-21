@@ -72,17 +72,14 @@ function AppShell() {
         <TopBar />
         <div className="main-wrap">
           <main className="main-content" ref={mainRef} onScroll={handleScroll}>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeView}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <ActiveComponent />
-              </motion.div>
-            </AnimatePresence>
+            <motion.div
+              key={activeView}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <ActiveComponent />
+            </motion.div>
           </main>
           <div className="custom-scroll-track" aria-hidden="true">
             <div
