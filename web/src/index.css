@@ -1038,6 +1038,58 @@ body[data-player-bg="coloring"] .np-bg-glow { opacity: 0.9; filter: blur(70px); 
   padding-bottom: 24px;
 }
 .settings-scroll > * + * { margin-top: 10px; }
+
+/* Download Queue Pill & Drawer */
+.dl-queue-wrap {
+  position: fixed;
+  left: 16px;
+  bottom: calc(82px + var(--safe-bottom));
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+body.has-mini-player .dl-queue-wrap {
+  bottom: calc(148px + var(--safe-bottom));
+}
+.dl-queue-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+.dl-queue-drawer {
+  width: min(340px, calc(100vw - 32px));
+  max-height: 300px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+}
+.dl-queue-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 230px;
+  padding-right: 2px;
+}
+.dl-queue-row { display: flex; flex-direction: column; gap: 4px; }
+.dl-queue-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.78rem; }
+.dl-queue-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.dl-queue-pct { color: var(--muted); font-size: 0.74rem; flex-shrink: 0; }
+.dl-progress-track { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.dl-progress-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.2s ease; }
 .settings-group-label { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); padding: 8px 6px 0; }
 .settings-group-card {
   background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border);

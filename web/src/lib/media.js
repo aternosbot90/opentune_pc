@@ -346,34 +346,58 @@ export async function removeOfflineTrack(id) {
   window.dispatchEvent(new Event('opentune:offline-updated'));
 }
 
-export async function downloadTrack(track, onToast) {
+async function fetchBlobWithProgress(url, onProgress, timeoutMs = 25000) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const total = Number(res.headers.get('content-length') || 0);
+  if (!res.body || !res.body.getReader) {
+    onProgress?.(50);
+    const b = await res.blob();
+    onProgress?.(100);
+    return b;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.byteLength;
+    if (total > 0) {
+      onProgress?.(Math.min(99, Math.round((received / total) * 100)));
+    } else {
+      onProgress?.(Math.min(95, Math.round(15 + (received / (1024 * 1024)) * 20)));
+    }
+  }
+  const mime = res.headers.get('content-type') || 'audio/mp4';
+  onProgress?.(100);
+  return new Blob(chunks, { type: mime });
+}
+
+export async function downloadTrack(track, onToast, onProgress) {
   if (!track?.id) return false;
   if (isTrackCached(track.id)) {
     const cachedUrl = await getOfflineAudioUrl(track.id);
     if (cachedUrl) {
       URL.revokeObjectURL(cachedUrl);
+      onProgress?.(100);
       onToast?.(`Already cached offline: ${track.title}`);
       return true;
     }
   }
-  onToast?.(`Caching ${track.title} for offline...`);
+  onProgress?.(5);
+  onToast?.(`Downloading ${track.title}...`);
   try {
     let blob = null;
     try {
       const url = await getAudioStreamUrl(track);
-      const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
-      if (res.ok) {
-        const b = await res.blob();
-        if (b && b.size > 4096) blob = b;
-      }
+      const b = await fetchBlobWithProgress(url, onProgress, 18000);
+      if (b && b.size > 4096) blob = b;
     } catch {}
 
     if (!blob) {
-      const proxyRes = await fetch(`/api/audio?id=${encodeURIComponent(track.id)}&proxy=1`, {
-        signal: AbortSignal.timeout(25000),
-      });
-      if (!proxyRes.ok) throw new Error(`HTTP ${proxyRes.status}`);
-      const b = await proxyRes.blob();
+      const b = await fetchBlobWithProgress(`/api/audio?id=${encodeURIComponent(track.id)}&proxy=1`, onProgress, 28000);
       if (!b || b.size <= 4096) throw new Error('Empty audio response');
       blob = b;
     }
@@ -399,6 +423,7 @@ export async function downloadTrack(track, onToast) {
     const prev = getOfflineTracks().filter((t) => t.id !== track.id);
     localStorage.setItem(OFFLINE_META_KEY, JSON.stringify([cleanTrack, ...prev]));
     window.dispatchEvent(new Event('opentune:offline-updated'));
+    onProgress?.(100);
     onToast?.(`Downloaded offline: ${track.title}`);
     return true;
   } catch {

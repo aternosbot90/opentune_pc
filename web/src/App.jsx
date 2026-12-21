@@ -9,6 +9,7 @@ import FullPlayer from './components/FullPlayer';
 import SettingsModal from './components/SettingsModal';
 import LoginModal from './components/LoginModal';
 import VoiceOverlay from './components/VoiceOverlay';
+import DownloadQueuePill from './components/DownloadQueuePill';
 import HomeView from './views/HomeView';
 import SearchView from './views/SearchView';
 import LibraryView from './views/LibraryView';
@@ -118,6 +119,7 @@ function AppShell() {
       <SettingsModal />
       <LoginModal />
       <VoiceOverlay />
+      <DownloadQueuePill />
 
       <AnimatePresence>
         {toastMsg && (

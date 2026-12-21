@@ -539,19 +539,9 @@ export function PlayerProvider({ children }) {
     }
 
     toast(`Playing ${track.title}...`);
+    // 2. Try native <audio> stream FIRST so background & lock-screen playback continue when minimized/locked
     try {
-      audioRef.current?.pause();
-      engineRef.current = 'yt';
-      const player = await ensureYtPlayer(track.id);
-      if (player.loadVideoById) player.loadVideoById(track.id);
-      player.setPlaybackRate?.(stateRef.current.prefs.speed || 1);
-      player.setVolume?.(Math.round((stateRef.current.prefs.audioVolume ?? 1) * 100));
-      player.playVideo?.();
-      setIsPlaying(true);
-      return;
-    } catch {}
-
-    try {
+      try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
       engineRef.current = 'audio';
       const url = await getAudioStreamUrl(track, stateRef.current.prefs.audioQuality);
       const el = audioRef.current;
@@ -563,12 +553,25 @@ export function PlayerProvider({ children }) {
         setIsPlaying(true);
         return;
       }
+    } catch {}
+
+    // 3. Fallback to YouTube IFrame if direct audio stream failed
+    try {
+      audioRef.current?.pause();
+      engineRef.current = 'yt';
+      const player = await ensureYtPlayer(track.id);
+      if (player.loadVideoById) player.loadVideoById(track.id);
+      player.setPlaybackRate?.(stateRef.current.prefs.speed || 1);
+      player.setVolume?.(Math.round((stateRef.current.prefs.audioVolume ?? 1) * 100));
+      player.playVideo?.();
+      setIsPlaying(true);
+      return;
     } catch {
       toast('Opening Video Player...');
       setCurrentVideoId(track.id);
       setActiveView('video');
     }
-  }, [ensureYtPlayer, toast]);
+  }, [ensureYtPlayer, offlineMode, online, setActiveView, toast]);
 
   const startRadio = useCallback(async (track = currentTrack) => {
     if (!track?.title) return;
@@ -646,9 +649,33 @@ export function PlayerProvider({ children }) {
         navigator.mediaSession.setActionHandler('pause', togglePlayback);
         navigator.mediaSession.setActionHandler('nexttrack', playNext);
         navigator.mediaSession.setActionHandler('previoustrack', playPrev);
+        navigator.mediaSession.setActionHandler('seekto', (d) => {
+          if (typeof d?.seekTime === 'number') seekTo(d.seekTime);
+        });
+        navigator.mediaSession.setActionHandler('seekbackward', (d) => {
+          seekTo(Math.max(0, currentTime - (d?.seekOffset || 10)));
+        });
+        navigator.mediaSession.setActionHandler('seekforward', (d) => {
+          seekTo(Math.min(duration || currentTime + 10, currentTime + (d?.seekOffset || 10)));
+        });
       } catch {}
     }
-  }, [togglePlayback, playNext, playPrev]);
+  }, [togglePlayback, playNext, playPrev, seekTo, currentTime, duration]);
+
+  useEffect(() => {
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+        if (duration > 0 && typeof navigator.mediaSession.setPositionState === 'function') {
+          navigator.mediaSession.setPositionState({
+            duration: Number(duration) || 0,
+            playbackRate: stateRef.current.prefs.speed || 1,
+            position: Math.min(Number(duration) || 0, Math.max(0, Number(currentTime) || 0)),
+          });
+        }
+      } catch {}
+    }
+  }, [isPlaying, currentTime, duration]);
 
   const toggleLike = useCallback((track = currentTrack) => {
     if (!track?.id) return;
@@ -1160,6 +1187,78 @@ export function PlayerProvider({ children }) {
     }
   }, [playTrack, toast]);
 
+  const [downloadQueue, setDownloadQueue] = useState([]);
+  const dlQueueRef = useRef([]);
+  dlQueueRef.current = downloadQueue;
+  const dlWorkersRef = useRef(0);
+
+  const runDownloadWorker = useCallback(() => {
+    const startNext = async () => {
+      if (dlWorkersRef.current >= 2) return;
+      const next = dlQueueRef.current.find((it) => it.status === 'queued');
+      if (!next) return;
+      dlWorkersRef.current += 1;
+      setDownloadQueue((prev) =>
+        prev.map((it) => (it.id === next.id ? { ...it, status: 'downloading', progress: 5 } : it))
+      );
+      const ok = await downloadTrack(
+        next.track,
+        null,
+        (pct) => {
+          setDownloadQueue((prev) =>
+            prev.map((it) => (it.id === next.id ? { ...it, progress: pct } : it))
+          );
+        }
+      );
+      setDownloadQueue((prev) =>
+        prev.map((it) =>
+          it.id === next.id
+            ? { ...it, status: ok ? 'done' : 'error', progress: ok ? 100 : it.progress }
+            : it
+        )
+      );
+      dlWorkersRef.current -= 1;
+      startNext();
+    };
+    startNext();
+    startNext();
+  }, []);
+
+  const enqueueDownload = useCallback((track) => {
+    if (!track?.id) return;
+    const clean = normalizeTrack(track);
+    setDownloadQueue((prev) => {
+      if (prev.some((x) => x.id === clean.id && (x.status === 'queued' || x.status === 'downloading'))) {
+        return prev;
+      }
+      const next = prev.filter((x) => x.id !== clean.id);
+      return [...next, { id: clean.id, title: clean.title, artist: clean.artist || '', track: clean, status: 'queued', progress: 0 }];
+    });
+    toast(`Added ${clean.title} to download queue`);
+    setTimeout(runDownloadWorker, 0);
+  }, [runDownloadWorker, toast]);
+
+  const downloadPlaylist = useCallback((tracks, name = 'Playlist') => {
+    const list = (Array.isArray(tracks) ? tracks : []).map(normalizeTrack).filter((t) => t?.id);
+    if (!list.length) return;
+    setDownloadQueue((prev) => {
+      const map = new Map(prev.map((x) => [x.id, x]));
+      list.forEach((t) => {
+        const cur = map.get(t.id);
+        if (!cur || cur.status === 'error') {
+          map.set(t.id, { id: t.id, title: t.title, artist: t.artist || '', track: t, status: 'queued', progress: 0 });
+        }
+      });
+      return Array.from(map.values());
+    });
+    toast(`Queued ${list.length} songs from ${name}`);
+    setTimeout(runDownloadWorker, 0);
+  }, [runDownloadWorker, toast]);
+
+  const clearDownloadQueue = useCallback(() => {
+    setDownloadQueue((prev) => prev.filter((it) => it.status === 'downloading' || it.status === 'queued'));
+  }, []);
+
   const value = {
     activeView, setActiveView, activePlaylistId, setActivePlaylistId, navigate,
     goBack, goForward, canGoBack: navState.idx > 0, canGoForward: navState.idx < navState.maxIdx,
@@ -1167,6 +1266,7 @@ export function PlayerProvider({ children }) {
     settingsOpen, setSettingsOpen,
     loginOpen, setLoginOpen,
     toastMsg, toast, online, offlineMode, setOfflineMode, offlineTracks, removeOfflineTrack,
+    downloadQueue, enqueueDownload, downloadPlaylist, clearDownloadQueue,
     queue, queueIndex, currentTrack, isPlaying, isShuffle, setIsShuffle, repeatMode, cycleRepeat,
     currentTime, duration, seekTo,
     currentVideoId, setCurrentVideoId,
@@ -1180,7 +1280,7 @@ export function PlayerProvider({ children }) {
     toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
     openVideo, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
-    downloadTrack: (t) => downloadTrack(t || currentTrack, toast),
+    downloadTrack: (t) => enqueueDownload(t || currentTrack),
   };
 
   return (

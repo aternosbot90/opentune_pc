@@ -32,6 +32,7 @@ export default function LibraryView() {
     savePlaylist,
     deletePlaylist,
     downloadTrack,
+    downloadPlaylist,
     importSpotify,
     syncGoogleLibrary,
     syncYtPlaylists,
@@ -174,16 +175,7 @@ export default function LibraryView() {
               <button
                 type="button"
                 className="secondary-btn compact"
-                onClick={async () => {
-                  if (!detailPl.tracks.length) return;
-                  let okCount = 0;
-                  toast(`Caching ${detailPl.tracks.length} songs from ${detailPl.name}...`);
-                  for (let i = 0; i < detailPl.tracks.length; i++) {
-                    const ok = await downloadTrack(detailPl.tracks[i]);
-                    if (ok) okCount++;
-                  }
-                  toast(`Cached ${okCount}/${detailPl.tracks.length} songs for offline playback`);
-                }}
+                onClick={() => detailPl.tracks.length && downloadPlaylist(detailPl.tracks, detailPl.name)}
               >
                 <Download size={14} /> Download All
               </button>
