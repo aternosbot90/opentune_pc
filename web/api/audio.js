@@ -26,18 +26,28 @@ async function getYtClient() {
 
 async function resolveFromYoutubeJs(videoId, quality = 'auto') {
   const yt = await getYtClient();
-  const info = await yt.getBasicInfo(videoId, { client: 'ANDROID_VR' });
-  const formats = (info?.streaming_data?.adaptive_formats || []).filter(
-    (f) => f?.url && String(f.mime_type || '').startsWith('audio/')
-  );
-  if (!formats.length) return null;
-  formats.sort((a, b) => {
-    const aMp4 = String(a.mime_type || '').includes('audio/mp4') ? 1 : 0;
-    const bMp4 = String(b.mime_type || '').includes('audio/mp4') ? 1 : 0;
-    if (aMp4 !== bMp4) return bMp4 - aMp4;
-    return quality === 'low' ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0);
-  });
-  return { url: formats[0].url, mimeType: formats[0].mime_type || 'audio/mp4', source: 'youtubejs' };
+  for (const client of ['ANDROID_VR', 'TV', 'ANDROID', 'IOS']) {
+    try {
+      const info = await yt.getBasicInfo(videoId, { client });
+      const formats = (info?.streaming_data?.adaptive_formats || []).filter(
+        (f) => f?.url && String(f.mime_type || '').startsWith('audio/')
+      );
+      if (!formats.length) continue;
+      formats.sort((a, b) => {
+        const aMp4 = String(a.mime_type || '').includes('audio/mp4') ? 1 : 0;
+        const bMp4 = String(b.mime_type || '').includes('audio/mp4') ? 1 : 0;
+        if (aMp4 !== bMp4) return bMp4 - aMp4;
+        return quality === 'low' ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0);
+      });
+      return {
+        url: formats[0].url,
+        mimeType: formats[0].mime_type || 'audio/mp4',
+        contentLength: Number(formats[0].content_length || 0),
+        source: 'youtubejs',
+      };
+    } catch {}
+  }
+  return null;
 }
 
 async function resolveFromInnerTube(videoId, quality = 'auto') {
@@ -194,39 +204,41 @@ module.exports = async (req, res) => {
     }
 
     if (!proxy) {
-      return res.status(200).json({ ok: true, url: stream.url, mimeType: stream.mimeType, source: stream.source });
+      return res.status(200).json({
+        ok: true,
+        url: stream.url,
+        mimeType: stream.mimeType,
+        contentLength: stream.contentLength || 0,
+        source: stream.source,
+      });
     }
 
+    const reqRange = String(req.query?.range || req.headers?.range || '').trim();
+    const fetchHeaders = reqRange ? { Range: reqRange } : {};
     let upstream = await fetch(stream.url, {
-      signal: AbortSignal.timeout(20000),
+      headers: fetchHeaders,
+      signal: AbortSignal.timeout(9000),
     }).catch(() => null);
 
-    if ((!upstream || !upstream.ok) && title && stream.source !== 'saavn') {
+    if ((!upstream || (!upstream.ok && upstream.status !== 206)) && title && stream.source !== 'saavn') {
       const saavn = await resolveFromSaavn(title, artist).catch(() => null);
       if (saavn?.url) {
-        upstream = await fetch(saavn.url, { signal: AbortSignal.timeout(20000) }).catch(() => null);
+        upstream = await fetch(saavn.url, { headers: fetchHeaders, signal: AbortSignal.timeout(9000) }).catch(() => null);
       }
     }
 
-    if (!upstream || !upstream.ok) {
+    if (!upstream || (!upstream.ok && upstream.status !== 206)) {
       return res.status(502).json({ ok: false, error: `Upstream HTTP ${upstream?.status || 502}` });
     }
 
     res.setHeader('Content-Type', upstream.headers.get('content-type') || stream.mimeType || 'audio/mp4');
     const len = upstream.headers.get('content-length');
+    const cr = upstream.headers.get('content-range');
     if (len) res.setHeader('Content-Length', len);
+    if (cr) res.setHeader('Content-Range', cr);
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    if (upstream.body && typeof upstream.body.getReader === 'function') {
-      const reader = upstream.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        res.write(Buffer.from(value));
-      }
-      return res.end();
-    }
     const buf = Buffer.from(await upstream.arrayBuffer());
-    return res.status(200).send(buf);
+    return res.status(upstream.status === 206 ? 206 : 200).send(buf);
   } catch (e) {
     return res.status(500).json({ ok: false, error: e.message });
   }

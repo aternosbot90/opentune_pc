@@ -423,6 +423,61 @@ async function fetchBlobWithProgress(url, onProgress, timeoutMs = 25000) {
   return new Blob(chunks, { type: mime });
 }
 
+async function fetchChunkedProxy(track, quality, onProgress) {
+  const metaRes = await fetch(
+    `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${quality}`,
+    { signal: AbortSignal.timeout(10000) }
+  );
+  if (!metaRes.ok) throw new Error(`Meta HTTP ${metaRes.status}`);
+  const meta = await metaRes.json();
+  if (!meta?.ok || !meta.url) throw new Error('No stream');
+
+  // First try direct browser fetch (works for Saavn / CORS-open CDNs of any size)
+  try {
+    const direct = await fetchBlobWithProgress(meta.url, onProgress, 18000);
+    if (direct && direct.size > 4096) return direct;
+  } catch {}
+
+  const total = Number(meta.contentLength || 0);
+  const baseProxy = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${quality}&proxy=1`;
+
+  if (total > 0 && total <= 3400000) {
+    const single = await fetchBlobWithProgress(baseProxy, onProgress, 20000);
+    if (single && single.size > 4096) return single;
+  }
+
+  // Download in 1.5MB byte-range chunks to avoid Vercel 4.5MB / 10s limits
+  const chunkSize = 1500000;
+  const parts = [];
+  let offset = 0;
+  let knownTotal = total;
+  let mime = meta.mimeType || 'audio/mp4';
+
+  while (true) {
+    const end = knownTotal > 0 ? Math.min(knownTotal - 1, offset + chunkSize - 1) : offset + chunkSize - 1;
+    const r = await fetch(`${baseProxy}&range=${encodeURIComponent(`bytes=${offset}-${end}`)}`, {
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok && r.status !== 206) throw new Error(`Chunk HTTP ${r.status}`);
+    mime = r.headers.get('content-type') || mime;
+    const cr = r.headers.get('content-range') || '';
+    const m = cr.match(/\/(\d+)$/);
+    if (m) knownTotal = Number(m[1]);
+    const buf = await r.arrayBuffer();
+    if (!buf.byteLength) break;
+    parts.push(buf);
+    offset += buf.byteLength;
+    if (knownTotal > 0) {
+      onProgress?.(Math.min(99, Math.round((offset / knownTotal) * 100)));
+      if (offset >= knownTotal) break;
+    } else if (buf.byteLength < chunkSize) {
+      break;
+    }
+  }
+  onProgress?.(100);
+  return new Blob(parts, { type: mime });
+}
+
 export async function downloadTrack(track, onToast, onProgress) {
   if (!track?.id) return false;
   if (isTrackCached(track.id)) {
@@ -439,23 +494,13 @@ export async function downloadTrack(track, onToast, onProgress) {
   try {
     let blob = null;
     try {
-      const url = await getAudioStreamUrl(track);
-      const b = await fetchBlobWithProgress(url, onProgress, 18000);
+      const b = await fetchChunkedProxy(track, 'low', onProgress);
       if (b && b.size > 4096) blob = b;
     } catch {}
 
     if (!blob) {
       try {
-        const proxyUrl = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&proxy=1`;
-        const b = await fetchBlobWithProgress(proxyUrl, onProgress, 25000);
-        if (b && b.size > 4096) blob = b;
-      } catch {}
-    }
-
-    if (!blob) {
-      try {
-        const lowProxyUrl = `/api/audio?id=${encodeURIComponent(track.id)}&quality=low&proxy=1`;
-        const b = await fetchBlobWithProgress(lowProxyUrl, onProgress, 25000);
+        const b = await fetchChunkedProxy(track, 'auto', onProgress);
         if (b && b.size > 4096) blob = b;
       } catch {}
     }
