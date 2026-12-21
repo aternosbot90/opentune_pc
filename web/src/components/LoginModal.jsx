@@ -30,7 +30,10 @@ export default function LoginModal() {
   const [mode, setMode] = useState('youtube'); // 'youtube' | 'google'
   const [handle, setHandle] = useState('');
   const [clientId, setClientId] = useState(
-    () => import.meta.env.VITE_GOOGLE_CLIENT_ID || localStorage.getItem('opentune_web_google_client_id') || ''
+    () =>
+      import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+      localStorage.getItem('opentune_web_google_client_id') ||
+      '941749544293-d0ck8s8ma9tuqcs4ac7qaclflgeuc21q.apps.googleusercontent.com'
   );
   const [showOauthConfig, setShowOauthConfig] = useState(false);
   const [displayName, setDisplayName] = useState('');
