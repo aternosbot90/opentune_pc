@@ -11,9 +11,6 @@
     { "source": "/branding/terms", "destination": "/branding/terms.html" },
     { "source": "/privacy", "destination": "/branding/privacy.html" },
     { "source": "/terms", "destination": "/branding/terms.html" },
-    {
-      "source": "/((?!api/|assets/|branding/|manifest\\.json|sw\\.js|icon\\.png).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
