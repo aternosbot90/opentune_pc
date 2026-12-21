@@ -31,9 +31,34 @@ const DEFAULT_AI = {
   customEndpoint: '',
   translateLanguage: 'English',
   wakePhrase: 'hey opentune',
-  wakeEnabled: true,
+  wakeEnabled: false,
   voiceReplies: true,
+  speechLanguage: 'auto',
 };
+
+export const SPEECH_PACKS = [
+  {
+    id: 'en-in',
+    label: 'Hinglish / English (India)',
+    subtitle: 'Best for English + Hinglish songs & commands',
+    url: 'https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip',
+    approxSizeMb: 36,
+  },
+  {
+    id: 'en',
+    label: 'English (US)',
+    subtitle: 'Fast lightweight offline English recognition',
+    url: 'https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip',
+    approxSizeMb: 40,
+  },
+  {
+    id: 'hi',
+    label: 'Hindi (हिन्दी)',
+    subtitle: 'Native Hindi speech recognition offline',
+    url: 'https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip',
+    approxSizeMb: 42,
+  },
+];
 
 const VALID_VIEWS = new Set(['home', 'search', 'library', 'video', 'ai', 'history', 'stats']);
 
@@ -1206,38 +1231,275 @@ export function PlayerProvider({ children }) {
     toast('Backup restored');
   }, [toast]);
 
+  const [installedSpeechPacks, setInstalledSpeechPacks] = useState(() => loadJson('opentune_web_speech_packs', []));
+  const [speechDownload, setSpeechDownload] = useState({ packId: '', progress: 0, status: '' });
+  const [wakeWordActive, setWakeWordActive] = useState(false);
+  const wakeRecRef = useRef(null);
+  const savedDuckVolRef = useRef(null);
+  const duckTimerRef = useRef(null);
+
+  const downloadSpeechPack = useCallback(async (pack) => {
+    if (!pack?.id) return;
+    setSpeechDownload({ packId: pack.id, progress: 3, status: 'Connecting...' });
+    try {
+      const res = await fetch(pack.url, { signal: AbortSignal.timeout(120000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const total = Number(res.headers.get('content-length') || 0);
+      let blob;
+      if (res.body && res.body.getReader) {
+        const reader = res.body.getReader();
+        const chunks = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.byteLength;
+          const pct = total > 0 ? Math.min(98, Math.round((received / total) * 98)) : 50;
+          setSpeechDownload({ packId: pack.id, progress: pct, status: `Downloading (${Math.round(received / 1048576)} MB)...` });
+        }
+        blob = new Blob(chunks, { type: 'application/zip' });
+      } else {
+        blob = await res.blob();
+      }
+      if (typeof caches !== 'undefined') {
+        const cache = await caches.open('opentune-vosk-models-v1');
+        await cache.put(`/vosk-models/${pack.id}.zip`, new Response(blob));
+      }
+      setInstalledSpeechPacks((prev) => {
+        const next = prev.includes(pack.id) ? prev : [...prev, pack.id];
+        saveJson('opentune_web_speech_packs', next);
+        return next;
+      });
+      setSpeechDownload({ packId: '', progress: 0, status: '' });
+      toast(`${pack.label} cached offline!`);
+    } catch (e) {
+      setSpeechDownload({ packId: '', progress: 0, status: '' });
+      toast(`Speech pack download failed: ${e.message}`);
+    }
+  }, [toast]);
+
+  const deleteSpeechPack = useCallback(async (packId) => {
+    try {
+      if (typeof caches !== 'undefined') {
+        const cache = await caches.open('opentune-vosk-models-v1');
+        await cache.delete(`/vosk-models/${packId}.zip`);
+      }
+    } catch {}
+    setInstalledSpeechPacks((prev) => {
+      const next = prev.filter((id) => id !== packId);
+      saveJson('opentune_web_speech_packs', next);
+      return next;
+    });
+    toast('Offline speech pack removed');
+  }, [toast]);
+
+  const restoreMusicVolume = useCallback(() => {
+    clearTimeout(duckTimerRef.current);
+    duckTimerRef.current = null;
+    if (savedDuckVolRef.current !== null && audioRef.current) {
+      audioRef.current.volume = savedDuckVolRef.current;
+      try { ytPlayerRef.current?.setVolume?.(Math.round(savedDuckVolRef.current * 100)); } catch {}
+    }
+    savedDuckVolRef.current = null;
+  }, []);
+
+  const duckMusicVolume = useCallback((durationMs = 8000) => {
+    if (savedDuckVolRef.current === null) {
+      savedDuckVolRef.current = audioRef.current ? audioRef.current.volume : (stateRef.current.prefs.audioVolume ?? 1);
+    }
+    const ducked = Math.min(savedDuckVolRef.current, Math.max(0.05, savedDuckVolRef.current * 0.22));
+    if (audioRef.current) audioRef.current.volume = ducked;
+    try { ytPlayerRef.current?.setVolume?.(Math.round(ducked * 100)); } catch {}
+    clearTimeout(duckTimerRef.current);
+    if (durationMs > 0) duckTimerRef.current = setTimeout(restoreMusicVolume, durationMs);
+  }, [restoreMusicVolume]);
+
+  const speakReply = useCallback((text) => {
+    if (!stateRef.current.aiConfig.voiceReplies || !('speechSynthesis' in window) || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(String(text).slice(0, 260));
+      u.rate = 1.03;
+      duckMusicVolume(8000);
+      u.onend = () => restoreMusicVolume();
+      u.onerror = () => restoreMusicVolume();
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }, [duckMusicVolume, restoreMusicVolume]);
+
+  const executeVoiceCommand = useCallback(async (rawText) => {
+    const text = String(rawText || '').trim();
+    if (!text) return;
+    const lower = text.toLowerCase();
+    setVoiceState({ open: true, title: 'OpenTune AI • Thinking...', text });
+    if (/^(pause|stop music|stop playback)$/.test(lower)) {
+      if (isPlaying) togglePlayback();
+      setVoiceState({ open: true, title: 'OpenTune AI', text: 'Paused playback' });
+      speakReply('Paused');
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1400);
+      return;
+    }
+    if (/^(play|resume|continue)$/.test(lower)) {
+      if (!isPlaying) togglePlayback();
+      setVoiceState({ open: true, title: 'OpenTune AI', text: 'Resumed playback' });
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1400);
+      return;
+    }
+    if (/^(next|next song|skip)$/.test(lower)) {
+      playNext();
+      setVoiceState({ open: true, title: 'OpenTune AI', text: 'Skipping to next song' });
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1400);
+      return;
+    }
+    if (/^(previous|prev|previous song|back)$/.test(lower)) {
+      playPrev();
+      setVoiceState({ open: true, title: 'OpenTune AI', text: 'Playing previous song' });
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1400);
+      return;
+    }
+    if (/^open (library|playlists?)$/.test(lower)) {
+      setActiveView('library');
+      setVoiceState((v) => ({ ...v, open: false }));
+      return;
+    }
+    if (/^open home$/.test(lower)) {
+      setActiveView('home');
+      setVoiceState((v) => ({ ...v, open: false }));
+      return;
+    }
+    const playMatch = text.match(/^play\s+(.+)/i);
+    if (playMatch) {
+      const q = playMatch[1].trim();
+      const hits = await searchSongs(q, 'song').catch(() => []);
+      if (hits[0]) {
+        playTrack(hits[0], hits, 0);
+        setVoiceState({ open: true, title: 'OpenTune AI', text: `Playing ${hits[0].title}` });
+        speakReply(`Playing ${hits[0].title}`);
+      } else {
+        setVoiceState({ open: true, title: 'OpenTune AI', text: `No songs found for ${q}` });
+      }
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1800);
+      return;
+    }
+    try {
+      const reply = await callAi(stateRef.current.aiConfig, [
+        { role: 'system', content: 'You are OpenTune AI, a concise voice music assistant. Reply in 1-2 short sentences.' },
+        { role: 'user', content: text },
+      ]);
+      setVoiceState({ open: true, title: 'OpenTune AI', text: reply });
+      speakReply(reply);
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 4000);
+    } catch {
+      setActiveView('ai');
+      setVoiceState((v) => ({ ...v, open: false }));
+    }
+  }, [isPlaying, playNext, playPrev, playTrack, setActiveView, speakReply, togglePlayback]);
+
+  const stopWakeWord = useCallback(() => {
+    setWakeWordActive(false);
+    if (wakeRecRef.current) {
+      try { wakeRecRef.current.stop(); } catch {}
+      wakeRecRef.current = null;
+    }
+    restoreMusicVolume();
+  }, [restoreMusicVolume]);
+
+  const startWakeWord = useCallback(() => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return toast('Voice recognition not supported on this browser');
+    if (wakeRecRef.current) return;
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    const sl = stateRef.current.aiConfig.speechLanguage;
+    rec.lang = sl === 'hi' ? 'hi-IN' : sl === 'en' ? 'en-US' : 'en-IN';
+    wakeRecRef.current = rec;
+    setWakeWordActive(true);
+    let awaitUntil = 0;
+
+    rec.onresult = (ev) => {
+      const phrase = String(stateRef.current.aiConfig.wakePhrase || 'hey opentune').toLowerCase().trim();
+      const res = ev.results[ev.results.length - 1];
+      const spoken = String(res?.[0]?.transcript || '').trim();
+      const lower = spoken.toLowerCase();
+      if (!res.isFinal) {
+        if (lower.includes(phrase)) {
+          duckMusicVolume(9000);
+          setVoiceState({ open: true, title: 'OpenTune AI • Listening...', text: spoken });
+        }
+        return;
+      }
+      if (lower.includes(phrase)) {
+        const after = lower.slice(lower.indexOf(phrase) + phrase.length).replace(/^[\s,.:;!?-]+/, '').trim();
+        if (after.length >= 2) {
+          executeVoiceCommand(after);
+        } else {
+          awaitUntil = Date.now() + 9000;
+          duckMusicVolume(9000);
+          setVoiceState({ open: true, title: 'OpenTune AI • Listening...', text: "Yes? I'm listening..." });
+        }
+      } else if (Date.now() < awaitUntil && spoken.length >= 2) {
+        awaitUntil = 0;
+        executeVoiceCommand(spoken);
+      }
+    };
+    rec.onerror = () => {
+      wakeRecRef.current = null;
+      setWakeWordActive(false);
+    };
+    rec.onend = () => {
+      wakeRecRef.current = null;
+      if (stateRef.current.aiConfig.wakeEnabled) {
+        setTimeout(() => startWakeWord(), 250);
+      } else {
+        setWakeWordActive(false);
+      }
+    };
+    try { rec.start(); } catch { wakeRecRef.current = null; setWakeWordActive(false); }
+  }, [duckMusicVolume, executeVoiceCommand, toast]);
+
+  const toggleWakeWord = useCallback(() => {
+    if (wakeWordActive) {
+      saveAiConfig({ wakeEnabled: false });
+      stopWakeWord();
+      toast('Wake word stopped');
+    } else {
+      saveAiConfig({ wakeEnabled: true });
+      startWakeWord();
+      toast(`Wake word active — say "${stateRef.current.aiConfig.wakePhrase || 'hey opentune'}"`);
+    }
+  }, [saveAiConfig, startWakeWord, stopWakeWord, toast, wakeWordActive]);
+
   const triggerVoiceMic = useCallback((onTranscript) => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) return toast('Speech recognition not available');
     try {
+      duckMusicVolume(10000);
       setVoiceState({ open: true, title: 'OpenTune AI • Listening...', text: 'Speak now...' });
       const rec = new SpeechRec();
       rec.continuous = false;
       rec.interimResults = false;
-      rec.lang = 'en-US';
+      const sl = stateRef.current.aiConfig.speechLanguage;
+      rec.lang = sl === 'hi' ? 'hi-IN' : sl === 'en' ? 'en-US' : 'en-IN';
       rec.onresult = async (ev) => {
         const text = ev.results[0][0].transcript;
-        setVoiceState({ open: true, title: 'OpenTune AI', text });
         if (onTranscript) {
+          setVoiceState({ open: true, title: 'OpenTune AI', text });
           onTranscript(text);
+          setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1200);
         } else {
-          const playMatch = text.match(/^play\s+(.+)/i);
-          if (playMatch) {
-            const hits = await searchSongs(playMatch[1].trim(), 'song').catch(() => []);
-            if (hits[0]) playTrack(hits[0], hits, 0);
-          } else {
-            setActiveView('ai');
-          }
+          await executeVoiceCommand(text);
         }
-        setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1200);
       };
-      rec.onerror = () => setVoiceState((v) => ({ ...v, open: false }));
-      rec.onend = () => setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1200);
+      rec.onerror = () => { restoreMusicVolume(); setVoiceState((v) => ({ ...v, open: false })); };
+      rec.onend = () => restoreMusicVolume();
       rec.start();
     } catch {
+      restoreMusicVolume();
       toast('Microphone unavailable');
     }
-  }, [playTrack, toast]);
+  }, [duckMusicVolume, executeVoiceCommand, restoreMusicVolume, toast]);
 
   const [downloadQueue, setDownloadQueue] = useState([]);
   const dlQueueRef = useRef([]);
@@ -1326,6 +1588,8 @@ export function PlayerProvider({ children }) {
     liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie, googleToken, syncing, syncError, setSyncError,
     homeFeed, homeLoading, homeChip, loadHomeFeed,
     voiceState, setVoiceState, triggerVoiceMic,
+    wakeWordActive, toggleWakeWord,
+    SPEECH_PACKS, installedSpeechPacks, speechDownload, downloadSpeechPack, deleteSpeechPack,
     prefs, updatePref,
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,

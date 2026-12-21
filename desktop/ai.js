@@ -62,14 +62,41 @@ const DEFAULT_CONFIG = {
   translateLanguage: 'English',
   wakeWordEnabled: false,
   wakePhrase: 'hey opentune',
-  voiceReplies: true
+  voiceReplies: true,
+  speechLanguage: 'auto'
 };
 
+const SPEECH_PACKS = [
+  {
+    id: 'en-in',
+    label: 'Hinglish / English (India)',
+    subtitle: 'Best for English + Hinglish songs & commands',
+    url: 'https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip',
+    approxSizeMb: 36,
+  },
+  {
+    id: 'en',
+    label: 'English (US)',
+    subtitle: 'Fast lightweight offline English recognition',
+    url: 'https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip',
+    approxSizeMb: 40,
+  },
+  {
+    id: 'hi',
+    label: 'Hindi (हिन्दी)',
+    subtitle: 'Native Hindi speech recognition offline',
+    url: 'https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip',
+    approxSizeMb: 42,
+  },
+];
+
 let configPath = null;
+let speechRootDir = null;
 let cachedConfig = null;
 
 function initAi(userDataDir) {
   configPath = path.join(userDataDir, 'ai-config.json');
+  speechRootDir = path.join(userDataDir, 'vosk-models');
   cachedConfig = loadConfig();
 }
 
@@ -111,6 +138,7 @@ function getPublicConfig() {
     wakeWordEnabled: Boolean(cfg.wakeWordEnabled),
     wakePhrase: cfg.wakePhrase || 'hey opentune',
     voiceReplies: cfg.voiceReplies !== false,
+    speechLanguage: cfg.speechLanguage || 'auto',
     providers: Object.values(PROVIDERS)
   };
 }
@@ -150,6 +178,9 @@ function saveConfig(patch = {}) {
   }
   if (typeof patch.voiceReplies === 'boolean') {
     next.voiceReplies = patch.voiceReplies;
+  }
+  if (typeof patch.speechLanguage === 'string' && patch.speechLanguage.trim()) {
+    next.speechLanguage = patch.speechLanguage.trim();
   }
   cachedConfig = next;
   try {
@@ -671,6 +702,90 @@ async function testConnection(configOverride = null) {
   };
 }
 
+function isSpeechPackInstalled(packId) {
+  if (!speechRootDir) return false;
+  const dir = path.join(speechRootDir, packId);
+  if (!fs.existsSync(dir)) return false;
+  return ['am', 'conf', 'graph'].some((sub) => fs.existsSync(path.join(dir, sub)));
+}
+
+function listSpeechPacks() {
+  return SPEECH_PACKS.map((p) => ({
+    ...p,
+    installed: isSpeechPackInstalled(p.id),
+  }));
+}
+
+async function downloadSpeechPack(packId, onProgress) {
+  const pack = SPEECH_PACKS.find((p) => p.id === packId);
+  if (!pack) throw new Error('Unknown speech pack');
+  if (!speechRootDir) throw new Error('AI storage not initialized');
+  fs.mkdirSync(speechRootDir, { recursive: true });
+  const zipPath = path.join(speechRootDir, `${pack.id}.zip`);
+  const tmpDir = path.join(speechRootDir, `${pack.id}_tmp`);
+  const finalDir = path.join(speechRootDir, pack.id);
+
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  onProgress?.({ packId: pack.id, progress: 2, status: 'Connecting...' });
+
+  const res = await fetch(pack.url, { signal: AbortSignal.timeout(120000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const total = Number(res.headers.get('content-length') || 0);
+  const ws = fs.createWriteStream(zipPath);
+  let received = 0;
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      ws.write(Buffer.from(value));
+      received += value.byteLength;
+      const pct = total > 0 ? Math.min(88, Math.round((received / total) * 88)) : 45;
+      onProgress?.({ packId: pack.id, progress: pct, status: `Downloading (${Math.round(received / 1048576)} MB)...` });
+    }
+  } else {
+    const buf = Buffer.from(await res.arrayBuffer());
+    ws.write(buf);
+  }
+  await new Promise((resolve) => ws.end(resolve));
+
+  onProgress?.({ packId: pack.id, progress: 92, status: 'Extracting offline model...' });
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const { execFile } = require('child_process');
+  await new Promise((resolve, reject) => {
+    if (process.platform === 'win32') {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-Command', `Expand-Archive -Path '${zipPath.replace(/'/g, "''")}' -DestinationPath '${tmpDir.replace(/'/g, "''")}' -Force`],
+        (err) => (err ? reject(err) : resolve())
+      );
+    } else {
+      execFile('unzip', ['-oq', zipPath, '-d', tmpDir], (err) => (err ? reject(err) : resolve()));
+    }
+  });
+
+  // Unwrap single nested folder if present
+  const entries = fs.readdirSync(tmpDir);
+  let sourceDir = tmpDir;
+  if (entries.length === 1) {
+    const nested = path.join(tmpDir, entries[0]);
+    if (fs.statSync(nested).isDirectory()) sourceDir = nested;
+  }
+  try { fs.rmSync(finalDir, { recursive: true, force: true }); } catch {}
+  fs.renameSync(sourceDir, finalDir);
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  try { fs.rmSync(zipPath, { force: true }); } catch {}
+
+  onProgress?.({ packId: pack.id, progress: 100, status: 'Installed' });
+  return listSpeechPacks();
+}
+
+function deleteSpeechPack(packId) {
+  if (!speechRootDir) return listSpeechPacks();
+  try { fs.rmSync(path.join(speechRootDir, packId), { recursive: true, force: true }); } catch {}
+  return listSpeechPacks();
+}
+
 module.exports = {
   PROVIDERS,
   initAi,
@@ -682,5 +797,8 @@ module.exports = {
   analyzeLyrics,
   aiDjQueue,
   listModels,
-  testConnection
+  testConnection,
+  listSpeechPacks,
+  downloadSpeechPack,
+  deleteSpeechPack
 };

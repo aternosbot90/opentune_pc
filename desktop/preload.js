@@ -111,6 +111,14 @@ contextBridge.exposeInMainWorld('api', {
   aiGeneratePlaylist: (payload) => ipcRenderer.invoke('ai-generate-playlist', payload),
   aiAnalyzeLyrics: (payload) => ipcRenderer.invoke('ai-analyze-lyrics', payload),
   aiDjQueue: (payload) => ipcRenderer.invoke('ai-dj-queue', payload),
+  aiSpeechPacks: () => ipcRenderer.invoke('ai-speech-packs'),
+  aiDownloadSpeechPack: (packId) => ipcRenderer.invoke('ai-download-speech-pack', packId),
+  aiDeleteSpeechPack: (packId) => ipcRenderer.invoke('ai-delete-speech-pack', packId),
+  onAiSpeechProgress: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('ai-speech-progress', listener);
+    return () => ipcRenderer.removeListener('ai-speech-progress', listener);
+  },
 
   onUpdateStatus: (callback) => {
     const listener = (_event, data) => callback(data);

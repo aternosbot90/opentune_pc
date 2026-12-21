@@ -2819,6 +2819,25 @@ ipcMain.handle('ai-save-config', (_event, patch) => {
   return ai.saveConfig(patch || {});
 });
 
+ipcMain.handle('ai-speech-packs', () => {
+  return ai.listSpeechPacks();
+});
+
+ipcMain.handle('ai-download-speech-pack', async (event, packId) => {
+  try {
+    const packs = await ai.downloadSpeechPack(packId, (prog) => {
+      try { event.sender.send('ai-speech-progress', prog); } catch {}
+    });
+    return { ok: true, packs };
+  } catch (err) {
+    return { ok: false, error: err.message, packs: ai.listSpeechPacks() };
+  }
+});
+
+ipcMain.handle('ai-delete-speech-pack', (_event, packId) => {
+  return { ok: true, packs: ai.deleteSpeechPack(packId) };
+});
+
 ipcMain.handle('ai-test-connection', async (_event, override) => {
   try {
     return await ai.testConnection(override || null);

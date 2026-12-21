@@ -4,7 +4,7 @@ import { Mic, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
 export default function VoiceOverlay() {
-  const { voiceState, setVoiceState } = usePlayer();
+  const { voiceState, setVoiceState, wakeWordActive, toggleWakeWord } = usePlayer();
 
   return (
     <AnimatePresence>
@@ -24,6 +24,16 @@ export default function VoiceOverlay() {
               <div className="voice-title">{voiceState.title}</div>
               <div className="voice-text">{voiceState.text}</div>
             </div>
+            {wakeWordActive && (
+              <button
+                type="button"
+                className="pill-btn compact-pill"
+                onClick={toggleWakeWord}
+                title="Stop wake word"
+              >
+                Stop Wake
+              </button>
+            )}
             <button
               type="button"
               className="icon-btn"

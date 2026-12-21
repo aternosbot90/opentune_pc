@@ -98,6 +98,13 @@ export default function SettingsModal() {
     setLoginOpen,
     prefs,
     updatePref,
+    SPEECH_PACKS,
+    installedSpeechPacks,
+    speechDownload,
+    downloadSpeechPack,
+    deleteSpeechPack,
+    wakeWordActive,
+    toggleWakeWord,
     aiConfig,
     saveAiConfig,
     accountName,
@@ -848,6 +855,77 @@ export default function SettingsModal() {
                       <span>Voice Wake Phrase</span>
                       <input type="text" value={aiDraft.wakePhrase || ''} onChange={(e) => setAiDraft((d) => ({ ...d, wakePhrase: e.target.value }))} />
                     </label>
+                    <label className="toggle-row">
+                      <span>Hands-free Wake Word ({wakeWordActive ? 'On' : 'Off'})</span>
+                      <input type="checkbox" className="m3-switch" checked={wakeWordActive} onChange={toggleWakeWord} />
+                    </label>
+                    <label className="toggle-row">
+                      <span>Voice Replies (Spoken TTS)</span>
+                      <input
+                        type="checkbox"
+                        className="m3-switch"
+                        checked={aiDraft.voiceReplies !== false}
+                        onChange={(e) => {
+                          const v = e.target.checked;
+                          setAiDraft((d) => ({ ...d, voiceReplies: v }));
+                          saveAiConfig({ voiceReplies: v });
+                        }}
+                      />
+                    </label>
+                    <label className="field-group">
+                      <span>Offline Speech Language</span>
+                      <StyledSelect
+                        value={aiDraft.speechLanguage || 'auto'}
+                        options={[
+                          { id: 'auto', label: 'Auto (Hinglish Priority)' },
+                          { id: 'en-in', label: 'Hinglish / English (India)' },
+                          { id: 'en', label: 'English (US)' },
+                          { id: 'hi', label: 'Hindi (हिन्दी)' },
+                        ]}
+                        onChange={(val) => setAiDraft((d) => ({ ...d, speechLanguage: val }))}
+                      />
+                    </label>
+                    <div className="field-group">
+                      <span>Offline Speech Packs (Vosk)</span>
+                      <div className="stack" style={{ gap: 8, marginTop: 4 }}>
+                        {SPEECH_PACKS.map((p) => {
+                          const installed = installedSpeechPacks.includes(p.id);
+                          const prog = speechDownload.packId === p.id ? speechDownload : null;
+                          return (
+                            <div
+                              key={p.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 10,
+                                padding: '8px 10px',
+                                borderRadius: 12,
+                                background: 'rgba(255,255,255,0.05)',
+                                border: '1px solid var(--border)',
+                              }}
+                            >
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>
+                                  {p.label} <span className="muted">({p.approxSizeMb} MB)</span>
+                                </div>
+                                <div className="muted small">
+                                  {prog ? `${prog.status} (${prog.progress}%)` : installed ? 'Cached offline' : p.subtitle}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className={installed ? 'secondary-btn compact' : 'primary-btn compact'}
+                                disabled={Boolean(prog)}
+                                onClick={() => (installed ? deleteSpeechPack(p.id) : downloadSpeechPack(p))}
+                              >
+                                {prog ? `${prog.progress}%` : installed ? 'Delete' : 'Download'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                     <label className="field-group">
                       <span>Microphone Input</span>
                       <StyledSelect

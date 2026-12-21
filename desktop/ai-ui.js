@@ -1146,8 +1146,15 @@
     if (endpointEl) endpointEl.value = cfg.customEndpoint || '';
     if (langEl) langEl.value = cfg.translateLanguage || 'English';
     if (wakeEl) wakeEl.value = cfg.wakePhrase || 'hey opentune';
+    const speechLangEl = document.getElementById('ai-setting-speech-lang');
+    if (speechLangEl) speechLangEl.value = cfg.speechLanguage || 'auto';
     voiceRepliesEnabled = cfg.voiceReplies !== false;
+    if (cfg.wakeWordEnabled && !wakeWordActive) {
+      wakeWordActive = true;
+      startWakeWordListener();
+    }
     updateVoiceToggleButtons();
+    renderSpeechPacks();
 
     const pMeta = (cfg.providers || []).find(p => p.id === cfg.provider);
     if (endpointRow) endpointRow.style.display = cfg.provider === 'custom' ? 'flex' : 'none';
@@ -1203,6 +1210,58 @@
       syncSettingsUi(tempCfg);
     });
 
+  let speechPacksCache = [];
+  let speechProgressState = null;
+
+  async function renderSpeechPacks() {
+    const host = document.getElementById('ai-speech-packs-list');
+    if (!host || !window.api?.aiSpeechPacks) return;
+    if (!speechPacksCache.length) {
+      try { speechPacksCache = await window.api.aiSpeechPacks(); } catch {}
+    }
+    host.innerHTML = '';
+    speechPacksCache.forEach((p) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);';
+      const info = document.createElement('div');
+      info.style.cssText = 'flex:1;min-width:0;';
+      const prog = speechProgressState && speechProgressState.packId === p.id ? speechProgressState : null;
+      info.innerHTML = `<div style="font-weight:600;font-size:13px;">${p.label} <span style="opacity:0.6;font-weight:400;">(${p.approxSizeMb} MB)</span></div>
+        <div style="font-size:11.5px;opacity:0.7;">${prog ? `${prog.status} (${prog.progress}%)` : (p.installed ? 'Installed offline' : p.subtitle)}</div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = p.installed ? 'ai-secondary-btn' : 'ai-primary-btn';
+      btn.style.cssText = 'padding:6px 12px;font-size:12px;';
+      btn.disabled = Boolean(prog && prog.progress < 100);
+      btn.textContent = prog && prog.progress < 100 ? `${prog.progress}%` : (p.installed ? 'Delete' : 'Download');
+      btn.addEventListener('click', async () => {
+        if (p.installed) {
+          const r = await window.api.aiDeleteSpeechPack(p.id);
+          if (r?.packs) speechPacksCache = r.packs;
+          renderSpeechPacks();
+        } else {
+          speechProgressState = { packId: p.id, progress: 1, status: 'Starting...' };
+          renderSpeechPacks();
+          const r = await window.api.aiDownloadSpeechPack(p.id);
+          speechProgressState = null;
+          if (r?.packs) speechPacksCache = r.packs;
+          renderSpeechPacks();
+          if (typeof showToast === 'function') showToast(r?.ok ? `${p.label} installed offline!` : `Download failed: ${r?.error || 'Error'}`, r?.ok ? 'success' : 'error');
+        }
+      });
+      row.appendChild(info);
+      row.appendChild(btn);
+      host.appendChild(row);
+    });
+  }
+
+  if (window.api?.onAiSpeechProgress) {
+    window.api.onAiSpeechProgress((prog) => {
+      speechProgressState = prog;
+      renderSpeechPacks();
+    });
+  }
+
     document.getElementById('ai-setting-save-btn')?.addEventListener('click', async () => {
       const patch = {
         provider: document.getElementById('ai-setting-provider')?.value,
@@ -1210,7 +1269,8 @@
         apiKey: document.getElementById('ai-setting-key')?.value,
         customEndpoint: document.getElementById('ai-setting-endpoint')?.value,
         translateLanguage: document.getElementById('ai-setting-lang')?.value,
-        wakePhrase: document.getElementById('ai-setting-wake-phrase')?.value
+        wakePhrase: document.getElementById('ai-setting-wake-phrase')?.value,
+        speechLanguage: document.getElementById('ai-setting-speech-lang')?.value
       };
       aiState.config = await window.api.aiSaveConfig(patch);
       syncSettingsUi(aiState.config);
@@ -1292,13 +1352,16 @@
 
     document.getElementById('ai-chat-send-btn')?.addEventListener('click', () => handleChatSend());
     document.getElementById('ai-mic-btn')?.addEventListener('click', triggerSingleVoiceCapture);
-    document.getElementById('ai-wake-toggle-btn')?.addEventListener('click', () => {
+    document.getElementById('ai-wake-toggle-btn')?.addEventListener('click', async () => {
       if (wakeWordActive) {
         stopWakeWordListener();
       } else {
         wakeWordActive = true;
         updateVoiceToggleButtons();
         startWakeWordListener();
+      }
+      if (window.api?.aiSaveConfig) {
+        aiState.config = await window.api.aiSaveConfig({ wakeWordEnabled: wakeWordActive });
       }
     });
     document.getElementById('ai-tts-toggle-btn')?.addEventListener('click', async () => {

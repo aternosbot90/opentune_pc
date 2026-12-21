@@ -2111,11 +2111,25 @@
                     <input id="ai-setting-wake-phrase" type="text" placeholder="hey opentune">
                   </label>
                   <label class="ai-setting-field">
+                    <span>Offline Speech Language</span>
+                    <select id="ai-setting-speech-lang" class="ai-select">
+                      <option value="auto">Auto (Hinglish Priority)</option>
+                      <option value="en-in">Hinglish / English (India)</option>
+                      <option value="en">English (US)</option>
+                      <option value="hi">Hindi (हिन्दी)</option>
+                    </select>
+                  </label>
+                  <label class="ai-setting-field">
                     <span>Microphone Input</span>
                     <select id="ai-setting-mic" class="ai-select">
                       <option value="">Auto (System Default)</option>
                     </select>
                   </label>
+                </div>
+
+                <div class="ai-key-guide" style="margin-top: 12px;">
+                  <div class="ai-key-guide-title">Offline Speech Recognition Packs (Vosk)</div>
+                  <div id="ai-speech-packs-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
                 </div>
 
                 <div class="ai-key-guide">
