@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = "opentune-web-v9";
+﻿const CACHE_NAME = "opentune-web-v10";
 const SHELL_FILES = [
   "./",
   "./index.html",
