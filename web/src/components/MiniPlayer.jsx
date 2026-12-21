@@ -1,8 +1,22 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Heart, Pause, Play } from 'lucide-react';
+import { Heart, Music2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import { fetchLyricsData } from '../lib/media';
 import ArtImage from './ArtImage';
+
+function parseCustomLrc(raw) {
+  const lines = [];
+  String(raw || '').split(/\r?\n/).forEach((row) => {
+    const m = row.match(/^\s*\[(\d{1,2}):(\d{2}(?:\.\d{1,3})?)\]\s*(.*)$/);
+    if (m) {
+      const time = Number(m[1]) * 60 + Number(m[2]);
+      const text = m[3].trim();
+      if (text) lines.push({ time, text });
+    }
+  });
+  return lines.sort((a, b) => a.time - b.time);
+}
 
 export default function MiniPlayer() {
   const {
@@ -11,12 +25,48 @@ export default function MiniPlayer() {
     currentTime,
     duration,
     liked,
+    prefs,
     togglePlayback,
     toggleLike,
     playNext,
     playPrev,
     setPlayerOpen,
   } = usePlayer();
+
+  const [lyricLines, setLyricLines] = useState([]);
+
+  useEffect(() => {
+    if (!currentTrack?.id) { setLyricLines([]); return; }
+    let cancelled = false;
+    const saved = localStorage.getItem(`opentune_web_custom_lyrics_${currentTrack.id}`);
+    if (saved) {
+      setLyricLines(parseCustomLrc(saved));
+      return;
+    }
+    setLyricLines([]);
+    fetchLyricsData(
+      currentTrack.title,
+      currentTrack.artist,
+      prefs?.lyricsProvider || 'auto',
+      currentTrack.duration
+    ).then((res) => {
+      if (!cancelled && Array.isArray(res?.lines)) {
+        setLyricLines(res.lines);
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.duration, prefs?.lyricsProvider]);
+
+  const activeLyric = useMemo(() => {
+    if (!lyricLines.length) return '';
+    const t = currentTime + (prefs?.lyricsOffset || 0);
+    let idx = 0;
+    for (let i = 0; i < lyricLines.length; i++) {
+      if (t >= lyricLines[i].time) idx = i;
+      else break;
+    }
+    return lyricLines[idx]?.text || '';
+  }, [lyricLines, currentTime, prefs?.lyricsOffset]);
 
   const isLiked = currentTrack && liked.some((x) => x.id === currentTrack.id);
   const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -47,27 +97,69 @@ export default function MiniPlayer() {
           </div>
           <div className="mini-meta" onClick={() => setPlayerOpen(true)}>
             <div className="mini-title">{currentTrack.title}</div>
-            <div className="mini-artist">{currentTrack.artist || 'OpenTune'}</div>
+            <div className="mini-artist">
+              <span className="mini-artist-name">{currentTrack.artist || 'OpenTune'}</span>
+              {activeLyric && <span className="mini-lyric-mobile"> • {activeLyric}</span>}
+            </div>
           </div>
-          <motion.button
-            type="button"
-            className="icon-btn"
-            aria-label="Like"
-            whileTap={{ scale: 0.8 }}
-            onClick={() => toggleLike(currentTrack)}
-            style={{ color: isLiked ? '#ff5c72' : undefined }}
-          >
-            <Heart size={20} fill={isLiked ? 'currentColor' : 'none'} />
-          </motion.button>
-          <motion.button
-            type="button"
-            className={`mini-cookie-play ${isPlaying ? 'playing' : ''}`}
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-            whileTap={{ scale: 0.88 }}
-            onClick={togglePlayback}
-          >
-            {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" style={{ marginLeft: 2 }} />}
-          </motion.button>
+
+          {activeLyric && (
+            <div className="mini-lyric-center" onClick={() => setPlayerOpen(true)} title={activeLyric}>
+              <Music2 size={13} className="mini-lyric-icon" />
+              <AnimatePresence mode="wait">
+                <motion.span
+                  key={activeLyric}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
+                  className="mini-lyric-text"
+                >
+                  {activeLyric}
+                </motion.span>
+              </AnimatePresence>
+            </div>
+          )}
+
+          <div className="mini-controls">
+            <motion.button
+              type="button"
+              className="icon-btn mini-ctrl-btn"
+              aria-label="Previous song"
+              whileTap={{ scale: 0.85 }}
+              onClick={playPrev}
+            >
+              <SkipBack size={18} fill="currentColor" />
+            </motion.button>
+            <motion.button
+              type="button"
+              className={`mini-cookie-play ${isPlaying ? 'playing' : ''}`}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              whileTap={{ scale: 0.88 }}
+              onClick={togglePlayback}
+            >
+              {isPlaying ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
+            </motion.button>
+            <motion.button
+              type="button"
+              className="icon-btn mini-ctrl-btn"
+              aria-label="Next song"
+              whileTap={{ scale: 0.85 }}
+              onClick={playNext}
+            >
+              <SkipForward size={18} fill="currentColor" />
+            </motion.button>
+            <motion.button
+              type="button"
+              className="icon-btn mini-ctrl-btn mini-like-btn"
+              aria-label="Like"
+              whileTap={{ scale: 0.8 }}
+              onClick={() => toggleLike(currentTrack)}
+              style={{ color: isLiked ? '#ff5c72' : undefined }}
+            >
+              <Heart size={18} fill={isLiked ? 'currentColor' : 'none'} />
+            </motion.button>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
