@@ -406,6 +406,7 @@ export default function FullPlayer() {
                                 localStorage.setItem(`opentune_web_custom_lyrics_${currentTrack.id}`, txt);
                                 const parsed = parseCustomLyrics(txt);
                                 setLyrics({ ...parsed, trackId: currentTrack.id, loading: false });
+                                window.dispatchEvent(new CustomEvent('opentune:lyrics-updated', { detail: { trackId: currentTrack.id, lines: parsed.lines } }));
                                 setEditLyricsOpen(false);
                                 toast('Custom lyrics saved');
                               }}
@@ -427,6 +428,7 @@ export default function FullPlayer() {
                                 localStorage.removeItem(`opentune_web_custom_lyrics_${currentTrack.id}`);
                                 setEditLyricsOpen(false);
                                 loadLyrics(true);
+                                window.dispatchEvent(new CustomEvent('opentune:lyrics-updated', { detail: { trackId: currentTrack.id, lines: null } }));
                                 toast('Reverted to fetched lyrics');
                               }}
                             >

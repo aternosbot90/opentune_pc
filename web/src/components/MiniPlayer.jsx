@@ -38,23 +38,39 @@ export default function MiniPlayer() {
   useEffect(() => {
     if (!currentTrack?.id) { setLyricLines([]); return; }
     let cancelled = false;
-    const saved = localStorage.getItem(`opentune_web_custom_lyrics_${currentTrack.id}`);
-    if (saved) {
-      setLyricLines(parseCustomLrc(saved));
-      return;
-    }
-    setLyricLines([]);
-    fetchLyricsData(
-      currentTrack.title,
-      currentTrack.artist,
-      prefs?.lyricsProvider || 'auto',
-      currentTrack.duration
-    ).then((res) => {
-      if (!cancelled && Array.isArray(res?.lines)) {
-        setLyricLines(res.lines);
+    const loadForMini = () => {
+      const saved = localStorage.getItem(`opentune_web_custom_lyrics_${currentTrack.id}`);
+      if (saved) {
+        setLyricLines(parseCustomLrc(saved));
+        return;
       }
-    }).catch(() => {});
-    return () => { cancelled = true; };
+      setLyricLines([]);
+      fetchLyricsData(
+        currentTrack.title,
+        currentTrack.artist,
+        prefs?.lyricsProvider || 'auto',
+        currentTrack.duration
+      ).then((res) => {
+        if (!cancelled && Array.isArray(res?.lines)) {
+          setLyricLines(res.lines);
+        }
+      }).catch(() => {});
+    };
+    loadForMini();
+
+    const onLyricsUpdated = (e) => {
+      if (e?.detail?.trackId !== currentTrack.id) return;
+      if (Array.isArray(e.detail.lines)) {
+        setLyricLines(e.detail.lines);
+      } else {
+        loadForMini();
+      }
+    };
+    window.addEventListener('opentune:lyrics-updated', onLyricsUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('opentune:lyrics-updated', onLyricsUpdated);
+    };
   }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.duration, prefs?.lyricsProvider]);
 
   const activeLyric = useMemo(() => {
