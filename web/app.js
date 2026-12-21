@@ -85,8 +85,12 @@
   function navigate(view) {
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${view}`));
     document.querySelectorAll('.bottom-nav .nav-btn').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
+    const fab = document.getElementById('fab-ai-btn');
+    if (fab) fab.hidden = (view === 'ai' || view === 'video');
     if (view === 'library') renderLibrary();
     if (view === 'home') renderHome();
+    if (view === 'history') renderHistory();
+    if (view === 'stats') renderStats();
     if (view === 'video') {
       const input = document.getElementById('video-search-input');
       if (state.currentTrack && !input.value) {
@@ -95,6 +99,51 @@
       }
     }
     if (view === 'ai') syncLyricsNowBanner();
+  }
+
+  function renderHistory() {
+    const el = document.getElementById('history-list');
+    if (!el) return;
+    el.innerHTML = state.recent.length
+      ? state.recent.map((t, i) => `
+        <div class="track-row" data-hist="${i}">
+          <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+          <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
+          <button type="button" class="primary-btn compact">Play</button>
+        </div>`).join('')
+      : `<div class="muted small">No listening history yet.</div>`;
+    el.querySelectorAll('[data-hist]').forEach(row => row.addEventListener('click', () => {
+      const i = Number(row.dataset.hist);
+      playTrack(state.recent[i], state.recent, i);
+    }));
+  }
+
+  function renderStats() {
+    const plays = Number(localStorage.getItem('opentune_web_play_count') || state.recent.length || 0);
+    document.getElementById('stat-total-plays').textContent = String(plays);
+    document.getElementById('stat-liked-count').textContent = String(state.liked.length);
+    document.getElementById('stat-pl-count').textContent = String(state.playlists.length);
+    const counts = {};
+    state.recent.forEach(t => {
+      const a = (t.artist || '').trim();
+      if (a) counts[a] = (counts[a] || 0) + 1;
+    });
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    document.getElementById('stats-artists').innerHTML = top.length
+      ? top.map(([name, c]) => `<div class="track-row"><div class="track-info"><div class="track-title">${esc(name)}</div><div class="track-sub">${c} play${c === 1 ? '' : 's'}</div></div></div>`).join('')
+      : `<div class="muted small">Listen to more songs to see your top artists.</div>`;
+  }
+
+  function syncAccountUi() {
+    const name = localStorage.getItem('opentune_web_account_name') || '';
+    const hasCookie = Boolean(localStorage.getItem('opentune_web_yt_cookie'));
+    const initial = (name.trim()[0] || 'T').toUpperCase();
+    const av = document.getElementById('avatar-initial');
+    if (av) av.textContent = initial;
+    const badge = document.getElementById('account-status-badge');
+    if (badge) badge.textContent = name ? `Signed in: ${name}` : (hasCookie ? 'Synced' : 'Guest');
+    const nameInp = document.getElementById('set-account-name');
+    if (nameInp && !nameInp.value) nameInp.value = name;
   }
 
   // ---------- PIPED SEARCH & STREAM ----------
@@ -111,25 +160,59 @@
   }
 
   async function searchSongs(query, filter = 'music_songs') {
-    const data = await pipedFetch(`/search?q=${encodeURIComponent(query)}&filter=${filter}`);
-    const items = Array.isArray(data?.items) ? data.items : [];
-    return items
-      .filter(it => it && it.url && (it.type === 'stream' || !it.type))
-      .map(it => {
-        const idMatch = String(it.url).match(/[?&]v=([^&]+)/);
-        const id = idMatch ? idMatch[1] : String(it.url).split('/').pop();
-        return {
-          id,
-          title: it.title || 'Unknown',
-          artist: it.uploaderName || '',
-          duration: it.duration || 0,
-          thumbnail: it.thumbnail || 'icon.png'
-        };
-      })
-      .filter(t => t.id);
+    const type = filter === 'videos' ? 'video' : 'song';
+    // 1. Primary: Vercel Serverless YouTube Music InnerTube API (zero CORS, real YT Music!)
+    try {
+      const apiRes = await fetch(`./api/search?q=${encodeURIComponent(query)}&type=${type}`, {
+        signal: AbortSignal.timeout(9000)
+      });
+      if (apiRes.ok) {
+        const apiData = await apiRes.json();
+        if (apiData?.ok && Array.isArray(apiData.items) && apiData.items.length > 0) {
+          return apiData.items;
+        }
+      }
+    } catch {}
+
+    // 2. Fallback: Public Piped instances
+    try {
+      const data = await pipedFetch(`/search?q=${encodeURIComponent(query)}&filter=${filter}`);
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const mapped = items
+        .filter(it => it && it.url && (it.type === 'stream' || !it.type))
+        .map(it => {
+          const idMatch = String(it.url).match(/[?&]v=([^&]+)/);
+          const id = idMatch ? idMatch[1] : String(it.url).split('/').pop();
+          return {
+            id,
+            title: it.title || 'Unknown',
+            artist: it.uploaderName || '',
+            duration: it.duration || 0,
+            thumbnail: it.thumbnail || 'icon.png'
+          };
+        })
+        .filter(t => t.id);
+      if (mapped.length > 0) return mapped;
+    } catch {}
+
+    // 3. Always-online CORS-free fallback: iTunes Search API (works even locally without Vercel!)
+    const itRes = await fetch(`https://itunes.apple.com/search?media=music&limit=15&term=${encodeURIComponent(query)}`);
+    if (!itRes.ok) throw new Error('Search unavailable');
+    const itData = await itRes.json();
+    return (itData.results || []).map(r => ({
+      id: `itunes_${r.trackId}`,
+      previewUrl: r.previewUrl || '',
+      title: r.trackName || 'Unknown',
+      artist: r.artistName || '',
+      duration: Math.round((r.trackTimeMillis || 0) / 1000),
+      thumbnail: String(r.artworkUrl100 || 'icon.png').replace('100x100', '512x512')
+    }));
   }
 
   async function getAudioStreamUrl(videoId) {
+    if (state.currentTrack?.id === videoId && state.currentTrack?.previewUrl) {
+      return state.currentTrack.previewUrl;
+    }
     const data = await pipedFetch(`/streams/${encodeURIComponent(videoId)}`);
     const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
     if (streams.length === 0) throw new Error('No audio stream available');
@@ -173,6 +256,7 @@
     const t = state.currentTrack;
     const mini = document.getElementById('mini-player');
     if (mini) mini.hidden = !t;
+    document.body.classList.toggle('has-mini-player', Boolean(t));
     if (!t) return;
     document.getElementById('mini-art').src = t.thumbnail || 'icon.png';
     document.getElementById('mini-title').textContent = t.title;
@@ -181,10 +265,14 @@
     document.getElementById('np-title').textContent = t.title;
     document.getElementById('np-artist').textContent = t.artist || 'OpenTune';
     const playing = !audio.paused;
-    document.getElementById('mini-play-btn').textContent = playing ? '⏸' : '▶';
-    document.getElementById('np-play').textContent = playing ? '⏸' : '▶';
+    const playSvg = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    const pauseSvg = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+    document.getElementById('mini-play-btn').innerHTML = playing ? pauseSvg : playSvg;
+    document.getElementById('np-play').innerHTML = playing ? pauseSvg : playSvg;
     const isLiked = state.liked.some(x => x.id === t.id);
-    document.getElementById('player-like-btn').textContent = isLiked ? '♥' : '♡';
+    document.getElementById('player-like-btn').innerHTML = isLiked
+      ? '<svg viewBox="0 0 24 24" fill="currentColor" style="color:#fa2d48;"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
     document.getElementById('np-shuffle').classList.toggle('active', state.isShuffle);
     document.getElementById('np-repeat').classList.toggle('active', state.repeatMode !== 'none');
   }
@@ -300,7 +388,7 @@
           <div class="track-sub">${p.tracks.length} songs</div>
         </div>
         <button type="button" class="primary-btn compact" data-play-pl="${i}">Play</button>
-        <button type="button" class="secondary-btn compact" data-del-pl="${i}">✕</button>
+        <button type="button" class="icon-btn" data-del-pl="${i}" aria-label="Delete"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       </div>`).join('');
     list.querySelectorAll('[data-play-pl]').forEach(b => b.addEventListener('click', () => {
       const pl = state.playlists[Number(b.dataset.playPl)];
@@ -320,7 +408,7 @@
         <div class="track-row" data-pl-t="${ti}">
           <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
           <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
-          <button type="button" class="secondary-btn compact" data-dl-t="${ti}">⬇</button>
+          <button type="button" class="icon-btn" data-dl-t="${ti}" aria-label="Download"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg></button>
         </div>`).join('');
       document.getElementById('pl-detail-play').onclick = () => { if (pl.tracks.length) playTrack(pl.tracks[0], pl.tracks, 0); };
       document.getElementById('pl-detail-tracks').querySelectorAll('[data-dl-t]').forEach(btn => {
@@ -653,8 +741,8 @@
     document.getElementById('search-input').value = el.dataset.moodQuery;
     document.getElementById('search-form').dispatchEvent(new Event('submit'));
   }));
-  document.getElementById('hero-open-ai').addEventListener('click', () => navigate('ai'));
-  document.getElementById('hero-voice-btn').addEventListener('click', singleMic);
+  document.getElementById('hero-open-ai')?.addEventListener('click', () => navigate('ai'));
+  document.getElementById('hero-voice-btn')?.addEventListener('click', singleMic);
 
   document.getElementById('search-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -912,8 +1000,150 @@
 
   document.getElementById('voice-close').addEventListener('click', () => { document.getElementById('voice-overlay').hidden = true; restoreDuck(); });
 
+  // Account, Spotify Import, Speed, Backup & History Events
+  document.getElementById('open-notif-btn')?.addEventListener('click', () => toast('OpenTune Web v3 — Rustle UI, AI & Direct Videos!'));
+  document.getElementById('spotify-import-open-btn')?.addEventListener('click', () => {
+    syncSettingsUi();
+    document.getElementById('settings-modal').hidden = false;
+  });
+  document.getElementById('set-account-save')?.addEventListener('click', () => {
+    const name = document.getElementById('set-account-name').value.trim();
+    const cookie = document.getElementById('set-yt-cookie').value.trim();
+    localStorage.setItem('opentune_web_account_name', name);
+    if (cookie) localStorage.setItem('opentune_web_yt_cookie', cookie);
+    syncAccountUi();
+    toast('Account saved!');
+  });
+  document.getElementById('set-yt-sync-btn')?.addEventListener('click', async () => {
+    const cookie = document.getElementById('set-yt-cookie').value.trim() || localStorage.getItem('opentune_web_yt_cookie') || '';
+    toast('Syncing YouTube Music playlists...');
+    try {
+      const res = await fetch('./api/playlists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cookie })
+      });
+      const data = await res.json();
+      if (!data?.ok || !Array.isArray(data.playlists) || data.playlists.length === 0) {
+        return toast(cookie ? 'No playlists returned — check cookie.' : 'Paste your YT Music cookie first.');
+      }
+      let added = 0;
+      for (const pl of data.playlists.slice(0, 8)) {
+        const plRes = await fetch('./api/playlists', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ playlistId: pl.id, cookie })
+        });
+        const plData = await plRes.json();
+        if (plData?.ok && plData.tracks?.length) {
+          if (!state.playlists.some(p => p.id === pl.id)) {
+            state.playlists.push({ id: pl.id, name: plData.title || pl.title, tracks: plData.tracks });
+            added++;
+          }
+        }
+      }
+      saveJson(STORAGE_KEYS.playlists, state.playlists);
+      renderHome(); renderLibrary();
+      toast(added ? `Synced ${added} YouTube Music playlists!` : 'Already up to date.');
+    } catch (e) {
+      toast(`Sync failed: ${e.message}`);
+    }
+  });
+  document.getElementById('set-yt-pl-import-btn')?.addEventListener('click', async () => {
+    const raw = document.getElementById('set-yt-pl-url').value.trim();
+    const m = raw.match(/[?&]list=([^&]+)/);
+    const plId = m ? m[1] : raw;
+    if (!plId) return toast('Paste a YouTube Music playlist URL first.');
+    toast('Importing YT Music playlist...');
+    try {
+      const cookie = localStorage.getItem('opentune_web_yt_cookie') || '';
+      const res = await fetch('./api/playlists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playlistId: plId, cookie })
+      });
+      const data = await res.json();
+      if (!data?.ok || !data.tracks?.length) return toast('Could not load playlist tracks.');
+      savePlaylist(data.title || 'YT Music Playlist', data.tracks);
+      document.getElementById('settings-modal').hidden = true;
+      navigate('library');
+    } catch (e) {
+      toast(`Import failed: ${e.message}`);
+    }
+  });
+  document.getElementById('set-account-logout')?.addEventListener('click', () => {
+    localStorage.removeItem('opentune_web_account_name');
+    localStorage.removeItem('opentune_web_yt_cookie');
+    document.getElementById('set-account-name').value = '';
+    document.getElementById('set-yt-cookie').value = '';
+    syncAccountUi();
+    toast('Signed out');
+  });
+  document.getElementById('set-speed')?.addEventListener('change', (e) => {
+    audio.playbackRate = Number(e.target.value) || 1;
+    toast(`Speed: ${audio.playbackRate}x`);
+  });
+  document.getElementById('set-spotify-import-btn')?.addEventListener('click', async () => {
+    const raw = document.getElementById('set-spotify-url').value.trim();
+    if (!raw) return toast('Paste a Spotify playlist URL first');
+    toast('Importing playlist via OpenTune AI...');
+    try {
+      const reply = await callAi([
+        { role: 'system', content: 'Return JSON only: {"title":"Playlist Name","tracks":[{"title":"Song","artist":"Artist"}]}' },
+        { role: 'user', content: `Suggest 10 matching real songs for this Spotify playlist link/name: ${raw}` }
+      ], 0.7);
+      const parsed = extractJson(reply);
+      if (!parsed?.tracks?.length) throw new Error('Could not parse playlist');
+      const resolved = [];
+      for (const t of parsed.tracks.slice(0, 10)) {
+        const h = await searchSongs(`${t.title} ${t.artist}`).catch(() => []);
+        if (h[0]) resolved.push(h[0]);
+      }
+      if (resolved.length) {
+        savePlaylist(parsed.title || 'Spotify Import', resolved);
+        document.getElementById('settings-modal').hidden = true;
+        navigate('library');
+      } else {
+        toast('Could not match songs');
+      }
+    } catch (e) {
+      toast(`Import failed: ${e.message}`);
+    }
+  });
+  document.getElementById('clear-history-btn')?.addEventListener('click', () => {
+    state.recent = []; saveJson(STORAGE_KEYS.recent, state.recent); renderHistory(); toast('History cleared');
+  });
+  document.getElementById('clear-all-data-btn')?.addEventListener('click', () => {
+    state.recent = []; saveJson(STORAGE_KEYS.recent, state.recent); toast('History cleared');
+  });
+  document.getElementById('backup-export-btn')?.addEventListener('click', () => {
+    const data = { liked: state.liked, playlists: state.playlists, recent: state.recent, theme: localStorage.getItem(STORAGE_KEYS.theme) || 'rustle' };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'opentune-web-backup.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    toast('Backup downloaded!');
+  });
+  document.getElementById('backup-import-input')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (Array.isArray(parsed.liked)) { state.liked = parsed.liked; saveJson(STORAGE_KEYS.liked, state.liked); }
+      if (Array.isArray(parsed.playlists)) { state.playlists = parsed.playlists; saveJson(STORAGE_KEYS.playlists, state.playlists); }
+      if (Array.isArray(parsed.recent)) { state.recent = parsed.recent; saveJson(STORAGE_KEYS.recent, state.recent); }
+      renderHome(); renderLibrary();
+      toast('Backup restored!');
+    } catch { toast('Invalid backup file'); }
+  });
+
   // Network indicator
-  const updateNet = () => { document.getElementById('net-status-pill').textContent = navigator.onLine !== false ? 'Online' : 'Offline'; };
+  const updateNet = () => {
+    const pill = document.getElementById('net-status-pill');
+    if (pill) pill.textContent = navigator.onLine !== false ? 'Online' : 'Offline';
+  };
   window.addEventListener('online', updateNet);
   window.addEventListener('offline', updateNet);
   updateNet();
@@ -934,6 +1164,7 @@
   }
 
   syncSettingsUi();
+  syncAccountUi();
   renderHome();
   renderChat();
   if (state.aiConfig.wakeEnabled) startWakeWord();

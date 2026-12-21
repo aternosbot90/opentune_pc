@@ -415,3 +415,84 @@ select option { background: #1d1517; color: #f7f0f1; }
   z-index: 200;
 }
 .toast[hidden] { display: none !important; }
+
+/* === Android-Matching Theme Variants, Avatar, FAB, Pill Tabs & Stats === */
+body[data-theme="ocean"] { --accent: #38bdf8; --accent-soft: rgba(56, 189, 248, 0.2); --bg: #071018; }
+body[data-theme="spotify"] { --accent: #1db954; --accent-soft: rgba(29, 185, 84, 0.2); --bg: #0a100c; }
+body[data-theme="tokyo"] { --accent: #7aa2f7; --accent-soft: rgba(122, 162, 247, 0.2); --bg: #11131f; }
+
+.brand-tile {
+  width: 36px; height: 36px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  display: flex; align-items: center; justify-content: center;
+}
+.brand-icon { width: 26px; height: 26px; border-radius: 7px; }
+
+.avatar-btn {
+  width: 34px; height: 34px;
+  border-radius: 999px;
+  border: none;
+  background: #0d9488;
+  color: #fff;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+
+.pill-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+}
+.pill-tab-bar .ai-tab {
+  border: none;
+  background: transparent;
+  padding: 8px 6px;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.fab-ai {
+  position: fixed;
+  right: max(16px, calc((100vw - 760px) / 2 + 16px));
+  bottom: calc(84px + var(--safe-bottom));
+  width: 48px; height: 48px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+  color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  z-index: 44;
+  cursor: pointer;
+  transition: bottom 0.2s ease, opacity 0.2s ease;
+}
+.fab-ai svg { width: 22px; height: 22px; }
+body.has-mini-player .fab-ai { bottom: calc(146px + var(--safe-bottom)); }
+.fab-ai[hidden] { display: none !important; }
+
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat-card { text-align: center; display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; }
+.stat-card strong { font-size: 1.4rem; color: var(--accent); }
+
+/* Crisp SVG Icon Sizing for Nav & Controls */
+.bottom-nav .nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 4px;
+  font-size: 0.7rem;
+}
+.bottom-nav .nav-btn svg { width: 20px; height: 20px; }
+.ctrl-btn, .play-fab { display: inline-flex; align-items: center; justify-content: center; }
+.ctrl-btn svg { width: 22px; height: 22px; }
+.play-fab svg { width: 28px; height: 28px; }
