@@ -212,7 +212,7 @@
   function openVideoId(id) {
     audio.pause();
     updatePlayerUi();
-    document.getElementById('video-iframe').src = `https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1`;
+    document.getElementById('video-iframe').src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`;
   }
   async function searchVideo(q) {
     const out = document.getElementById('video-results');
@@ -320,8 +320,16 @@
         <div class="track-row" data-pl-t="${ti}">
           <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
           <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
+          <button type="button" class="secondary-btn compact" data-dl-t="${ti}">⬇</button>
         </div>`).join('');
       document.getElementById('pl-detail-play').onclick = () => { if (pl.tracks.length) playTrack(pl.tracks[0], pl.tracks, 0); };
+      document.getElementById('pl-detail-tracks').querySelectorAll('[data-dl-t]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const ti = Number(btn.dataset.dlT);
+          downloadTrackWeb(pl.tracks[ti]);
+        });
+      });
       document.getElementById('pl-detail-tracks').querySelectorAll('[data-pl-t]').forEach(row => {
         row.addEventListener('click', () => {
           const ti = Number(row.dataset.plT);
@@ -330,6 +338,27 @@
       });
       box.hidden = false;
     }));
+  }
+
+  async function downloadTrackWeb(track) {
+    if (!track?.id) return;
+    try {
+      toast(`Downloading ${track.title}...`);
+      const url = await getAudioStreamUrl(track.id);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      const safeName = `${track.title}${track.artist ? ' - ' + track.artist : ''}`.replace(/[\\/:*?"<>|]/g, '_');
+      a.download = `${safeName}.m4a`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      toast(`Saved ${track.title}!`);
+    } catch {
+      toast(`Direct download blocked for ${track.title}`);
+    }
   }
 
   function savePlaylist(name, tracks) {
