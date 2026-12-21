@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Download, History, ListMusic, Music2, Play, Trash2, User } from 'lucide-react';
+import { AlertCircle, Disc3, Download, ExternalLink, History, ListMusic, Music2, Play, RefreshCw, Trash2, User } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import ArtImage from '../components/ArtImage';
 import PlaylistCollage from '../components/PlaylistCollage';
@@ -18,12 +18,20 @@ export default function LibraryView() {
     liked,
     recent,
     playlists,
+    accountName,
+    googleToken,
+    ytCookie,
+    syncing,
+    syncError,
     playTrack,
     savePlaylist,
     deletePlaylist,
     downloadTrack,
     importSpotify,
+    syncGoogleLibrary,
+    syncYtPlaylists,
     setSettingsOpen,
+    setLoginOpen,
     toast,
   } = usePlayer();
 
@@ -70,6 +78,18 @@ export default function LibraryView() {
       <div className="section-head">
         <h2>{detailPl ? detailPl.name : 'Your Library'}</h2>
         <div className="btn-row">
+          <button
+            type="button"
+            className="pill-btn"
+            disabled={syncing}
+            onClick={() => {
+              if (googleToken) syncGoogleLibrary(googleToken);
+              else if (ytCookie) syncYtPlaylists(ytCookie);
+              else setLoginOpen(true);
+            }}
+          >
+            <RefreshCw size={14} className={syncing ? 'spin' : ''} /> {syncing ? 'Syncing...' : 'Sync'}
+          </button>
           <button type="button" className="pill-btn" onClick={() => setSettingsOpen(true)}>Import</button>
           <button
             type="button"
@@ -80,6 +100,35 @@ export default function LibraryView() {
           </button>
         </div>
       </div>
+
+      {(syncError || (accountName && !googleToken && !ytCookie)) && (
+        <div className="glass-card pad stack" style={{ borderColor: 'rgba(250,45,72,0.35)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <AlertCircle size={18} style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 2 }} />
+            <div style={{ flex: 1 }}>
+              <strong style={{ display: 'block', marginBottom: 4 }}>YouTube Playlist Sync</strong>
+              <span className="muted small">
+                {syncError || 'Your session is missing a YouTube sync token. Reconnect Google to fetch your playlists & liked songs.'}
+              </span>
+            </div>
+          </div>
+          <div className="btn-row wrap">
+            <button type="button" className="primary-btn compact" onClick={() => setLoginOpen(true)}>
+              Reconnect Google
+            </button>
+            {syncError && /not enabled|Google Cloud/i.test(syncError) && (
+              <a
+                className="secondary-btn compact"
+                href="https://console.cloud.google.com/apis/library/youtube.googleapis.com?project=941749544293"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink size={14} /> Enable YouTube API v3
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       {detailPl ? (
         <motion.div className="glass-card stack" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>

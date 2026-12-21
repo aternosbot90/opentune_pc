@@ -64,6 +64,8 @@ export function PlayerProvider({ children }) {
   const [accountAvatar, setAccountAvatar] = useState(() => localStorage.getItem('opentune_web_account_avatar') || '');
   const [ytCookie, setYtCookie] = useState(() => localStorage.getItem(STORAGE_KEYS.ytCookie) || '');
   const [googleToken, setGoogleToken] = useState(() => localStorage.getItem('opentune_web_google_token') || '');
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState('');
 
   const [homeFeed, setHomeFeed] = useState([]);
   const [homeLoading, setHomeLoading] = useState(false);
@@ -796,7 +798,12 @@ export function PlayerProvider({ children }) {
 
   const syncGoogleLibrary = useCallback(async (tokenOverride = '') => {
     const token = tokenOverride || googleToken;
-    if (!token) return;
+    if (!token) {
+      setSyncError('Google session token missing or expired. Click Reconnect Google to sync playlists.');
+      return;
+    }
+    setSyncing(true);
+    setSyncError('');
     toast('Syncing your YouTube playlists & liked songs...');
     try {
       const pRes = await fetch(
@@ -804,7 +811,31 @@ export function PlayerProvider({ children }) {
       );
       const pd = await pRes.json().catch(() => ({}));
       if (!pRes.ok) {
-        return toast(pd?.error?.message || `YouTube sync HTTP ${pRes.status}`);
+        const msg = pd?.error?.message || `YouTube sync HTTP ${pRes.status}`;
+        const reason = pd?.error?.errors?.[0]?.reason || '';
+        if (pRes.status === 401) {
+          setGoogleToken('');
+          localStorage.removeItem('opentune_web_google_token');
+          const err = 'Google sign-in expired. Click Reconnect Google to sync playlists.';
+          setSyncError(err);
+          toast(err);
+          return;
+        }
+        if (reason === 'accessNotConfigured' || /has not been used in project|is disabled/i.test(msg)) {
+          const err = 'YouTube Data API v3 is not enabled in your Google Cloud project (opentune). Enable it, then click Sync.';
+          setSyncError(err);
+          toast(err);
+          return;
+        }
+        if (reason === 'insufficientPermissions' || reason === 'forbidden' || pRes.status === 403) {
+          const err = `YouTube permission missing (${msg}). Reconnect Google and allow "View your YouTube account".`;
+          setSyncError(err);
+          toast(err);
+          return;
+        }
+        setSyncError(msg);
+        toast(msg);
+        return;
       }
 
       const rawPlaylists = Array.isArray(pd.items) ? pd.items : [];
@@ -883,7 +914,10 @@ export function PlayerProvider({ children }) {
 
       toast(`Synced ${fetchedPlaylists.length} playlists${likedAdded ? ` & ${likedAdded} liked` : ''}!`);
     } catch (e) {
+      setSyncError(e.message || 'Sync failed');
       toast(`Sync failed: ${e.message}`);
+    } finally {
+      setSyncing(false);
     }
   }, [googleToken, toast]);
 
@@ -1000,7 +1034,7 @@ export function PlayerProvider({ children }) {
     currentTime, duration, seekTo,
     currentVideoId, setCurrentVideoId,
     sleepEndAt, sleepMinutesLeft, startSleepTimer,
-    liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie, googleToken,
+    liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie, googleToken, syncing, syncError, setSyncError,
     homeFeed, homeLoading, homeChip, loadHomeFeed,
     voiceState, setVoiceState, triggerVoiceMic,
     prefs, updatePref,

@@ -106,6 +106,8 @@ export default function SettingsModal() {
     accountAvatar,
     ytCookie,
     googleToken,
+    syncing,
+    syncError,
     signOut,
     syncGoogleLibrary,
     syncYtPlaylists,
@@ -702,18 +704,28 @@ export default function SettingsModal() {
 
                       <div className="btn-row wrap">
                         <button type="button" className="primary-btn" onClick={() => setLoginOpen(true)}>
-                          <LogIn size={16} /> {accountName ? 'Switch Account' : 'Sign In with YouTube / Google'}
+                          <LogIn size={16} /> {accountName ? 'Reconnect / Switch Account' : 'Sign In with YouTube / Google'}
                         </button>
-                        {(ytCookie || googleToken) && (
+                        {(ytCookie || googleToken || accountName) && (
                           <button
                             type="button"
                             className="secondary-btn compact"
-                            onClick={() => (googleToken ? syncGoogleLibrary(googleToken) : syncYtPlaylists(ytCookie))}
+                            disabled={syncing}
+                            onClick={() => {
+                              if (googleToken) syncGoogleLibrary(googleToken);
+                              else if (ytCookie) syncYtPlaylists(ytCookie);
+                              else setLoginOpen(true);
+                            }}
                           >
-                            <RefreshCw size={15} /> Sync Library
+                            <RefreshCw size={15} className={syncing ? 'spin' : ''} /> {syncing ? 'Syncing...' : 'Sync Library'}
                           </button>
                         )}
                       </div>
+                      {syncError && (
+                        <div className="muted small" style={{ color: 'var(--accent)' }}>
+                          {syncError}
+                        </div>
+                      )}
                     </div>
 
                     <div className="android-sgroup-card pad stack">
