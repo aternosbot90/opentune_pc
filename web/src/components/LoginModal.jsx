@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, ExternalLink, LogIn, User, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
@@ -6,6 +6,21 @@ import { usePlayer } from '../context/PlayerContext';
 function loadGsiScript() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      const check = setInterval(() => {
+        if (window.google?.accounts?.oauth2) {
+          clearInterval(check);
+          resolve();
+        }
+      }, 50);
+      setTimeout(() => {
+        clearInterval(check);
+        if (window.google?.accounts?.oauth2) resolve();
+        else reject(new Error('Google Sign-In SDK timed out'));
+      }, 6000);
+      return;
+    }
     const s = document.createElement('script');
     s.src = 'https://accounts.google.com/gsi/client';
     s.async = true;
@@ -42,7 +57,11 @@ export default function LoginModal() {
   const [cookie, setCookie] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const triggerRealGoogleLogin = async () => {
+  useEffect(() => {
+    if (loginOpen) loadGsiScript().catch(() => {});
+  }, [loginOpen]);
+
+  const triggerRealGoogleLogin = () => {
     const cid = clientId.trim();
     if (!cid) {
       setShowOauthConfig(true);
@@ -51,25 +70,48 @@ export default function LoginModal() {
     }
     localStorage.setItem('opentune_web_google_client_id', cid);
     setLoading(true);
-    try {
-      await loadGsiScript();
-      const tokenClient = window.google.accounts.oauth2.initTokenClient({
-        client_id: cid,
-        scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
-        callback: async (resp) => {
+
+    const startOAuth = () => {
+      try {
+        const tokenClient = window.google.accounts.oauth2.initTokenClient({
+          client_id: cid,
+          scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
+          callback: async (resp) => {
+            setLoading(false);
+            if (resp?.access_token) {
+              const r = await loginWithGoogleToken(resp.access_token);
+              if (r?.ok) setLoginOpen(false);
+            } else {
+              toast(resp?.error_description || 'Google sign in cancelled');
+            }
+          },
+          error_callback: (err) => {
+            setLoading(false);
+            if (err?.type === 'popup_failed_to_open') {
+              toast('Popup blocked by browser — allow popups for this site and try again');
+            } else if (err?.type === 'popup_closed') {
+              toast('Google sign-in popup closed');
+            } else {
+              toast(err?.message || 'Google sign-in popup failed');
+            }
+          },
+        });
+        tokenClient.requestAccessToken({ prompt: 'select_account' });
+      } catch (e) {
+        setLoading(false);
+        toast(e.message || 'Google sign in failed');
+      }
+    };
+
+    if (window.google?.accounts?.oauth2) {
+      startOAuth();
+    } else {
+      loadGsiScript()
+        .then(startOAuth)
+        .catch((e) => {
           setLoading(false);
-          if (resp?.access_token) {
-            const r = await loginWithGoogleToken(resp.access_token);
-            if (r?.ok) setLoginOpen(false);
-          } else {
-            toast(resp?.error_description || 'Google sign in cancelled');
-          }
-        },
-      });
-      tokenClient.requestAccessToken({ prompt: 'select_account' });
-    } catch (e) {
-      setLoading(false);
-      toast(e.message);
+          toast(e.message);
+        });
     }
   };
 
