@@ -74,21 +74,23 @@ export default function MiniPlayer() {
   return (
     <AnimatePresence>
       {currentTrack && (
-        <motion.div
-          key="mini-player"
-          className="mini-player"
-          initial={{ opacity: 0, y: 36, x: '-50%', scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, x: '-50%', scale: 1 }}
-          exit={{ opacity: 0, y: 36, x: '-50%', scale: 0.96 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-          drag="x"
-          dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={0.22}
-          onDragEnd={(_, info) => {
-            if (info.offset.x < -70) playNext();
-            else if (info.offset.x > 70) playPrev();
-          }}
-        >
+        <div className="mini-player-anchor">
+          <motion.div
+            key="mini-player"
+            className="mini-player"
+            initial={{ opacity: 0, y: 36, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 36, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragSnapToOrigin
+            dragElastic={0.22}
+            onDragEnd={(_, info) => {
+              if (info.offset.x < -70) playNext();
+              else if (info.offset.x > 70) playPrev();
+            }}
+          >
           <div className="mini-progress-track">
             <div className="mini-progress-fill" style={{ width: `${pct}%` }} />
           </div>
@@ -160,7 +162,8 @@ export default function MiniPlayer() {
               <Heart size={18} fill={isLiked ? 'currentColor' : 'none'} />
             </motion.button>
           </div>
-        </motion.div>
+          </motion.div>
+        </div>
       )}
     </AnimatePresence>
   );
