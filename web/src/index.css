@@ -1006,7 +1006,7 @@ body[data-player-bg="coloring"] .np-bg-glow { opacity: 0.9; filter: blur(70px); 
   border-radius: 22px;
   overflow: hidden;
 }
-.android-sgroup-card.pad { padding: 16px; }
+.android-sgroup-card.pad { padding: 16px; overflow: visible; }
 .android-srow {
   width: 100%; border: none; background: transparent; color: var(--text);
   display: flex; align-items: center; gap: 14px;
@@ -1030,15 +1030,14 @@ body[data-player-bg="coloring"] .np-bg-glow { opacity: 0.9; filter: blur(70px); 
 .settings-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: block;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   padding-right: 4px;
-  padding-bottom: 18px;
+  padding-bottom: 24px;
 }
+.settings-scroll > * + * { margin-top: 10px; }
 .settings-group-label { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); padding: 8px 6px 0; }
 .settings-group-card {
   background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border);
