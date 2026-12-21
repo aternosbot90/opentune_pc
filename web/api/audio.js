@@ -97,13 +97,21 @@ async function resolveFromInvidious(videoId) {
   return null;
 }
 
-function titleWordsMatch(reqTitle, candidateTitle) {
-  const clean = (s) => String(s || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
-  const a = clean(reqTitle);
-  const b = new Set(clean(candidateTitle));
-  if (!a.length || !b.size) return false;
-  const hits = a.filter((w) => b.has(w)).length;
-  return hits / a.length >= 0.6;
+function saavnMatches(reqTitle, reqArtist, candidateTitle, candidateArtists) {
+  const words = (s) => String(s || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+  const tReq = words(reqTitle);
+  const tCand = new Set(words(candidateTitle));
+  if (!tReq.length || !tCand.size) return false;
+  const tHits = tReq.filter((w) => tCand.has(w)).length;
+  const minRatio = tReq.length <= 2 ? 1 : 0.75;
+  if (tHits / tReq.length < minRatio) return false;
+
+  const aReq = words(reqArtist);
+  if (aReq.length) {
+    const aCand = new Set(words(candidateArtists));
+    if (!aReq.some((w) => aCand.has(w))) return false;
+  }
+  return true;
 }
 
 async function resolveFromSaavn(title, artist) {
@@ -116,7 +124,10 @@ async function resolveFromSaavn(title, artist) {
     if (!r.ok) return null;
     const d = await r.json();
     const results = Array.isArray(d?.data?.results) ? d.data.results : [];
-    const hit = results.find((item) => titleWordsMatch(title, item?.name));
+    const hit = results.find((item) => {
+      const artists = (item?.artists?.primary || []).map((a) => a.name).join(' ');
+      return saavnMatches(title, artist, item?.name, artists);
+    });
     if (!hit) return null;
     const dl = Array.isArray(hit.downloadUrl) ? hit.downloadUrl : [];
     const best = dl[dl.length - 1]?.url || dl[0]?.url;

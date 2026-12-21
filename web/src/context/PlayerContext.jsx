@@ -578,6 +578,22 @@ export function PlayerProvider({ children }) {
     } catch {}
 
     if (playSeqRef.current !== seq) return;
+    // 2b. If direct stream failed (e.g. IP-locked googlevideo URL), play exact YouTube ID via /api/audio proxy
+    try {
+      const el = audioRef.current;
+      if (el) {
+        engineRef.current = 'audio';
+        el.src = `/api/audio?id=${encodeURIComponent(track.id)}&quality=low&proxy=1`;
+        el.playbackRate = stateRef.current.prefs.speed || 1;
+        el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+        await el.play();
+        if (playSeqRef.current !== seq) { el.pause(); return; }
+        setIsPlaying(true);
+        return;
+      }
+    } catch {}
+
+    if (playSeqRef.current !== seq) return;
     // 3. Fallback to YouTube IFrame if direct audio stream failed
     try {
       audioRef.current?.pause();
