@@ -633,38 +633,6 @@ export function PlayerProvider({ children }) {
     toast('Signed in!');
   }, [toast]);
 
-  const loginWithGoogleToken = useCallback(async (accessToken) => {
-    if (!accessToken) return { ok: false };
-    toast('Signing in with Google...');
-    try {
-      const res = await fetch('/api/account', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accessToken }),
-      });
-      const text = await res.text();
-      const data = text ? JSON.parse(text) : {};
-      if (!data?.ok) {
-        toast(data?.error || 'Google sign in failed');
-        return { ok: false };
-      }
-      saveAccount(data.name || 'Google User', '', {
-        email: data.email || '',
-        handle: data.handle || '',
-        avatar: data.avatar || '',
-      });
-      if (Array.isArray(data.playlists) && data.playlists.length) {
-        for (const pl of data.playlists.slice(0, 6)) {
-          importYtPlaylist(pl.id).catch(() => {});
-        }
-      }
-      return { ok: true, data };
-    } catch (e) {
-      toast(`Google sign in failed: ${e.message}`);
-      return { ok: false };
-    }
-  }, [saveAccount, importYtPlaylist, toast]);
-
   const loginWithHandle = useCallback(async (handle) => {
     const clean = String(handle || '').trim();
     if (!clean) return { ok: false };
@@ -822,6 +790,38 @@ export function PlayerProvider({ children }) {
       toast(`Import failed: ${e.message}`);
     }
   }, [savePlaylist, toast, ytCookie]);
+
+  const loginWithGoogleToken = useCallback(async (accessToken) => {
+    if (!accessToken) return { ok: false };
+    toast('Signing in with Google...');
+    try {
+      const res = await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken }),
+      });
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : {};
+      if (!data?.ok) {
+        toast(data?.error || 'Google sign in failed');
+        return { ok: false };
+      }
+      saveAccount(data.name || 'Google User', '', {
+        email: data.email || '',
+        handle: data.handle || '',
+        avatar: data.avatar || '',
+      });
+      if (Array.isArray(data.playlists) && data.playlists.length) {
+        for (const pl of data.playlists.slice(0, 6)) {
+          importYtPlaylist(pl.id).catch(() => {});
+        }
+      }
+      return { ok: true, data };
+    } catch (e) {
+      toast(`Google sign in failed: ${e.message}`);
+      return { ok: false };
+    }
+  }, [saveAccount, importYtPlaylist, toast]);
 
   const restoreBackup = useCallback((parsed) => {
     if (Array.isArray(parsed.liked)) { setLiked(parsed.liked); saveJson(STORAGE_KEYS.liked, parsed.liked); }
