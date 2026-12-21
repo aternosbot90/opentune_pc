@@ -96,8 +96,12 @@ export default function FullPlayer() {
       'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'ng','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'ny',
       'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n',
       'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h',
-      'ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ः':'h','ँ':'n','्':'',
+      'ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ः':'h','ँ':'n','्':'','\u093C':'',
       '०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9','।':'.',
+      'ਅ':'a','ਆ':'aa','ਇ':'i','ਈ':'ee','ਉ':'u','ਊ':'oo','ਏ':'e','ਐ':'ai','ਓ':'o','ਔ':'au',
+      'ਕ':'k','ਖ':'kh','ਗ':'g','ਘ':'gh','ਚ':'ch','ਛ':'chh','ਜ':'j','ਝ':'jh','ਟ':'t','ਠ':'th','ਡ':'d','ਢ':'dh','ਣ':'n',
+      'ਤ':'t','ਥ':'th','ਦ':'d','ਧ':'dh','ਨ':'n','ਪ':'p','ਫ':'ph','ਬ':'b','ਭ':'bh','ਮ':'m','ਯ':'y','ਰ':'r','ਲ':'l','ਵ':'v','ਸ':'s','ਹ':'h','ਸ਼':'sh',
+      'ਾ':'aa','ਿ':'i','ੀ':'ee','ੁ':'u','ੂ':'oo','ੇ':'e','ੈ':'ai','ੋ':'o','ੌ':'au','ੰ':'n','ੱ':'','\u0A3C':'',
     };
     return String(str || '').split('').map((ch) => map[ch] ?? ch).join('');
   };
@@ -400,10 +404,13 @@ export default function FullPlayer() {
                             <button
                               type="button"
                               className="primary-btn compact"
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 const txt = editLyricsText.trim();
-                                if (!txt) return;
-                                localStorage.setItem(`opentune_web_custom_lyrics_${currentTrack.id}`, txt);
+                                if (!txt) return toast('Enter lyrics first');
+                                try {
+                                  localStorage.setItem(`opentune_web_custom_lyrics_${currentTrack.id}`, txt);
+                                } catch {}
                                 const parsed = parseCustomLyrics(txt);
                                 setLyrics({ ...parsed, trackId: currentTrack.id, loading: false });
                                 window.dispatchEvent(new CustomEvent('opentune:lyrics-updated', { detail: { trackId: currentTrack.id, lines: parsed.lines } }));
