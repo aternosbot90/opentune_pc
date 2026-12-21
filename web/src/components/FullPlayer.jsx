@@ -14,10 +14,12 @@ import {
   MoreHorizontal,
   Palette,
   Pause,
+  Pencil,
   Play,
   Radio,
   Repeat,
   Repeat1,
+  Search,
   Share2,
   Shuffle,
   SkipBack,
@@ -77,24 +79,61 @@ export default function FullPlayer() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
   const [lyrics, setLyrics] = useState({ trackId: '', lines: [], plain: '', provider: '', loading: false });
+  const [findLyricsOpen, setFindLyricsOpen] = useState(false);
+  const [findTitle, setFindTitle] = useState('');
+  const [findArtist, setFindArtist] = useState('');
+  const [editLyricsOpen, setEditLyricsOpen] = useState(false);
+  const [editLyricsText, setEditLyricsText] = useState('');
   const activeLineRef = useRef(null);
 
   const isLiked = currentTrack && liked.some((x) => x.id === currentTrack.id);
   const nextTrack = queue[queueIndex + 1];
   const totalQueueSec = useMemo(() => queue.reduce((s, t) => s + (Number(t.duration) || 0), 0), [queue]);
 
-  const loadLyrics = async (force = false) => {
+  const parseCustomLyrics = (raw) => {
+    const lines = [];
+    String(raw || '').split(/\r?\n/).forEach((row) => {
+      const m = row.match(/^\s*\[(\d{1,2}):(\d{2}(?:\.\d{1,3})?)\]\s*(.*)$/);
+      if (m) {
+        const time = Number(m[1]) * 60 + Number(m[2]);
+        const text = m[3].trim();
+        if (text) lines.push({ time, text });
+      }
+    });
+    return lines.length
+      ? { lines: lines.sort((a, b) => a.time - b.time), plain: '', provider: 'Custom' }
+      : { lines: [], plain: String(raw || '').trim(), provider: 'Custom' };
+  };
+
+  const loadLyrics = async (force = false, customTitle = '', customArtist = '') => {
     if (!currentTrack) return;
-    if (!force && lyrics.trackId === currentTrack.id && (lyrics.lines.length || lyrics.plain)) return;
+    if (!force && !customTitle && lyrics.trackId === currentTrack.id && (lyrics.lines.length || lyrics.plain)) return;
+    if (!force && !customTitle) {
+      const saved = localStorage.getItem(`opentune_web_custom_lyrics_${currentTrack.id}`);
+      if (saved) {
+        const parsed = parseCustomLyrics(saved);
+        setLyrics({ ...parsed, trackId: currentTrack.id, loading: false });
+        return;
+      }
+    }
     setLyrics({ trackId: currentTrack.id, lines: [], plain: '', provider: '', loading: true });
     const data = await fetchLyricsData(
-      currentTrack.title,
-      currentTrack.artist,
+      customTitle || currentTrack.title,
+      customArtist !== '' ? customArtist : currentTrack.artist,
       prefs.lyricsProvider || 'auto',
       currentTrack.duration
     );
     setLyrics({ ...data, trackId: currentTrack.id, loading: false });
   };
+
+  useEffect(() => {
+    if (currentTrack) {
+      setFindTitle(currentTrack.title || '');
+      setFindArtist(currentTrack.artist || '');
+      setFindLyricsOpen(false);
+      setEditLyricsOpen(false);
+    }
+  }, [currentTrack?.id]);
 
   useEffect(() => {
     if (playerOpen && overlay === 'lyrics' && currentTrack) {
@@ -239,7 +278,29 @@ export default function FullPlayer() {
                               : 'Not found'}
                           </span>
                         </div>
-                        <div className="btn-row">
+                        <div className="btn-row wrap">
+                          <button
+                            type="button"
+                            className={`pill-btn compact-pill ${findLyricsOpen ? 'active' : ''}`}
+                            onClick={() => { setFindLyricsOpen((v) => !v); setEditLyricsOpen(false); }}
+                          >
+                            <Search size={12} /> Find
+                          </button>
+                          <button
+                            type="button"
+                            className={`pill-btn compact-pill ${editLyricsOpen ? 'active' : ''}`}
+                            onClick={() => {
+                              setEditLyricsOpen((v) => !v);
+                              setFindLyricsOpen(false);
+                              const existing = localStorage.getItem(`opentune_web_custom_lyrics_${currentTrack.id}`)
+                                || (lyrics.lines.length
+                                  ? lyrics.lines.map((l) => `[${String(Math.floor(l.time / 60)).padStart(2, '0')}:${(l.time % 60).toFixed(2).padStart(5, '0')}] ${l.text}`).join('\n')
+                                  : lyrics.plain || '');
+                              setEditLyricsText(existing);
+                            }}
+                          >
+                            <Pencil size={12} /> Edit
+                          </button>
                           <button type="button" className="pill-btn compact-pill" onClick={() => loadLyrics(true)}>Reload</button>
                           <button
                             type="button"
@@ -250,6 +311,75 @@ export default function FullPlayer() {
                           </button>
                         </div>
                       </div>
+                      {findLyricsOpen && (
+                        <form
+                          className="glass-card pad stack"
+                          style={{ marginBottom: 10, padding: 10 }}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            loadLyrics(true, findTitle.trim(), findArtist.trim());
+                            setFindLyricsOpen(false);
+                          }}
+                        >
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <input
+                              type="text"
+                              placeholder="Song title"
+                              value={findTitle}
+                              onChange={(e) => setFindTitle(e.target.value)}
+                              style={{ flex: 1, minWidth: 120 }}
+                            />
+                            <input
+                              type="text"
+                              placeholder="Artist"
+                              value={findArtist}
+                              onChange={(e) => setFindArtist(e.target.value)}
+                              style={{ flex: 1, minWidth: 100 }}
+                            />
+                            <button type="submit" className="primary-btn compact">Search</button>
+                          </div>
+                        </form>
+                      )}
+                      {editLyricsOpen && (
+                        <div className="glass-card pad stack" style={{ marginBottom: 10, padding: 10 }}>
+                          <textarea
+                            rows={6}
+                            placeholder="Paste LRC ([00:12.34] line) or plain lyrics..."
+                            value={editLyricsText}
+                            onChange={(e) => setEditLyricsText(e.target.value)}
+                            style={{ width: '100%', resize: 'vertical' }}
+                          />
+                          <div className="btn-row">
+                            <button
+                              type="button"
+                              className="primary-btn compact"
+                              onClick={() => {
+                                const txt = editLyricsText.trim();
+                                if (!txt) return;
+                                localStorage.setItem(`opentune_web_custom_lyrics_${currentTrack.id}`, txt);
+                                const parsed = parseCustomLyrics(txt);
+                                setLyrics({ ...parsed, trackId: currentTrack.id, loading: false });
+                                setEditLyricsOpen(false);
+                                toast('Custom lyrics saved');
+                              }}
+                            >
+                              Save Lyrics
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary-btn compact"
+                              onClick={() => {
+                                localStorage.removeItem(`opentune_web_custom_lyrics_${currentTrack.id}`);
+                                setEditLyricsOpen(false);
+                                loadLyrics(true);
+                                toast('Reverted to fetched lyrics');
+                              }}
+                            >
+                              Reset
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       <div
                         className={`np-lyrics-scroll anim-${prefs.lyricsAnimStyle || 'apple'}`}
                         style={{ '--lyric-size': `${prefs.lyricsFontSize || 20}px` }}

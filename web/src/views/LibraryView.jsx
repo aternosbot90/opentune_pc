@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, Disc3, Download, ExternalLink, History, ListMusic, Music2, Play, RefreshCw, Trash2, User } from 'lucide-react';
+import { AlertCircle, Disc3, Download, ExternalLink, History, ListMusic, Music2, Play, RefreshCw, Shuffle, Trash2, User } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import ArtImage from '../components/ArtImage';
 import PlaylistCollage from '../components/PlaylistCollage';
@@ -30,6 +30,7 @@ export default function LibraryView() {
     importSpotify,
     syncGoogleLibrary,
     syncYtPlaylists,
+    setIsShuffle,
     setSettingsOpen,
     setLoginOpen,
     toast,
@@ -132,18 +133,44 @@ export default function LibraryView() {
 
       {detailPl ? (
         <motion.div className="glass-card stack" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="section-head">
-            <div>
-              <strong>{detailPl.name}</strong>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+            <PlaylistCollage tracks={detailPl.tracks} size={76} />
+            <div style={{ flex: 1, minWidth: 160 }}>
+              <strong style={{ fontSize: '1.1rem', display: 'block' }}>{detailPl.name}</strong>
               <div className="muted small">{detailPl.tracks.length} songs</div>
             </div>
-            <div className="btn-row">
+            <div className="btn-row wrap">
               <button
                 type="button"
                 className="primary-btn compact"
                 onClick={() => detailPl.tracks.length && playTrack(detailPl.tracks[0], detailPl.tracks, 0)}
               >
                 <Play size={14} fill="currentColor" /> Play All
+              </button>
+              <button
+                type="button"
+                className="secondary-btn compact"
+                onClick={() => {
+                  if (!detailPl.tracks.length) return;
+                  setIsShuffle(true);
+                  const rIdx = Math.floor(Math.random() * detailPl.tracks.length);
+                  playTrack(detailPl.tracks[rIdx], detailPl.tracks, rIdx);
+                }}
+              >
+                <Shuffle size={14} /> Shuffle
+              </button>
+              <button
+                type="button"
+                className="secondary-btn compact"
+                onClick={async () => {
+                  if (!detailPl.tracks.length) return;
+                  toast(`Downloading ${detailPl.tracks.length} songs from ${detailPl.name}...`);
+                  for (const tr of detailPl.tracks.slice(0, 15)) {
+                    await downloadTrack(tr);
+                  }
+                }}
+              >
+                <Download size={14} /> Download
               </button>
               <button type="button" className="secondary-btn compact" onClick={() => setDetailPl(null)}>Back</button>
             </div>
