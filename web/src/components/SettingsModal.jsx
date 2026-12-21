@@ -35,6 +35,7 @@ import {
   THEMES,
 } from '../lib/constants';
 import { callAi, fetchAiModels } from '../lib/ai';
+import AiBotIcon from './AiBotIcon';
 import StyledSelect from './StyledSelect';
 
 const SUBPAGE_TITLES = {
@@ -252,7 +253,7 @@ export default function SettingsModal() {
       items: [
         {
           id: 'ai',
-          Icon: Sparkles,
+          Icon: AiBotIcon,
           title: 'OpenTune AI & Voice',
           subtitle: `${PROVIDERS[aiConfig.provider]?.label || aiConfig.provider}`,
           keywords: 'ai gemini groq openrouter pollinations voice wake mic',

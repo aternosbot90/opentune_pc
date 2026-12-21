@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Sparkles } from 'lucide-react';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
+import AiBotIcon from './components/AiBotIcon';
 import TopBar from './components/TopBar';
 import BottomNav from './components/BottomNav';
 import MiniPlayer from './components/MiniPlayer';
@@ -106,7 +106,7 @@ function AppShell() {
               whileTap={{ scale: 0.9 }}
               onClick={() => setActiveView('ai')}
             >
-              <Sparkles size={21} />
+              <AiBotIcon size={22} />
             </motion.button>
           )}
         </AnimatePresence>

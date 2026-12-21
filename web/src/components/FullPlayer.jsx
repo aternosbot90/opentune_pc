@@ -35,6 +35,7 @@ import { usePlayer } from '../context/PlayerContext';
 import { callAi } from '../lib/ai';
 import { EQ_PRESETS } from '../lib/constants';
 import { fetchLyricsData, fmtTime } from '../lib/media';
+import AiBotIcon from './AiBotIcon';
 import ArtImage from './ArtImage';
 import SeekSlider from './SeekSlider';
 import StyledSelect from './StyledSelect';
@@ -613,7 +614,7 @@ export default function FullPlayer() {
                   <span>Video</span>
                 </button>
                 <button type="button" className="player-chip" onClick={() => { setPlayerOpen(false); setActiveView('ai'); }}>
-                  <Sparkles size={16} />
+                  <AiBotIcon size={17} />
                   <span>Ask AI</span>
                 </button>
                 <button type="button" className="player-chip" onClick={() => triggerVoiceMic()}>

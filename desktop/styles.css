@@ -9779,8 +9779,23 @@ body.multi-select-mode .track-row .track-select-cb {
 }
 
 .np-ai-pill {
-  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary, var(--accent, #ffb4ab)) 36%, transparent);
+  border: none !important;
+  outline: none;
 }
+
+@keyframes aiBotBob {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-1.3px) rotate(-2deg); }
+}
+@keyframes aiBotWave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-28deg); }
+  50% { transform: rotate(12deg); }
+  75% { transform: rotate(-22deg); }
+}
+.ai-bot-svg { overflow: visible; }
+.ai-bot-svg .bot-body { transform-origin: 12px 14px; animation: aiBotBob 2.4s ease-in-out infinite; }
+.ai-bot-svg .bot-arm-wave { transform-origin: 18px 13px; animation: aiBotWave 1.6s ease-in-out infinite; }
 
 .np-ai-bar {
   margin-top: 12px;

@@ -1662,6 +1662,8 @@ fun BottomSheetPlayer(
                                     navController.navigate("ai_assistant")
                                 },
                             ) {
+                                com.arturo254.opentune.ui.component.AnimatedAiBotIcon(size = 18.dp)
+                                Spacer(Modifier.width(6.dp))
                                 Text("Ask AI", maxLines = 1)
                             }
                             androidx.compose.material3.FilledTonalButton(

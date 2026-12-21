@@ -1,14 +1,15 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Compass, LayoutGrid, Search, Sparkles, Video } from 'lucide-react';
+import { Compass, LayoutGrid, Search, Video } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import AiBotIcon from './AiBotIcon';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home', Icon: Compass },
   { id: 'search', label: 'Search', Icon: Search },
   { id: 'library', label: 'Library', Icon: LayoutGrid },
   { id: 'video', label: 'Video', Icon: Video },
-  { id: 'ai', label: 'AI', Icon: Sparkles },
+  { id: 'ai', label: 'AI', Icon: AiBotIcon },
 ];
 
 export default function BottomNav() {

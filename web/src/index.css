@@ -1099,6 +1099,20 @@ body.has-mini-player .dl-queue-wrap {
 .dl-queue-pct { color: var(--muted); font-size: 0.74rem; flex-shrink: 0; }
 .dl-progress-track { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
 .dl-progress-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.2s ease; }
+
+@keyframes aiBotBob {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-1.3px) rotate(-2deg); }
+}
+@keyframes aiBotWave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-28deg); }
+  50% { transform: rotate(12deg); }
+  75% { transform: rotate(-22deg); }
+}
+.ai-bot-svg { overflow: visible; flex-shrink: 0; }
+.ai-bot-svg .bot-body { transform-origin: 12px 14px; animation: aiBotBob 2.4s ease-in-out infinite; }
+.ai-bot-svg .bot-arm-wave { transform-origin: 16.5px 17px; animation: aiBotWave 1.6s ease-in-out infinite; }
 .settings-group-label { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); padding: 8px 6px 0; }
 .settings-group-card {
   background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border);
