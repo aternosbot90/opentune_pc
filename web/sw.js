@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = "opentune-web-v10";
+﻿const CACHE_NAME = "opentune-web-v12";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -31,7 +31,6 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Network-first for same-origin app shell so deployments appear immediately
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -56,4 +55,3 @@ self.addEventListener("fetch", (event) => {
       ),
   );
 });
-

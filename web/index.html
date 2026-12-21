@@ -14,76 +14,96 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
-<body data-theme="rustle">
+<body data-theme="rustle" data-player-style="v4" data-player-bg="glow-animated" data-slider-style="wavy">
+  <!-- Android HomeScreen M3E 5-Blob Mesh Gradient -->
   <div class="ambient-bg" aria-hidden="true">
     <div class="ambient-blob b1"></div>
     <div class="ambient-blob b2"></div>
+    <div class="ambient-blob b3"></div>
+    <div class="ambient-blob b4"></div>
+    <div class="ambient-blob b5"></div>
+    <div class="ambient-fade"></div>
   </div>
 
   <div class="app-shell">
-    <!-- Clean Android-Matching Top App Bar -->
+    <!-- Top App Bar matching Android -->
     <header class="topbar">
-      <div class="brand" data-nav="home" style="cursor:pointer;">
+      <div class="brand" data-nav="home" role="button" tabindex="0">
         <div class="brand-tile"><img src="icon.png" alt="OpenTune" class="brand-icon"></div>
         <span class="brand-name">OpenTune</span>
       </div>
       <div class="topbar-actions">
+        <span id="net-status-pill" class="net-pill">Online</span>
         <button type="button" class="icon-btn" data-nav="history" title="History" aria-label="History">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
         </button>
         <button type="button" class="icon-btn" data-nav="stats" title="Stats" aria-label="Stats">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
         </button>
-        <button type="button" class="icon-btn" id="open-notif-btn" title="What's New" aria-label="Updates">
+        <button type="button" class="icon-btn" id="open-notif-btn" title="Updates" aria-label="Updates">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
         </button>
-        <button type="button" id="open-settings-btn" class="avatar-btn" title="Account &amp; Settings" aria-label="Account and Settings">
-          <span id="avatar-initial">T</span>
+        <button type="button" id="open-settings-btn" class="avatar-btn" title="Settings &amp; Account" aria-label="Settings and Account">
+          <span id="avatar-initial">O</span>
         </button>
       </div>
     </header>
 
-    <!-- Scrollable Views -->
     <main class="main-content">
       <!-- HOME -->
       <section id="view-home" class="view active">
-        <div class="chip-strip">
-          <button type="button" class="mood-chip" data-mood-query="romantic hits">Romance</button>
-          <button type="button" class="mood-chip" data-mood-query="feel good pop">Feel good</button>
-          <button type="button" class="mood-chip" data-mood-query="chill relaxing lofi">Relax</button>
-          <button type="button" class="mood-chip" data-mood-query="gym workout hype">Energize</button>
-          <button type="button" class="mood-chip" data-mood-query="party dance hits">Party</button>
-          <button type="button" class="mood-chip" data-mood-query="hindi bollywood hits">Bollywood</button>
+        <div class="chip-strip" id="home-chips">
+          <button type="button" class="mood-chip active" data-chip-query="trending hindi english songs">All</button>
+          <button type="button" class="mood-chip" data-chip-query="romantic hits bollywood english">Romance</button>
+          <button type="button" class="mood-chip" data-chip-query="feel good pop hits">Feel good</button>
+          <button type="button" class="mood-chip" data-chip-query="chill relaxing lofi beats">Relax</button>
+          <button type="button" class="mood-chip" data-chip-query="gym workout hype songs">Energize</button>
+          <button type="button" class="mood-chip" data-chip-query="party dance hits">Party</button>
+          <button type="button" class="mood-chip" data-chip-query="latest bollywood hits 2026">Bollywood</button>
+          <button type="button" class="mood-chip" data-chip-query="punjabi hits latest">Punjabi</button>
         </div>
 
         <div id="ios-install-banner" class="glass-card install-banner" hidden>
           <div>
             <strong>Install OpenTune on iPhone / iPad</strong>
-            <p class="muted">Tap <strong>Share</strong> â†’ <strong>Add to Home Screen</strong> for full-screen app mode.</p>
+            <p class="muted">Tap Share, then Add to Home Screen for full-screen app mode.</p>
           </div>
           <button type="button" id="dismiss-install-btn" class="pill-btn">Got it</button>
         </div>
 
-        <!-- Featured Hero Carousel (Matches Android Home Screen!) -->
+        <!-- HorizontalCenteredHeroCarousel (Quick Picks) -->
         <div id="home-hero-strip" class="hero-strip"></div>
 
+        <!-- Speed Dial Section (3-row horizontal tile grid) -->
         <div class="section-head">
-          <h2>Keep listening</h2>
+          <h2>Speed dial</h2>
           <button type="button" class="link-btn" id="home-refresh-btn">Refresh</button>
         </div>
-        <div id="home-quick-picks" class="card-grid"></div>
+        <div id="home-speed-dial" class="speed-dial-grid"></div>
 
+        <!-- Keep Listening -->
         <div class="section-head">
-          <h2>Trending right now</h2>
-          <button type="button" class="link-btn" data-nav="search">See all</button>
+          <h2>Keep listening</h2>
+          <button type="button" class="link-btn" data-nav="history">See all</button>
+        </div>
+        <div id="home-quick-picks" class="keep-listening-row"></div>
+
+        <!-- Trending / Quick List -->
+        <div class="section-head">
+          <h2>Trending now</h2>
+          <button type="button" class="link-btn" data-nav="search">Search</button>
         </div>
         <div id="home-trending" class="track-list"></div>
 
+        <!-- Your Playlists -->
         <div class="section-head">
           <h2>Your playlists</h2>
-          <button type="button" class="link-btn" data-nav="library">Library</button>
+          <div class="btn-row">
+            <button type="button" id="new-playlist-btn" class="pill-btn">New</button>
+            <button type="button" id="spotify-import-open-btn" class="pill-btn">Import</button>
+          </div>
         </div>
         <div id="home-playlists" class="playlist-list"></div>
       </section>
@@ -92,33 +112,79 @@
       <section id="view-search" class="view">
         <form id="search-form" class="search-bar">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-          <input id="search-input" type="search" placeholder="Search songs, artists, or playlists..." autocomplete="off">
+          <input id="search-input" type="search" placeholder="Search songs, artists, albums, playlists..." autocomplete="off">
+          <button type="button" id="search-clear-btn" class="icon-btn tiny" aria-label="Clear search" hidden>
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+          </button>
           <button type="submit" class="primary-btn compact">Go</button>
         </form>
-        <div id="search-status" class="muted status-line"></div>
+        <div class="chip-strip">
+          <button type="button" class="mood-chip active" data-search-type="song">Songs</button>
+          <button type="button" class="mood-chip" data-search-type="video">Videos</button>
+        </div>
+        <div id="search-status" class="muted status-line small"></div>
+        <div id="search-suggestions" class="chip-strip wrap-chips"></div>
         <div id="search-results" class="track-list"></div>
       </section>
 
-      <!-- LIBRARY -->
+      <!-- LIBRARY (Matches Android LibraryScreen.kt + LibraryMixScreen.kt) -->
       <section id="view-library" class="view">
+        <div class="chip-strip" id="library-filter-chips">
+          <button type="button" class="mood-chip active" data-lib-filter="all">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
+            All
+          </button>
+          <button type="button" class="mood-chip" data-lib-filter="playlists">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 10h12v2H4zm0-4h12v2H4zm0 8h8v2H4zm10 0v6l5-3z"/></svg>
+            Playlists
+          </button>
+          <button type="button" class="mood-chip" data-lib-filter="songs">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+            Songs
+          </button>
+          <button type="button" class="mood-chip" data-lib-filter="artists">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            Artists
+          </button>
+          <button type="button" class="mood-chip" data-lib-filter="spotify">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm4.586 14.424c-.18.295-.563.387-.857.207-2.35-1.434-5.305-1.76-8.786-.963-.335.077-.67-.133-.746-.469-.077-.335.132-.67.469-.746 3.809-.87 7.076-.496 9.713 1.115.293.18.386.563.207.856zm1.223-2.723c-.226.367-.706.482-1.072.257-2.687-1.652-6.785-2.131-9.965-1.166-.413.125-.849-.106-.973-.517-.125-.413.108-.849.52-.973 3.632-1.102 8.147-.568 11.234 1.328.366.226.48.707.256 1.071zm.105-2.835C14.692 8.95 9.375 8.775 6.297 9.71c-.493.15-1.016-.128-1.166-.62-.149-.493.129-1.016.621-1.166 3.532-1.073 9.404-.865 13.115 1.338.445.264.59.838.327 1.282-.264.443-.839.59-1.28.322z"/></svg>
+            Spotify
+          </button>
+        </div>
+
         <div class="section-head">
-          <h2>Your Library</h2>
+          <h2 id="library-heading">Your Library</h2>
           <div class="btn-row">
-            <button type="button" id="spotify-import-open-btn" class="pill-btn">Import Spotify</button>
-            <button type="button" id="new-playlist-btn" class="pill-btn">+ New</button>
+            <button type="button" id="spotify-import-library-btn" class="pill-btn">Import</button>
+            <button type="button" id="new-playlist-lib-btn" class="pill-btn">New</button>
           </div>
         </div>
-        <div class="glass-card row-between" id="open-liked-card">
-          <div>
-            <strong>Liked Music</strong>
-            <div id="liked-count-label" class="muted small">0 songs</div>
+
+        <div id="library-mix-grid" class="library-mix-grid">
+          <div class="lib-tile liked" id="open-liked-card">
+            <div class="lib-tile-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </div>
+            <div class="lib-tile-title">Liked Music</div>
+            <div id="liked-count-label" class="lib-tile-sub">0 songs</div>
           </div>
-          <button type="button" class="primary-btn compact" id="play-liked-btn">Play</button>
+          <div class="lib-tile history" data-nav="history">
+            <div class="lib-tile-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+            </div>
+            <div class="lib-tile-title">Recent History</div>
+            <div id="recent-count-label" class="lib-tile-sub">0 songs</div>
+          </div>
         </div>
-        <div id="library-playlists" class="playlist-list"></div>
+
+        <div id="library-dynamic-content" class="stack"></div>
+
         <div id="library-playlist-detail" class="glass-card stack" hidden>
           <div class="section-head">
-            <h3 id="pl-detail-title">Playlist</h3>
+            <div>
+              <h3 id="pl-detail-title">Playlist</h3>
+              <div id="pl-detail-meta" class="muted small"></div>
+            </div>
             <div class="btn-row">
               <button type="button" class="primary-btn compact" id="pl-detail-play">Play All</button>
               <button type="button" class="secondary-btn compact" id="pl-detail-close">Close</button>
@@ -151,9 +217,14 @@
 
       <!-- VIDEO -->
       <section id="view-video" class="view">
+        <div class="section-head">
+          <h2>Official Music Video</h2>
+          <button type="button" class="pill-btn" id="video-open-yt-btn">YouTube</button>
+        </div>
         <form id="video-search-form" class="search-bar">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
           <input id="video-search-input" type="search" placeholder="Search official music video...">
-          <button type="submit" class="primary-btn compact">Watch</button>
+          <button type="submit" class="primary-btn compact">Play</button>
         </form>
         <div class="video-frame-wrap glass-card">
           <iframe id="video-iframe" title="Official Music Video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
@@ -166,7 +237,7 @@
         <div class="ai-top-row">
           <div>
             <h2 style="margin:0;">OpenTune AI</h2>
-            <span id="ai-badge" class="muted small">Free Cloud â€¢ No Key</span>
+            <span id="ai-badge" class="muted small">Free Cloud • No Key</span>
           </div>
           <div class="btn-row">
             <button type="button" id="wake-toggle-btn" class="pill-btn active">Wake On</button>
@@ -211,9 +282,20 @@
         <div id="ai-panel-lyrics" class="ai-panel">
           <div class="glass-card stack">
             <div id="ai-lyrics-now" class="muted small">Auto-detects the currently playing song.</div>
+            <div class="btn-row wrap">
+              <select id="lyrics-provider" class="field" style="flex:1;">
+                <option value="auto">Auto (LRCLIB, NetEase, KuGou, Lyrics.ovh)</option>
+                <option value="lrclib">LRCLIB synced</option>
+                <option value="netease">NetEase synced</option>
+                <option value="kugou">KuGou synced</option>
+                <option value="lyricsovh">Lyrics.ovh plain</option>
+              </select>
+              <button type="button" class="secondary-btn compact" id="ai-lyrics-fetch-btn">Fetch</button>
+            </div>
             <input id="ai-lyrics-title" type="text" placeholder="Song title (auto-detected)">
             <input id="ai-lyrics-artist" type="text" placeholder="Artist">
-            <textarea id="ai-lyrics-body" rows="4" placeholder="Lyrics (optional â€” auto-fetched from LRCLIB / Lyrics.ovh)"></textarea>
+            <textarea id="ai-lyrics-body" rows="5" placeholder="Lyrics auto-fetched from providers"></textarea>
+            <div id="lyrics-sync-status" class="muted small"></div>
             <div class="btn-row wrap">
               <button type="button" class="secondary-btn compact" data-lyrics-mode="explain">Explain</button>
               <button type="button" class="secondary-btn compact" data-lyrics-mode="translate">Translate</button>
@@ -234,23 +316,30 @@
       </section>
     </main>
 
-    <!-- Floating Sparkle AI Button (Matches Android, hides on AI/Video pages) -->
+    <!-- Floating Sparkle AI Button -->
     <button type="button" id="fab-ai-btn" class="fab-ai" title="OpenTune AI" aria-label="OpenTune AI" data-nav="ai">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg>
     </button>
 
-    <!-- Mini Player -->
+    <!-- Mini Player matching Android NewMiniPlayer (MiniPlayer.kt / MiniPlayerComponents.kt) -->
     <div id="mini-player" class="mini-player" hidden>
-      <img id="mini-art" src="icon.png" alt="">
+      <div class="mini-progress-track"><div id="mini-progress-fill" class="mini-progress-fill"></div></div>
+      <div class="mini-art-ring">
+        <img id="mini-art" src="icon.png" alt="">
+      </div>
       <div class="mini-meta" id="mini-expand-area">
         <div id="mini-title" class="mini-title">Nothing playing</div>
         <div id="mini-artist" class="mini-artist">OpenTune</div>
       </div>
-      <button type="button" id="mini-play-btn" class="icon-btn" aria-label="Play/Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
-      <button type="button" id="mini-next-btn" class="icon-btn" aria-label="Next"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+      <button type="button" id="mini-like-btn" class="icon-btn mini-like" aria-label="Like">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </button>
+      <button type="button" id="mini-play-btn" class="mini-cookie-play" aria-label="Play/Pause">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
     </div>
 
-    <!-- Bottom Navigation Pill (Android & iOS Liquid Glass) -->
+    <!-- Bottom Navigation Pill matching Android FloatingNavigationToolbar -->
     <nav class="bottom-nav" aria-label="Main navigation">
       <button type="button" class="nav-btn active" data-nav="home"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></button>
       <button type="button" class="nav-btn" data-nav="search"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg><span>Search</span></button>
@@ -260,223 +349,463 @@
     </nav>
   </div>
 
-  <!-- Full-Screen Now Playing Sheet (Matches Android Player.kt!) -->
-  <div id="player-sheet" class="sheet" hidden>
+  <!-- Full-Screen Now Playing Sheet matching Android Player.kt (V4 / V8 Apple / Spotify / V2) -->
+  <div id="player-sheet" class="sheet player-sheet" hidden>
     <div class="sheet-card player-card">
-      <div class="sheet-head">
-        <button type="button" id="player-close-btn" class="icon-btn" aria-label="Collapse">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
-        </button>
-        <span class="muted small">Now Playing</span>
-        <button type="button" id="player-download-btn" class="icon-btn" title="Download" aria-label="Download">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
-        </button>
+      <!-- Dynamic Album-Art Player Background (PlayerBackground) -->
+      <div class="np-bg-layer" aria-hidden="true">
+        <img id="np-bg-img" src="icon.png" alt="">
+        <div class="np-bg-glow"></div>
+        <div class="np-bg-scrim"></div>
       </div>
-      <img id="np-art" src="icon.png" alt="" class="np-art">
-      <div class="np-header-row">
-        <div class="np-meta">
-          <h2 id="np-title">OpenTune</h2>
-          <p id="np-artist" class="muted">Pick a song to play</p>
-        </div>
-        <div class="btn-row">
-          <button type="button" id="player-share-btn" class="icon-btn" title="Share" aria-label="Share">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+
+      <div class="np-content">
+        <div class="sheet-head np-topbar">
+          <button type="button" id="player-close-btn" class="icon-btn glass-icon" aria-label="Collapse">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
           </button>
-          <button type="button" id="player-like-btn" class="icon-btn" title="Like" aria-label="Like">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          <div class="np-topbar-center">
+            <span class="np-topbar-label">Now Playing</span>
+            <span id="np-topbar-song" class="np-topbar-sub">OpenTune</span>
+          </div>
+          <button type="button" id="player-download-btn" class="icon-btn glass-icon" title="Download" aria-label="Download">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
           </button>
         </div>
+
+        <!-- Artwork / Coverpage with Apple Motion -->
+        <div class="np-art-stage" id="np-art-stage">
+          <div class="np-art-glow-halo" aria-hidden="true"></div>
+          <img id="np-art" src="icon.png" alt="" class="np-art">
+        </div>
+
+        <!-- Synced Lyrics Overlay Stage (matches Android LyricsScreen.kt) -->
+        <div id="np-lyrics-stage" class="np-overlay-stage" hidden>
+          <div class="np-overlay-head">
+            <div>
+              <strong>Synced Lyrics</strong>
+              <span id="np-lyrics-provider-label" class="lyrics-provider-badge">Auto</span>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="pill-btn compact-pill" id="np-lyrics-refresh-btn" title="Refresh lyrics">Reload</button>
+              <button type="button" class="pill-btn compact-pill" id="np-lyrics-translate-btn" title="Translate with AI">Translate</button>
+            </div>
+          </div>
+          <div id="np-lyrics-box" class="np-lyrics-scroll"></div>
+        </div>
+
+        <!-- Queue Overlay Stage (matches Android Queue.kt) -->
+        <div id="np-queue-stage" class="np-overlay-stage" hidden>
+          <div class="np-queue-stats glass-card">
+            <span id="np-queue-count">0 songs</span>
+            <span id="np-queue-dur" class="muted">0:00</span>
+          </div>
+          <div class="np-queue-modes">
+            <button type="button" class="q-mode-btn" id="q-shuffle-btn" aria-label="Shuffle">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04-2.04-3.13-3.13z"/></svg>
+            </button>
+            <button type="button" class="q-mode-btn" id="q-repeat-btn" aria-label="Repeat">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+            </button>
+            <button type="button" class="q-mode-btn" id="q-clear-btn" aria-label="Clear Queue" title="Clear queue">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z"/></svg>
+            </button>
+          </div>
+          <div id="np-queue-box" class="np-queue-scroll"></div>
+        </div>
+
+        <!-- Title + Artist + V4 Top Action Tiles (Share / Like / More) -->
+        <div class="np-header-row">
+          <div class="np-meta">
+            <h2 id="np-title">OpenTune</h2>
+            <p id="np-artist" class="muted">Pick a song to play</p>
+          </div>
+          <div class="np-top-actions">
+            <button type="button" id="player-share-btn" class="v4-action-tile" title="Share" aria-label="Share">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+            </button>
+            <button type="button" id="player-like-btn" class="v4-action-tile" title="Like" aria-label="Like">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </button>
+            <button type="button" id="player-more-btn" class="v4-action-tile" title="Appearance" aria-label="Player options">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Styled Seekbar (Standard / Wavy Squiggly / Thick Apple Glass / Simple) -->
+        <div class="seek-wrap">
+          <div class="wavy-track" id="wavy-track" aria-hidden="true">
+            <svg id="wavy-svg" viewBox="0 0 320 20" preserveAspectRatio="none">
+              <path id="wavy-bg-path" d="M 0 10 L 320 10" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="4" stroke-linecap="round"/>
+              <path id="wavy-active-path" d="M 0 10 L 0 10" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+            <div id="wavy-thumb" class="wavy-thumb"></div>
+          </div>
+          <input type="range" id="np-seek" min="0" max="100" step="0.1" value="0" class="seek-slider" aria-label="Seek">
+        </div>
+        <div class="time-row">
+          <span id="np-cur">0:00</span>
+          <span id="np-quality-badge" class="quality-badge">HQ</span>
+          <span id="np-dur">0:00</span>
+        </div>
+
+        <!-- Up Next preview strip (visible in V8 Apple style) -->
+        <div id="np-upnext-strip" class="np-upnext-strip" hidden>
+          <img id="np-upnext-art" src="icon.png" alt="">
+          <span id="np-upnext-text">Up next</span>
+        </div>
+
+        <!-- Expressive Playback Controls matching Android V4 / V2 / V8 / Spotify -->
+        <div class="controls-row">
+          <button type="button" id="np-shuffle" class="ctrl-btn small-sq" title="Shuffle" aria-label="Shuffle">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04-2.04-3.13-3.13z"/></svg>
+          </button>
+          <button type="button" id="np-prev" class="ctrl-btn large-sq" title="Previous" aria-label="Previous">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button type="button" id="np-play" class="play-fab squircle" title="Play/Pause" aria-label="Play/Pause">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button type="button" id="np-next" class="ctrl-btn large-sq" title="Next" aria-label="Next">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+          <button type="button" id="np-repeat" class="ctrl-btn small-sq" title="Repeat" aria-label="Repeat">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+          </button>
+        </div>
+
+        <!-- 3 Pill Action Buttons (Video / Ask AI / Voice) -->
+        <div class="player-action-pills">
+          <button type="button" class="player-chip" id="np-to-video">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+            <span>Video</span>
+          </button>
+          <button type="button" class="player-chip" id="np-to-ai">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z"/></svg>
+            <span>Ask AI</span>
+          </button>
+          <button type="button" class="player-chip" id="np-voice-btn">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            <span>Voice</span>
+          </button>
+        </div>
+
+        <!-- Bottom Bar: Queue / Download / Lyrics -->
+        <div class="player-bottom-bar">
+          <button type="button" class="player-bar-btn" id="np-to-queue">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
+            <span>Queue</span>
+          </button>
+          <button type="button" class="icon-btn glass-icon" id="np-dl-circle" title="Download song" aria-label="Download song">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+          </button>
+          <button type="button" class="player-bar-btn" id="np-to-lyrics">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+            <span>Lyrics</span>
+          </button>
+        </div>
       </div>
-      <input type="range" id="np-seek" min="0" max="100" value="0" class="seek-slider">
-      <div class="time-row">
-        <span id="np-cur">0:00</span>
-        <span id="np-dur">0:00</span>
-      </div>
-      <div class="controls-row">
-        <button type="button" id="np-shuffle" class="ctrl-btn" title="Shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04-2.04-3.13-3.13z"/></svg></button>
-        <button type="button" id="np-prev" class="ctrl-btn" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
-        <button type="button" id="np-play" class="play-fab squircle" title="Play/Pause" aria-label="Play/Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
-        <button type="button" id="np-next" class="ctrl-btn" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
-        <button type="button" id="np-repeat" class="ctrl-btn" title="Repeat" aria-label="Repeat"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
-      </div>
-      <!-- Android 3-pill row: Video | Ask AI | Wake On -->
-      <div class="player-action-pills">
-        <button type="button" class="player-chip" id="np-to-video">Video</button>
-        <button type="button" class="player-chip" id="np-to-ai">Ask AI</button>
-        <button type="button" class="player-chip" id="np-voice-btn">Wake On</button>
-      </div>
-      <!-- Android bottom row: Queue | Mic | Lyrics -->
-      <div class="player-bottom-bar">
-        <button type="button" class="player-bar-btn" id="np-to-queue">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
-          <span>Queue</span>
-        </button>
-        <button type="button" class="icon-btn" id="np-dl-circle" title="Download song" aria-label="Download song">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
-        </button>
-        <button type="button" class="player-bar-btn" id="np-to-lyrics">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
-          <span>Lyrics</span>
-        </button>
-      </div>
-      <div id="np-lyrics-box" class="glass-card lyrics-box" hidden></div>
-      <div id="np-queue-box" class="glass-card queue-box" hidden></div>
     </div>
   </div>
 
-  <!-- Full Android-Matching Settings, Account, Sync & AI Sheet -->
+  <!-- Settings Sheet matching Android SettingsScreen.kt -->
   <div id="settings-modal" class="sheet" hidden>
-    <div class="sheet-card">
+    <div class="sheet-card settings-sheet-card">
       <div class="sheet-head">
-        <h3>Settings &amp; Account</h3>
+        <h3>Settings</h3>
         <button type="button" id="settings-close-btn" class="pill-btn">Done</button>
       </div>
-      <div class="stack">
-        <!-- Account & Login -->
-        <div class="glass-card stack">
-          <strong>Account &amp; Sync</strong>
-          <label class="field-group">
-            <span>Display Name (shown on avatar)</span>
-            <input id="set-account-name" type="text" placeholder="e.g., Throttle Gaming">
-          </label>
-          <label class="field-group">
-            <span>YouTube Music Cookie (Optional Sync)</span>
-            <input id="set-yt-cookie" type="password" placeholder="Paste cookie for account reference">
-          </label>
-          <div class="btn-row wrap">
-            <span id="account-status-badge" class="pill subtle">Guest</span>
-            <button type="button" id="set-account-save" class="primary-btn compact">Save Account</button>
-            <button type="button" id="set-yt-sync-btn" class="secondary-btn compact">Sync YT Playlists</button>
-            <button type="button" id="set-account-logout" class="secondary-btn compact">Sign Out</button>
+      <div class="search-bar compact-search">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input id="settings-search-input" type="search" placeholder="Search settings...">
+      </div>
+
+      <div class="settings-scroll" id="settings-groups-wrap">
+        <div class="settings-group-label" data-sgroup="appearance">USER INTERFACE</div>
+        <div class="settings-group-card" data-sgroup="appearance">
+          <div class="settings-row-head">
+            <span class="settings-icon-tile c-pink">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
+            </span>
+            <div class="settings-row-text">
+              <strong>Appearance</strong>
+              <span class="muted small">Theme, player style, seekbar &amp; glass</span>
+            </div>
           </div>
-          <label class="field-group">
-            <span>Import YouTube Music Playlist URL</span>
-            <input id="set-yt-pl-url" type="url" placeholder="https://music.youtube.com/playlist?list=...">
-          </label>
-          <button type="button" id="set-yt-pl-import-btn" class="secondary-btn compact">Import YT Playlist</button>
-        </div>
 
-        <!-- Spotify Playlist Import -->
-        <div class="glass-card stack">
-          <strong>Spotify Playlist Import</strong>
-          <span class="muted small">Paste any public Spotify playlist URL (or ID) to import its vibe into your Library.</span>
-          <input id="set-spotify-url" type="url" placeholder="https://open.spotify.com/playlist/...">
-          <button type="button" id="set-spotify-import-btn" class="secondary-btn compact">Import Playlist</button>
-        </div>
+          <div class="settings-inner stack">
+            <label class="field-group">
+              <span>Theme Palette</span>
+              <select id="set-theme">
+                <option value="rustle">Rustle (Default Dark)</option>
+                <option value="rustle-black">Pure Black (AMOLED)</option>
+                <option value="ocean">Ocean Blue</option>
+                <option value="spotify">Spotify Green</option>
+                <option value="tokyo">Tokyo Night</option>
+                <option value="crimson">Crimson Red</option>
+                <option value="lavender">Lavender Haze</option>
+              </select>
+            </label>
 
-        <!-- Appearance & Theme -->
-        <div class="glass-card stack">
-          <strong>Appearance &amp; Theme</strong>
-          <label class="field-group">
-            <span>Theme Palette</span>
-            <select id="set-theme">
-              <option value="rustle">Rustle Liquid Glass</option>
-              <option value="rustle-black">Rustle Black (AMOLED)</option>
-              <option value="ocean">Ocean Blue</option>
-              <option value="spotify">Spotify Green</option>
-              <option value="tokyo">Tokyo Night</option>
-            </select>
-          </label>
-          <label class="field-group">
-            <span>Playback Speed</span>
-            <select id="set-speed">
-              <option value="0.75">0.75x</option>
-              <option value="1" selected>1.0x (Normal)</option>
-              <option value="1.25">1.25x</option>
-              <option value="1.5">1.5x</option>
-              <option value="2">2.0x</option>
-            </select>
-          </label>
-        </div>
+            <div class="field-group">
+              <span>Player Design Style</span>
+              <div class="style-card-grid" id="set-player-style-grid">
+                <button type="button" class="style-option active" data-pstyle="v4"><strong>V4 Classic</strong><span>Squircle</span></button>
+                <button type="button" class="style-option" data-pstyle="v8"><strong>V8 Apple</strong><span>Full Bleed</span></button>
+                <button type="button" class="style-option" data-pstyle="spotify"><strong>Spotify</strong><span>Clean</span></button>
+                <button type="button" class="style-option" data-pstyle="v2"><strong>V2 Pill</strong><span>Expressive</span></button>
+              </div>
+            </div>
 
-        <!-- OpenTune AI Settings -->
-        <div class="glass-card stack">
-          <strong>OpenTune AI &amp; Voice</strong>
-          <label class="field-group">
-            <span>AI Provider</span>
-            <select id="set-provider">
-              <option value="pollinations">Pollinations AI (Free â€¢ No Key)</option>
-              <option value="gemini">Google Gemini (Free Tier)</option>
-              <option value="groq">Groq (Free Tier â€¢ Fast)</option>
-              <option value="openrouter">OpenRouter (Free Models)</option>
-              <option value="custom">Custom OpenAI Endpoint</option>
-            </select>
-          </label>
-          <label class="field-group">
-            <span>Model</span>
-            <input id="set-model" type="text" placeholder="gemini-3.1-flash-lite-preview">
-          </label>
-          <label class="field-group" id="set-model-pick-wrap" hidden>
-            <span>Fetched Models</span>
-            <select id="set-model-select"></select>
-          </label>
-          <label class="field-group" id="set-key-wrap" hidden>
-            <span>API Key (Free Tier)</span>
-            <input id="set-key" type="password" placeholder="Paste your free API key">
-          </label>
-          <label class="field-group" id="set-endpoint-wrap" hidden>
-            <span>Custom Endpoint URL</span>
-            <input id="set-endpoint" type="url" placeholder="https://api.example.com/v1/chat/completions">
-          </label>
-          <label class="field-group">
-            <span>Lyrics Translation Language</span>
-            <select id="set-lang">
-              <option value="English">English</option>
-              <option value="Hindi">Hindi</option>
-              <option value="Hinglish">Hinglish</option>
-              <option value="Spanish">Spanish</option>
-              <option value="Japanese">Japanese</option>
-              <option value="Korean">Korean</option>
-            </select>
-          </label>
-          <label class="field-group">
-            <span>Voice Wake Phrase</span>
-            <input id="set-wake-phrase" type="text" placeholder="hey opentune">
-          </label>
-          <label class="field-group">
-            <span>Microphone Input</span>
-            <select id="set-mic">
-              <option value="">Auto (System Default)</option>
-            </select>
-          </label>
-          <div class="btn-row wrap">
-            <button type="button" id="set-fetch-models" class="secondary-btn compact">Fetch Models</button>
-            <button type="button" id="set-test-ai" class="secondary-btn compact">Test Connection</button>
-            <button type="button" id="set-save-ai" class="primary-btn compact">Save AI</button>
+            <div class="field-group">
+              <span>Player Background</span>
+              <select id="set-player-bg">
+                <option value="glow-animated">Animated Glow (Default)</option>
+                <option value="blur">Blurred Cover Art</option>
+                <option value="blur-gradient">Blur + Gradient</option>
+                <option value="gradient">Extracted Gradient</option>
+                <option value="default">Solid / Pure Black</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <span>Seekbar Style (SliderStyle)</span>
+              <div class="style-card-grid" id="set-slider-style-grid">
+                <button type="button" class="style-option" data-sstyle="standard"><strong>Standard</strong><span>M3 Track</span></button>
+                <button type="button" class="style-option active" data-sstyle="wavy"><strong>Wavy</strong><span>Squiggly</span></button>
+                <button type="button" class="style-option" data-sstyle="thick"><strong>Thick</strong><span>Apple</span></button>
+                <button type="button" class="style-option" data-sstyle="simple"><strong>Simple</strong><span>Slim</span></button>
+              </div>
+            </div>
+
+            <label class="field-group">
+              <span>Artwork Corner Radius (<span id="set-radius-val">24</span>px)</span>
+              <input type="range" id="set-corner-radius" min="8" max="40" value="24" class="seek-slider native-slider">
+            </label>
+
+            <label class="toggle-row">
+              <span>Apple Cover Motion Animation</span>
+              <input type="checkbox" id="set-cover-anim" checked>
+            </label>
+            <label class="toggle-row">
+              <span>Liquid Glass Blur Surfaces</span>
+              <input type="checkbox" id="set-liquid-glass" checked>
+            </label>
           </div>
-          <div id="set-status" class="muted small"></div>
-          <div class="btn-row wrap">
-            <a class="pill-btn" href="https://console.groq.com/keys" target="_blank" rel="noopener">Free Groq Key</a>
-            <a class="pill-btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Free Gemini Key</a>
-            <a class="pill-btn" href="https://openrouter.ai/keys" target="_blank" rel="noopener">Free OpenRouter Key</a>
-          </div>
-          <span class="muted small">Recommended Gemini model: <code>gemini-3.1-flash-lite-preview</code></span>
         </div>
 
-        <!-- Backup & Restore -->
-        <div class="glass-card stack">
-          <strong>Backup &amp; Restore</strong>
-          <div class="btn-row wrap">
-            <button type="button" id="backup-export-btn" class="secondary-btn compact">Export Backup (.json)</button>
-            <label class="secondary-btn compact" style="cursor:pointer;">
-              Import Backup
+        <div class="settings-group-label" data-sgroup="player">PLAYER &amp; CONTENT</div>
+        <div class="settings-group-card" data-sgroup="player">
+          <div class="settings-row-head">
+            <span class="settings-icon-tile c-amber">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <div class="settings-row-text">
+              <strong>Player and audio</strong>
+              <span class="muted small">Speed, lyrics providers &amp; sync offset</span>
+            </div>
+          </div>
+          <div class="settings-inner stack">
+            <label class="field-group">
+              <span>Playback Speed</span>
+              <select id="set-speed">
+                <option value="0.75">0.75x</option>
+                <option value="1" selected>1.0x (Normal)</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2">2.0x</option>
+              </select>
+            </label>
+            <label class="field-group">
+              <span>Preferred Lyrics Provider</span>
+              <select id="set-lyrics-provider">
+                <option value="auto">Auto (LRCLIB, NetEase, KuGou, Lyrics.ovh)</option>
+                <option value="lrclib">LRCLIB (Synced)</option>
+                <option value="netease">NetEase (Synced)</option>
+                <option value="kugou">KuGou (Synced)</option>
+                <option value="lyricsovh">Lyrics.ovh (Plain)</option>
+              </select>
+            </label>
+            <label class="field-group">
+              <span>Lyrics Sync Offset (<span id="set-lyrics-offset-val">0.0</span>s)</span>
+              <input type="range" id="set-lyrics-offset" min="-5" max="5" step="0.2" value="0" class="seek-slider native-slider">
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-group-label" data-sgroup="account">ACCOUNT &amp; SYNC</div>
+        <div class="settings-group-card" data-sgroup="account">
+          <div class="settings-row-head">
+            <span class="settings-icon-tile c-teal">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            </span>
+            <div class="settings-row-text">
+              <strong>Account &amp; Playlists</strong>
+              <span id="account-status-badge" class="muted small">Guest</span>
+            </div>
+          </div>
+          <div class="settings-inner stack">
+            <label class="field-group">
+              <span>Display Name</span>
+              <input id="set-account-name" type="text" placeholder="Your name">
+            </label>
+            <label class="field-group">
+              <span>YouTube Music Cookie (Optional Sync)</span>
+              <input id="set-yt-cookie" type="password" placeholder="Paste cookie to sync YT Music playlists">
+            </label>
+            <div class="btn-row wrap">
+              <button type="button" id="set-account-save" class="primary-btn compact">Save Account</button>
+              <button type="button" id="set-yt-sync-btn" class="secondary-btn compact">Sync YT Playlists</button>
+              <button type="button" id="set-account-logout" class="secondary-btn compact">Sign Out</button>
+            </div>
+            <label class="field-group">
+              <span>Import YouTube Music Playlist URL</span>
+              <input id="set-yt-pl-url" type="url" placeholder="https://music.youtube.com/playlist?list=...">
+            </label>
+            <button type="button" id="set-yt-pl-import-btn" class="secondary-btn compact">Import YT Playlist</button>
+            <label class="field-group">
+              <span>Import Spotify Playlist URL</span>
+              <input id="set-spotify-url" type="url" placeholder="https://open.spotify.com/playlist/...">
+            </label>
+            <button type="button" id="set-spotify-import-btn" class="secondary-btn compact">Import Spotify Playlist</button>
+          </div>
+        </div>
+
+        <div class="settings-group-label" data-sgroup="privacy">PRIVACY &amp; SECURITY</div>
+        <div class="settings-group-card" data-sgroup="privacy">
+          <div class="settings-row-head">
+            <span class="settings-icon-tile c-purple">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>
+            </span>
+            <div class="settings-row-text">
+              <strong>Privacy</strong>
+              <span class="muted small">Pause listen history</span>
+            </div>
+          </div>
+          <div class="settings-inner stack">
+            <label class="toggle-row">
+              <span>Pause Listen History</span>
+              <input type="checkbox" id="set-pause-history">
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-group-label" data-sgroup="ai">INTEGRATIONS &amp; AI</div>
+        <div class="settings-group-card" data-sgroup="ai">
+          <div class="settings-row-head">
+            <span class="settings-icon-tile c-blue">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z"/></svg>
+            </span>
+            <div class="settings-row-text">
+              <strong>OpenTune AI &amp; Voice</strong>
+              <span class="muted small">Free cloud or bring your API key</span>
+            </div>
+          </div>
+          <div class="settings-inner stack">
+            <label class="field-group">
+              <span>AI Provider</span>
+              <select id="set-provider">
+                <option value="pollinations">Pollinations AI (Free • No Key)</option>
+                <option value="gemini">Google Gemini (Free Tier)</option>
+                <option value="groq">Groq (Free Tier • Fast)</option>
+                <option value="openrouter">OpenRouter (Free Models)</option>
+                <option value="custom">Custom OpenAI Endpoint</option>
+              </select>
+            </label>
+            <label class="field-group">
+              <span>Model</span>
+              <input id="set-model" type="text" placeholder="gemini-3.1-flash-lite-preview">
+            </label>
+            <label class="field-group" id="set-model-pick-wrap" hidden>
+              <span>Fetched Models</span>
+              <select id="set-model-select"></select>
+            </label>
+            <label class="field-group" id="set-key-wrap" hidden>
+              <span>API Key</span>
+              <input id="set-key" type="password" placeholder="Paste your free API key">
+            </label>
+            <label class="field-group" id="set-endpoint-wrap" hidden>
+              <span>Custom Endpoint URL</span>
+              <input id="set-endpoint" type="url" placeholder="https://api.example.com/v1/chat/completions">
+            </label>
+            <label class="field-group">
+              <span>Lyrics Translation Language</span>
+              <select id="set-lang">
+                <option value="English">English</option>
+                <option value="Hindi">Hindi</option>
+                <option value="Hinglish">Hinglish</option>
+                <option value="Spanish">Spanish</option>
+                <option value="Japanese">Japanese</option>
+                <option value="Korean">Korean</option>
+              </select>
+            </label>
+            <label class="field-group">
+              <span>Voice Wake Phrase</span>
+              <input id="set-wake-phrase" type="text" placeholder="hey opentune">
+            </label>
+            <label class="field-group">
+              <span>Microphone Input</span>
+              <select id="set-mic"><option value="">Auto (System Default)</option></select>
+            </label>
+            <div class="btn-row wrap">
+              <button type="button" id="set-fetch-models" class="secondary-btn compact">Fetch Models</button>
+              <button type="button" id="set-test-ai" class="secondary-btn compact">Test Connection</button>
+              <button type="button" id="set-save-ai" class="primary-btn compact">Save AI</button>
+            </div>
+            <div id="set-status" class="muted small"></div>
+            <div class="btn-row wrap">
+              <a class="pill-btn" href="https://console.groq.com/keys" target="_blank" rel="noopener">Free Groq Key</a>
+              <a class="pill-btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Free Gemini Key</a>
+              <a class="pill-btn" href="https://openrouter.ai/keys" target="_blank" rel="noopener">Free OpenRouter Key</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group-label" data-sgroup="storage">STORAGE &amp; DATA</div>
+        <div class="settings-group-card" data-sgroup="storage">
+          <div class="settings-row-head">
+            <span class="settings-icon-tile c-green">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
+            </span>
+            <div class="settings-row-text">
+              <strong>Backup and restore</strong>
+              <span class="muted small">Export or restore your library &amp; settings</span>
+            </div>
+          </div>
+          <div class="settings-inner btn-row wrap">
+            <button type="button" id="backup-export-btn" class="secondary-btn compact">Export (.json)</button>
+            <label class="secondary-btn compact" style="cursor:pointer;">Import Backup
               <input type="file" id="backup-import-input" accept="application/json" hidden>
             </label>
             <button type="button" id="clear-all-data-btn" class="secondary-btn compact">Clear History</button>
           </div>
         </div>
+
+        <div class="settings-group-label" data-sgroup="about">SYSTEM &amp; ABOUT</div>
+        <div class="settings-group-card" data-sgroup="about">
+          <div class="settings-row-head">
+            <span class="settings-icon-tile c-slate">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+            </span>
+            <div class="settings-row-text">
+              <strong>OpenTune Web</strong>
+              <span class="muted small">v3.1.28 • Android-matched UI &amp; Synced Lyrics</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Gemini / Hey Google Floating Voice Overlay -->
+  <!-- Voice Overlay -->
   <div id="voice-overlay" class="voice-overlay" hidden>
     <div class="voice-card" id="voice-card">
       <div class="voice-orb">
         <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
       </div>
       <div class="voice-copy">
-        <div id="voice-title" class="voice-title">OpenTune AI â€¢ Listening...</div>
+        <div id="voice-title" class="voice-title">OpenTune AI • Listening...</div>
         <div id="voice-text" class="voice-text">Yes? I'm listening...</div>
       </div>
       <button type="button" id="voice-close" class="icon-btn" aria-label="Close"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
@@ -486,7 +815,6 @@
   <div id="toast" class="toast" hidden></div>
   <div id="yt-audio-host" class="yt-audio-host" aria-hidden="true"></div>
   <audio id="audio-el" playsinline preload="auto"></audio>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
-
