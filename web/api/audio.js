@@ -44,7 +44,12 @@ async function resolveFromInnerTube(videoId) {
     ...(d?.streamingData?.formats || []),
   ].filter((f) => f?.url && String(f.mimeType || '').startsWith('audio/'));
   if (!formats.length) return null;
-  formats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  formats.sort((a, b) => {
+    const aMp4 = String(a.mimeType || '').includes('audio/mp4') ? 1 : 0;
+    const bMp4 = String(b.mimeType || '').includes('audio/mp4') ? 1 : 0;
+    if (aMp4 !== bMp4) return bMp4 - aMp4;
+    return (b.bitrate || 0) - (a.bitrate || 0);
+  });
   return { url: formats[0].url, mimeType: formats[0].mimeType || 'audio/mp4', source: 'youtube' };
 }
 
@@ -58,7 +63,12 @@ async function resolveFromPiped(videoId) {
       const d = await r.json();
       const streams = Array.isArray(d?.audioStreams) ? d.audioStreams : [];
       if (!streams.length) continue;
-      streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+      streams.sort((a, b) => {
+        const aMp4 = String(a.mimeType || '').includes('mp4') ? 1 : 0;
+        const bMp4 = String(b.mimeType || '').includes('mp4') ? 1 : 0;
+        if (aMp4 !== bMp4) return bMp4 - aMp4;
+        return (b.bitrate || 0) - (a.bitrate || 0);
+      });
       return { url: streams[0].url, mimeType: streams[0].mimeType || 'audio/mp4', source: 'piped' };
     } catch {}
   }
@@ -75,7 +85,12 @@ async function resolveFromInvidious(videoId) {
       const d = await r.json();
       const streams = (d?.adaptiveFormats || []).filter((f) => f?.url && String(f.type || '').startsWith('audio/'));
       if (!streams.length) continue;
-      streams.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+      streams.sort((a, b) => {
+        const aMp4 = String(a.type || '').includes('audio/mp4') ? 1 : 0;
+        const bMp4 = String(b.type || '').includes('audio/mp4') ? 1 : 0;
+        if (aMp4 !== bMp4) return bMp4 - aMp4;
+        return Number(b.bitrate || 0) - Number(a.bitrate || 0);
+      });
       return { url: streams[0].url, mimeType: streams[0].type || 'audio/mp4', source: 'invidious' };
     } catch {}
   }

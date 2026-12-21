@@ -670,12 +670,23 @@ export function PlayerProvider({ children }) {
           navigator.mediaSession.setPositionState({
             duration: Number(duration) || 0,
             playbackRate: stateRef.current.prefs.speed || 1,
-            position: Math.min(Number(duration) || 0, Math.max(0, Number(currentTime) || 0)),
+            position: Math.min(Number(duration) || 0, Math.max(0, Number(audioRef.current?.currentTime || 0))),
           });
         }
       } catch {}
     }
-  }, [isPlaying, currentTime, duration]);
+  }, [isPlaying, duration, currentTrack?.id]);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (!document.hidden && engineRef.current === 'audio' && audioRef.current) {
+        setCurrentTime(audioRef.current.currentTime || 0);
+        if (Number.isFinite(audioRef.current.duration)) setDuration(audioRef.current.duration);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const toggleLike = useCallback((track = currentTrack) => {
     if (!track?.id) return;
@@ -1292,7 +1303,7 @@ export function PlayerProvider({ children }) {
         playsInline
         preload="auto"
         onTimeUpdate={(e) => {
-          if (engineRef.current !== 'audio') return;
+          if (engineRef.current !== 'audio' || document.hidden) return;
           setCurrentTime(e.currentTarget.currentTime || 0);
           if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
         }}
