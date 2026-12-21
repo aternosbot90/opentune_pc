@@ -1,4 +1,4 @@
-/*
+﻿/*
  * OpenTune Project Original (2026)
  * Arturo254 (github.com/Arturo254)
  * Licensed Under GPL-3.0 | see git history for contributors
@@ -191,7 +191,7 @@ fun MusicVideoScreen(navController: NavController) {
             ) {
                 val vidId = activeVideo?.id
                 if (!vidId.isNullOrBlank()) {
-                    val embedUrl = "https://www.youtube.com/embed/$vidId?autoplay=1&rel=0&modestbranding=1&playsinline=1&fs=1&enablejsapi=1"
+                    val embedUrl = "https://www.youtube-nocookie.com/embed/$vidId?autoplay=1&rel=0&modestbranding=1&playsinline=1&fs=1&enablejsapi=1"
                     val headers = remember { mapOf("Referer" to "https://www.youtube.com/") }
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -354,3 +354,4 @@ fun MusicVideoScreen(navController: NavController) {
         }
     }
 }
+

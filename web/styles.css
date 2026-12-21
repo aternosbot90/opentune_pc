@@ -638,3 +638,13 @@ body.has-mini-player .fab-ai { bottom: calc(146px + var(--safe-bottom)); }
 }
 .player-bar-btn svg { width: 18px; height: 18px; }
 .queue-box { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+
+/* Android/Rustle visual parity */
+.np-art { animation: coverFloat 7s ease-in-out infinite; image-rendering: auto; }
+.player-card .np-art { width: min(310px, 78vw); border-radius: 24px; box-shadow: 0 22px 60px rgba(0,0,0,.6); }
+@keyframes coverFloat { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-5px) scale(1.015); } }
+.track-row img, .pick-art-wrap img, .hero-slide img, .np-art { object-position: center; }
+.settings-modal .sheet-card, #settings-modal .sheet-card { background: linear-gradient(180deg,#211719,#100b0c); }
+#settings-modal .glass-card { border-radius: 18px; background: rgba(255,255,255,.055); }
+.seek-slider { height: 5px; accent-color: var(--accent); }
+.seek-slider::-webkit-slider-thumb { width: 16px; height: 16px; }

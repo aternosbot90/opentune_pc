@@ -1,4 +1,4 @@
-/* OpenTune Web & iOS PWA Controller */
+﻿/* OpenTune Web & iOS PWA Controller */
 (() => {
   const STORAGE_KEYS = {
     ai: 'opentune_web_ai_cfg',
@@ -212,7 +212,7 @@
     el.innerHTML = state.recent.length
       ? state.recent.map((t, i) => `
         <div class="track-row" data-hist="${i}">
-          <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+          <img src="${esc(hiResThumb(t.thumbnail))}" alt="">
           <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
           <button type="button" class="primary-btn compact">Play</button>
         </div>`).join('')
@@ -264,6 +264,10 @@
     throw lastErr || new Error('Music API unreachable');
   }
 
+  function hiResThumb(url) { if (!url) return 'icon.png'; return String(url).replace(/=w\\d+-h\\d+[^&]*/g, '=w1000-h1000').replace(/w\\d+-h\\d+/g, 'w1000-h1000').replace(/s\\d+(-c)?/g, 's1000$1'); }
+
+  function normalizeTrack(t) { return t ? { ...t, thumbnail: hiResThumb(t.thumbnail) } : t; }
+
   async function searchSongs(query, filter = 'music_songs') {
     const type = filter === 'videos' ? 'video' : 'song';
     // 1. Primary: Vercel Serverless YouTube Music InnerTube API (zero CORS, real YT Music!)
@@ -274,7 +278,7 @@
       if (apiRes.ok) {
         const apiData = await apiRes.json();
         if (apiData?.ok && Array.isArray(apiData.items) && apiData.items.length > 0) {
-          return apiData.items;
+          return apiData.items.map(normalizeTrack);
         }
       }
     } catch {}
@@ -297,7 +301,7 @@
           };
         })
         .filter(t => t.id);
-      if (mapped.length > 0) return mapped;
+      if (mapped.length > 0) return mapped.map(normalizeTrack);
     } catch {}
 
     // 3. Always-online CORS-free fallback: iTunes Search API (works even locally without Vercel!)
@@ -518,7 +522,7 @@
       heroEl.innerHTML = heroItems.length
         ? heroItems.map((t, i) => `
           <div class="hero-slide" data-hero="${i}">
-            <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+            <img src="${esc(hiResThumb(t.thumbnail))}" alt="">
             <div class="hero-slide-overlay">
               <div class="hero-slide-title">${esc(t.title)}</div>
               <div class="hero-slide-artist">${esc(t.artist || '')}</div>
@@ -538,7 +542,7 @@
       ? items.map((t, i) => `
         <div class="pick-card" data-pick="${i}">
           <div class="pick-art-wrap">
-            <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+            <img src="${esc(hiResThumb(t.thumbnail))}" alt="">
             <span class="pick-play-badge">${playSvg}</span>
           </div>
           <div class="pick-title">${esc(t.title)}</div>
@@ -557,7 +561,7 @@
       trendEl.innerHTML = trendItems.length
         ? trendItems.map((t, i) => `
           <div class="track-row" data-trend="${i}">
-            <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+            <img src="${esc(hiResThumb(t.thumbnail))}" alt="">
             <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
             <button type="button" class="icon-btn" data-trend-dl="${i}" aria-label="Download">${dlSvg}</button>
           </div>`).join('')
@@ -620,7 +624,7 @@
       document.getElementById('pl-detail-title').textContent = pl.name;
       document.getElementById('pl-detail-tracks').innerHTML = pl.tracks.map((t, ti) => `
         <div class="track-row" data-pl-t="${ti}">
-          <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+          <img src="${esc(hiResThumb(t.thumbnail))}" alt="">
           <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
           <button type="button" class="icon-btn" data-dl-t="${ti}" aria-label="Download"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg></button>
         </div>`).join('');
@@ -808,10 +812,10 @@
       return;
     }
     if (navigator.onLine === false) {
-      const msg = 'Offline mode — try pause, resume, next, volume 50, shuffle, or play my playlist.';
+      const msg = 'Offline mode â€” try pause, resume, next, volume 50, shuffle, or play my playlist.';
       state.messages.push({ role: 'assistant', content: msg });
       renderChat();
-      showVoice('OpenTune AI • Offline', msg, 3000);
+      showVoice('OpenTune AI â€¢ Offline', msg, 3000);
       return;
     }
     try {
@@ -824,7 +828,7 @@
       state.messages.push({ role: 'assistant', content: reply, playlistTitle: p?.playlistTitle || '', tracks: p?.tracks || [] });
       // Keep listening after conversational replies so user can talk back-and-forth without saying wake phrase!
       awaitUntil = Date.now() + 20000;
-      showVoice('OpenTune AI • Listening...', reply, 21000);
+      showVoice('OpenTune AI â€¢ Listening...', reply, 21000);
       speak(reply);
     } catch (e) {
       awaitUntil = 0;
@@ -849,7 +853,7 @@
         <div>${esc(m.content)}</div>
         ${m.tracks?.length ? `<div class="stack">
           <div class="section-head"><span class="small muted">${esc(m.playlistTitle || 'Suggested Tracks')}</span><button type="button" class="pill-btn" data-save-msg="${idx}">Save Playlist</button></div>
-          ${m.tracks.map((t, ti) => `<div class="track-row"><div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist)}${t.reason ? ' • ' + esc(t.reason) : ''}</div></div><button type="button" class="primary-btn compact" data-play-msg="${idx}:${ti}">Play</button></div>`).join('')}
+          ${m.tracks.map((t, ti) => `<div class="track-row"><div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist)}${t.reason ? ' â€¢ ' + esc(t.reason) : ''}</div></div><button type="button" class="primary-btn compact" data-play-msg="${idx}:${ti}">Play</button></div>`).join('')}
         </div>` : ''}
       </div>`).join('');
     el.querySelectorAll('[data-play-msg]').forEach(b => b.addEventListener('click', async () => {
@@ -877,8 +881,8 @@
   function syncLyricsNowBanner() {
     const t = state.currentTrack;
     if (!t) return;
-    document.getElementById('ai-lyrics-now').textContent = `Now Playing: ${t.title} — ${t.artist || ''}`;
-    document.getElementById('ai-dj-now').textContent = `Mixing from: ${t.title} — ${t.artist || ''}`;
+    document.getElementById('ai-lyrics-now').textContent = `Now Playing: ${t.title} â€” ${t.artist || ''}`;
+    document.getElementById('ai-dj-now').textContent = `Mixing from: ${t.title} â€” ${t.artist || ''}`;
     if (!document.getElementById('ai-lyrics-title').value) document.getElementById('ai-lyrics-title').value = t.title;
     if (!document.getElementById('ai-lyrics-artist').value) document.getElementById('ai-lyrics-artist').value = t.artist || '';
   }
@@ -897,16 +901,16 @@
         const low = txt.toLowerCase();
         if (!txt) continue;
         if (!ev.results[i].isFinal) {
-          if (Date.now() < awaitUntil) showVoice('OpenTune AI • Listening...', txt, 9000);
-          else if (low.includes(phrase) || low.includes('hey open tune')) { duck(); showVoice('OpenTune AI • Listening...', "Yes? I'm listening...", 9500); }
+          if (Date.now() < awaitUntil) showVoice('OpenTune AI â€¢ Listening...', txt, 9000);
+          else if (low.includes(phrase) || low.includes('hey open tune')) { duck(); showVoice('OpenTune AI â€¢ Listening...', "Yes? I'm listening...", 9500); }
           continue;
         }
-        if (Date.now() < awaitUntil) { awaitUntil = 0; showVoice('OpenTune AI • Thinking...', txt, 3000); handleChat(txt); continue; }
+        if (Date.now() < awaitUntil) { awaitUntil = 0; showVoice('OpenTune AI â€¢ Thinking...', txt, 3000); handleChat(txt); continue; }
         const matched = low.includes(phrase) ? phrase : (low.includes('hey open tune') ? 'hey open tune' : '');
         if (matched) {
           const after = low.slice(low.indexOf(matched) + matched.length).replace(/^[,.\s!?]+/, '').trim();
-          if (after) { duck(); showVoice('OpenTune AI • Thinking...', after, 3000); handleChat(after); }
-          else { awaitUntil = Date.now() + 9000; duck(); showVoice('OpenTune AI • Listening...', "Yes? I'm listening...", 9500); speak('Yes?'); }
+          if (after) { duck(); showVoice('OpenTune AI â€¢ Thinking...', after, 3000); handleChat(after); }
+          else { awaitUntil = Date.now() + 9000; duck(); showVoice('OpenTune AI â€¢ Listening...', "Yes? I'm listening...", 9500); speak('Yes?'); }
         }
       }
     };
@@ -919,10 +923,10 @@
     const rec = new SpeechRec();
     rec.lang = 'en-IN';
     duck();
-    showVoice('OpenTune AI • Listening...', 'Speak your command...', 9000);
+    showVoice('OpenTune AI â€¢ Listening...', 'Speak your command...', 9000);
     rec.onresult = (ev) => {
       const txt = String(ev.results[0]?.[0]?.transcript || '').trim();
-      if (txt) { showVoice('OpenTune AI • Thinking...', txt, 2500); handleChat(txt); }
+      if (txt) { showVoice('OpenTune AI â€¢ Thinking...', txt, 2500); handleChat(txt); }
     };
     rec.onend = restoreDuck;
     try { rec.start(); } catch { restoreDuck(); }
@@ -941,7 +945,7 @@
     document.getElementById('set-wake-phrase').value = c.wakePhrase || 'hey opentune';
     document.getElementById('set-key-wrap').hidden = c.provider === 'pollinations';
     document.getElementById('set-endpoint-wrap').hidden = c.provider !== 'custom';
-    document.getElementById('ai-badge').textContent = c.provider === 'pollinations' ? 'Free Cloud • No Key' : `${c.provider.toUpperCase()} • ${c.model}`;
+    document.getElementById('ai-badge').textContent = c.provider === 'pollinations' ? 'Free Cloud â€¢ No Key' : `${c.provider.toUpperCase()} â€¢ ${c.model}`;
     document.getElementById('wake-toggle-btn').textContent = c.wakeEnabled ? 'Wake On' : 'Wake Off';
     document.getElementById('wake-toggle-btn').classList.toggle('active', c.wakeEnabled);
     document.getElementById('tts-toggle-btn').textContent = c.voiceReplies ? 'Voice On' : 'Voice Off';
@@ -970,7 +974,7 @@
       out.innerHTML = items.map((t, i) => `
         <div class="track-row" data-sr="${i}">
           <img src="${esc(t.thumbnail)}" alt="">
-          <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist)} • ${fmtTime(t.duration)}</div></div>
+          <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist)} â€¢ ${fmtTime(t.duration)}</div></div>
           <button type="button" class="primary-btn compact">Play</button>
         </div>`).join('');
       out.querySelectorAll('[data-sr]').forEach(row => row.addEventListener('click', () => {
@@ -1059,7 +1063,7 @@
       qBox.innerHTML = state.queue.length
         ? state.queue.map((t, i) => `
           <div class="track-row" data-q-idx="${i}" style="${i === state.queueIndex ? 'border-color:var(--accent);' : ''}">
-            <img src="${esc(t.thumbnail || 'icon.png')}" alt="">
+            <img src="${esc(hiResThumb(t.thumbnail))}" alt="">
             <div class="track-info"><div class="track-title">${esc(t.title)}</div><div class="track-sub">${esc(t.artist || '')}</div></div>
           </div>`).join('')
         : `<div class="muted small">Queue is empty.</div>`;
@@ -1151,7 +1155,7 @@
       body = await fetchLyrics(title, artist);
       document.getElementById('ai-lyrics-body').value = body;
     }
-    if (!body) { out.innerHTML = `<div class="muted small">No lyrics found — paste lyrics above.</div>`; return; }
+    if (!body) { out.innerHTML = `<div class="muted small">No lyrics found â€” paste lyrics above.</div>`; return; }
     try {
       const lang = state.aiConfig.translateLanguage || 'English';
       const raw = await callAi([
@@ -1256,7 +1260,7 @@
   document.getElementById('voice-close').addEventListener('click', () => { document.getElementById('voice-overlay').hidden = true; restoreDuck(); });
 
   // Account, Spotify Import, Speed, Backup & History Events
-  document.getElementById('open-notif-btn')?.addEventListener('click', () => toast('OpenTune Web v3 — Rustle UI, AI & Direct Videos!'));
+  document.getElementById('open-notif-btn')?.addEventListener('click', () => toast('OpenTune Web v3 â€” Rustle UI, AI & Direct Videos!'));
   document.getElementById('spotify-import-open-btn')?.addEventListener('click', () => {
     syncSettingsUi();
     document.getElementById('settings-modal').hidden = false;
@@ -1280,7 +1284,7 @@
       });
       const data = await res.json();
       if (!data?.ok || !Array.isArray(data.playlists) || data.playlists.length === 0) {
-        return toast(cookie ? 'No playlists returned — check cookie.' : 'Paste your YT Music cookie first.');
+        return toast(cookie ? 'No playlists returned â€” check cookie.' : 'Paste your YT Music cookie first.');
       }
       let added = 0;
       for (const pl of data.playlists.slice(0, 8)) {
@@ -1427,3 +1431,6 @@
   renderChat();
   if (state.aiConfig.wakeEnabled) startWakeWord();
 })();
+
+
+

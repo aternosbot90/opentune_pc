@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body data-theme="rustle">
   <div class="ambient-bg" aria-hidden="true">
@@ -61,7 +61,7 @@
         <div id="ios-install-banner" class="glass-card install-banner" hidden>
           <div>
             <strong>Install OpenTune on iPhone / iPad</strong>
-            <p class="muted">Tap <strong>Share</strong> → <strong>Add to Home Screen</strong> for full-screen app mode.</p>
+            <p class="muted">Tap <strong>Share</strong> â†’ <strong>Add to Home Screen</strong> for full-screen app mode.</p>
           </div>
           <button type="button" id="dismiss-install-btn" class="pill-btn">Got it</button>
         </div>
@@ -166,7 +166,7 @@
         <div class="ai-top-row">
           <div>
             <h2 style="margin:0;">OpenTune AI</h2>
-            <span id="ai-badge" class="muted small">Free Cloud • No Key</span>
+            <span id="ai-badge" class="muted small">Free Cloud â€¢ No Key</span>
           </div>
           <div class="btn-row">
             <button type="button" id="wake-toggle-btn" class="pill-btn active">Wake On</button>
@@ -213,7 +213,7 @@
             <div id="ai-lyrics-now" class="muted small">Auto-detects the currently playing song.</div>
             <input id="ai-lyrics-title" type="text" placeholder="Song title (auto-detected)">
             <input id="ai-lyrics-artist" type="text" placeholder="Artist">
-            <textarea id="ai-lyrics-body" rows="4" placeholder="Lyrics (optional — auto-fetched from LRCLIB / Lyrics.ovh)"></textarea>
+            <textarea id="ai-lyrics-body" rows="4" placeholder="Lyrics (optional â€” auto-fetched from LRCLIB / Lyrics.ovh)"></textarea>
             <div class="btn-row wrap">
               <button type="button" class="secondary-btn compact" data-lyrics-mode="explain">Explain</button>
               <button type="button" class="secondary-btn compact" data-lyrics-mode="translate">Translate</button>
@@ -395,9 +395,9 @@
           <label class="field-group">
             <span>AI Provider</span>
             <select id="set-provider">
-              <option value="pollinations">Pollinations AI (Free • No Key)</option>
+              <option value="pollinations">Pollinations AI (Free â€¢ No Key)</option>
               <option value="gemini">Google Gemini (Free Tier)</option>
-              <option value="groq">Groq (Free Tier • Fast)</option>
+              <option value="groq">Groq (Free Tier â€¢ Fast)</option>
               <option value="openrouter">OpenRouter (Free Models)</option>
               <option value="custom">Custom OpenAI Endpoint</option>
             </select>
@@ -476,7 +476,7 @@
         <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
       </div>
       <div class="voice-copy">
-        <div id="voice-title" class="voice-title">OpenTune AI • Listening...</div>
+        <div id="voice-title" class="voice-title">OpenTune AI â€¢ Listening...</div>
         <div id="voice-text" class="voice-text">Yes? I'm listening...</div>
       </div>
       <button type="button" id="voice-close" class="icon-btn" aria-label="Close"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
@@ -486,6 +486,7 @@
   <div id="toast" class="toast" hidden></div>
   <div id="yt-audio-host" class="yt-audio-host" aria-hidden="true"></div>
   <audio id="audio-el" playsinline preload="auto"></audio>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
+
