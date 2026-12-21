@@ -10,6 +10,12 @@ function localApiPlugin() {
   return {
     name: 'opentune-local-api',
     configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url === '/branding' || req.url === '/branding/') req.url = '/branding/index.html';
+        else if (req.url === '/branding/privacy' || req.url === '/privacy') req.url = '/branding/privacy.html';
+        else if (req.url === '/branding/terms' || req.url === '/terms') req.url = '/branding/terms.html';
+        next();
+      });
       server.middlewares.use(async (req, res, next) => {
         if (!req.url || !req.url.startsWith('/api/')) return next();
         const urlObj = new URL(req.url, 'http://localhost');

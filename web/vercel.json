@@ -2,7 +2,15 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "cleanUrls": true,
+  "trailingSlash": false,
   "rewrites": [
+    { "source": "/branding", "destination": "/branding/index.html" },
+    { "source": "/branding/", "destination": "/branding/index.html" },
+    { "source": "/branding/privacy", "destination": "/branding/privacy.html" },
+    { "source": "/branding/terms", "destination": "/branding/terms.html" },
+    { "source": "/privacy", "destination": "/branding/privacy.html" },
+    { "source": "/terms", "destination": "/branding/terms.html" },
     {
       "source": "/((?!api/|assets/|branding/|manifest\\.json|sw\\.js|icon\\.png).*)",
       "destination": "/index.html"
