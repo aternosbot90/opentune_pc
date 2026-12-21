@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Download, Heart, History, ListMusic, Music2, User, X } from 'lucide-react';
+import { Disc3, Download, History, ListMusic, Music2, Play, Trash2, User } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import ArtImage from '../components/ArtImage';
+import PlaylistCollage from '../components/PlaylistCollage';
 
 const FILTERS = [
   { id: 'all', label: 'All', Icon: ListMusic },
@@ -22,7 +23,6 @@ export default function LibraryView() {
     deletePlaylist,
     downloadTrack,
     importSpotify,
-    setActiveView,
     setSettingsOpen,
     toast,
   } = usePlayer();
@@ -30,13 +30,6 @@ export default function LibraryView() {
   const [filter, setFilter] = useState('all');
   const [detailPl, setDetailPl] = useState(null);
   const [spInput, setSpInput] = useState('');
-
-  const heading =
-    filter === 'all' ? 'Your Library'
-      : filter === 'playlists' ? 'Playlists'
-      : filter === 'songs' ? 'Songs'
-      : filter === 'artists' ? 'Artists'
-      : 'Spotify Import';
 
   const combinedSongs = [...liked, ...recent].filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i);
   const artistCounts = {};
@@ -75,7 +68,7 @@ export default function LibraryView() {
       </div>
 
       <div className="section-head">
-        <h2>{heading}</h2>
+        <h2>{detailPl ? detailPl.name : 'Your Library'}</h2>
         <div className="btn-row">
           <button type="button" className="pill-btn" onClick={() => setSettingsOpen(true)}>Import</button>
           <button
@@ -88,100 +81,11 @@ export default function LibraryView() {
         </div>
       </div>
 
-      {filter === 'all' && (
-        <div className="library-mix-grid">
-          <motion.div
-            className="lib-tile liked"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => (liked.length ? setDetailPl({ name: 'Liked Music', tracks: liked }) : toast('Tap the heart icon on any song to like it'))}
-          >
-            <div className="lib-tile-icon"><Heart size={20} fill="currentColor" /></div>
-            <div className="lib-tile-title">Liked Music</div>
-            <div className="lib-tile-sub">{liked.length} songs</div>
-          </motion.div>
-          <motion.div className="lib-tile history" whileTap={{ scale: 0.96 }} onClick={() => setActiveView('history')}>
-            <div className="lib-tile-icon"><History size={20} /></div>
-            <div className="lib-tile-title">Recent History</div>
-            <div className="lib-tile-sub">{recent.length} songs</div>
-          </motion.div>
-        </div>
-      )}
-
-      {(filter === 'all' || filter === 'playlists') && (
-        <div className="playlist-list">
-          {playlists.length > 0 ? playlists.map((p, i) => (
-            <div key={p.id} className="track-row">
-              {p.tracks?.[0] && <ArtImage src={p.tracks[0].thumbnail} fallback={p.tracks[0].rawThumbnail} alt={p.name} />}
-              <div className="track-info" onClick={() => setDetailPl(p)}>
-                <div className="track-title">{p.name}</div>
-                <div className="track-sub">{p.tracks.length} songs</div>
-              </div>
-              <button
-                type="button"
-                className="primary-btn compact"
-                onClick={(e) => { e.stopPropagation(); if (p.tracks?.length) playTrack(p.tracks[0], p.tracks, 0); }}
-              >
-                Play
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Delete"
-                onClick={(e) => { e.stopPropagation(); deletePlaylist(i); }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-          )) : (
-            <div className="glass-card muted small">No playlists yet. Create one or import from YouTube Music / Spotify.</div>
-          )}
-        </div>
-      )}
-
-      {filter === 'songs' && (
-        <div className="track-list">
-          {combinedSongs.length > 0 ? combinedSongs.map((t, i) => (
-            <div key={t.id} className="track-row" onClick={() => playTrack(t, combinedSongs, i)}>
-              <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
-              <div className="track-info">
-                <div className="track-title">{t.title}</div>
-                <div className="track-sub">{t.artist || ''}</div>
-              </div>
-              <button type="button" className="icon-btn" aria-label="Download" onClick={(e) => { e.stopPropagation(); downloadTrack(t); }}>
-                <Download size={18} />
-              </button>
-            </div>
-          )) : <div className="glass-card muted small">No saved songs yet.</div>}
-        </div>
-      )}
-
-      {filter === 'artists' && (
-        <div className="track-list">
-          {topArtists.length > 0 ? topArtists.map(([name, c]) => (
-            <div key={name} className="track-row">
-              <div className="track-info">
-                <div className="track-title">{name}</div>
-                <div className="track-sub">{c} track{c === 1 ? '' : 's'}</div>
-              </div>
-            </div>
-          )) : <div className="glass-card muted small">Play some tracks to see your artists here.</div>}
-        </div>
-      )}
-
-      {filter === 'spotify' && (
-        <div className="glass-card stack">
-          <strong>Import any public Spotify playlist</strong>
-          <span className="muted small">Paste a Spotify playlist URL or name to bring its songs into OpenTune.</span>
-          <input type="url" placeholder="https://open.spotify.com/playlist/..." value={spInput} onChange={(e) => setSpInput(e.target.value)} />
-          <button type="button" className="primary-btn compact" onClick={() => importSpotify(spInput)}>Import Playlist</button>
-        </div>
-      )}
-
-      {detailPl && (
+      {detailPl ? (
         <motion.div className="glass-card stack" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
           <div className="section-head">
             <div>
-              <h3>{detailPl.name}</h3>
+              <strong>{detailPl.name}</strong>
               <div className="muted small">{detailPl.tracks.length} songs</div>
             </div>
             <div className="btn-row">
@@ -190,9 +94,9 @@ export default function LibraryView() {
                 className="primary-btn compact"
                 onClick={() => detailPl.tracks.length && playTrack(detailPl.tracks[0], detailPl.tracks, 0)}
               >
-                Play All
+                <Play size={14} fill="currentColor" /> Play All
               </button>
-              <button type="button" className="secondary-btn compact" onClick={() => setDetailPl(null)}>Close</button>
+              <button type="button" className="secondary-btn compact" onClick={() => setDetailPl(null)}>Back</button>
             </div>
           </div>
           <div className="track-list">
@@ -210,6 +114,115 @@ export default function LibraryView() {
             ))}
           </div>
         </motion.div>
+      ) : (
+        <>
+          {(filter === 'all' || filter === 'playlists') && (
+            <div className="android-pl-list">
+              {playlists.map((p, i) => (
+                <motion.div
+                  key={p.id}
+                  className="android-pl-card"
+                  whileTap={{ scale: 0.985 }}
+                  onClick={() => setDetailPl(p)}
+                >
+                  <PlaylistCollage tracks={p.tracks} size={62} />
+                  <div className="track-info">
+                    <div className="android-pl-title">{p.name}</div>
+                    <div className="android-pl-sub">{p.tracks.length} songs</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Play playlist"
+                    onClick={(e) => { e.stopPropagation(); if (p.tracks?.length) playTrack(p.tracks[0], p.tracks, 0); }}
+                  >
+                    <Play size={18} fill="currentColor" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Delete playlist"
+                    onClick={(e) => { e.stopPropagation(); deletePlaylist(i); }}
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                </motion.div>
+              ))}
+
+              {/* Liked Songs card matching Android LibraryMixScreen */}
+              <motion.div
+                className="android-pl-card"
+                whileTap={{ scale: 0.985 }}
+                onClick={() => (liked.length ? setDetailPl({ name: 'Liked Songs', tracks: liked }) : toast('Tap the heart icon on any song to like it'))}
+              >
+                <PlaylistCollage tracks={liked} isLiked size={62} />
+                <div className="track-info">
+                  <div className="android-pl-title">Liked Songs</div>
+                  <div className="android-pl-sub">{liked.length} songs</div>
+                </div>
+              </motion.div>
+
+              {filter === 'all' && (
+                <motion.div
+                  className="android-pl-card"
+                  whileTap={{ scale: 0.985 }}
+                  onClick={() => (recent.length ? setDetailPl({ name: 'Recent History', tracks: recent }) : toast('No listening history yet'))}
+                >
+                  {recent.length >= 4 ? (
+                    <PlaylistCollage tracks={recent} size={62} />
+                  ) : (
+                    <div className="pl-collage empty" style={{ width: 62, height: 62 }}>
+                      <History size={24} />
+                    </div>
+                  )}
+                  <div className="track-info">
+                    <div className="android-pl-title">Recent History</div>
+                    <div className="android-pl-sub">{recent.length} songs</div>
+                  </div>
+                </motion.div>
+              )}
+            </div>
+          )}
+
+          {filter === 'songs' && (
+            <div className="track-list">
+              {combinedSongs.length > 0 ? combinedSongs.map((t, i) => (
+                <div key={t.id} className="track-row" onClick={() => playTrack(t, combinedSongs, i)}>
+                  <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
+                  <div className="track-info">
+                    <div className="track-title">{t.title}</div>
+                    <div className="track-sub">{t.artist || ''}</div>
+                  </div>
+                  <button type="button" className="icon-btn" aria-label="Download" onClick={(e) => { e.stopPropagation(); downloadTrack(t); }}>
+                    <Download size={18} />
+                  </button>
+                </div>
+              )) : <div className="glass-card muted small">No saved songs yet.</div>}
+            </div>
+          )}
+
+          {filter === 'artists' && (
+            <div className="track-list">
+              {topArtists.length > 0 ? topArtists.map(([name, c]) => (
+                <div key={name} className="track-row">
+                  <div className="track-info">
+                    <div className="track-title">{name}</div>
+                    <div className="track-sub">{c} track{c === 1 ? '' : 's'}</div>
+                  </div>
+                </div>
+              )) : <div className="glass-card muted small">Play some tracks to see your artists here.</div>}
+            </div>
+          )}
+
+          {filter === 'spotify' && (
+            <div className="glass-card stack">
+              <strong>Import any public Spotify playlist</strong>
+              <span className="muted small">Paste a Spotify playlist URL or name to bring its songs into OpenTune.</span>
+              <input type="url" placeholder="https://open.spotify.com/playlist/..." value={spInput} onChange={(e) => setSpInput(e.target.value)} />
+              <button type="button" className="primary-btn compact" onClick={() => importSpotify(spInput)}>Import Playlist</button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

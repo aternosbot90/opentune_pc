@@ -5,6 +5,7 @@ import { usePlayer } from '../context/PlayerContext';
 import { HOME_CHIPS, STORAGE_KEYS } from '../lib/constants';
 import { fmtTime } from '../lib/media';
 import ArtImage from '../components/ArtImage';
+import PlaylistCollage from '../components/PlaylistCollage';
 
 export default function HomeView() {
   const {
@@ -197,17 +198,17 @@ export default function HomeView() {
           <button type="button" className="pill-btn" onClick={() => setSettingsOpen(true)}>Import</button>
         </div>
       </div>
-      <div className="playlist-list">
+      <div className="android-pl-list">
         {playlists.length > 0 ? playlists.map((p) => (
           <div
             key={p.id}
-            className="track-row"
+            className="android-pl-card"
             onClick={() => p.tracks?.length && playTrack(p.tracks[0], p.tracks, 0)}
           >
-            {p.tracks?.[0] && <ArtImage src={p.tracks[0].thumbnail} fallback={p.tracks[0].rawThumbnail} alt={p.name} />}
+            <PlaylistCollage tracks={p.tracks} size={56} />
             <div className="track-info">
-              <div className="track-title">{p.name}</div>
-              <div className="track-sub">{p.tracks.length} songs</div>
+              <div className="android-pl-title">{p.name}</div>
+              <div className="android-pl-sub">{p.tracks.length} songs</div>
             </div>
             <button type="button" className="primary-btn compact">Play</button>
           </div>

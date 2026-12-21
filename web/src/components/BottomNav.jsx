@@ -1,12 +1,12 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { Home, ListMusic, Search, Sparkles, Video } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Compass, LayoutGrid, Search, Sparkles, Video } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
 const NAV_ITEMS = [
-  { id: 'home', label: 'Home', Icon: Home },
+  { id: 'home', label: 'Home', Icon: Compass },
   { id: 'search', label: 'Search', Icon: Search },
-  { id: 'library', label: 'Library', Icon: ListMusic },
+  { id: 'library', label: 'Library', Icon: LayoutGrid },
   { id: 'video', label: 'Video', Icon: Video },
   { id: 'ai', label: 'AI', Icon: Sparkles },
 ];
@@ -19,11 +19,13 @@ export default function BottomNav() {
       {NAV_ITEMS.map(({ id, label, Icon }) => {
         const active = activeView === id;
         return (
-          <button
+          <motion.button
             key={id}
             type="button"
+            layout
             className={`nav-btn ${active ? 'active' : ''}`}
             onClick={() => setActiveView(id)}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
           >
             {active && (
               <motion.span
@@ -32,9 +34,22 @@ export default function BottomNav() {
                 transition={{ type: 'spring', stiffness: 420, damping: 32 }}
               />
             )}
-            <Icon size={20} strokeWidth={active ? 2.4 : 2} />
-            <span>{label}</span>
-          </button>
+            <Icon size={20} strokeWidth={active ? 2.3 : 1.9} />
+            <AnimatePresence initial={false}>
+              {active && (
+                <motion.span
+                  key="label"
+                  className="nav-label"
+                  initial={{ opacity: 0, width: 0 }}
+                  animate={{ opacity: 1, width: 'auto' }}
+                  exit={{ opacity: 0, width: 0 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  {label}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </motion.button>
         );
       })}
     </nav>

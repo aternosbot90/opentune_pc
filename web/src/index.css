@@ -434,34 +434,40 @@ select option { background: #1d1517; color: #f7f0f1; }
 }
 .mini-cookie-play.playing { border-radius: 999px; }
 
-/* Bottom Nav Pill */
+/* Bottom Nav Pill matching Android FloatingNavigationToolbar */
 .bottom-nav {
   position: fixed;
   left: 50%; transform: translateX(-50%);
   bottom: calc(12px + var(--safe-bottom));
-  width: min(744px, calc(100% - 20px));
-  display: grid; grid-template-columns: repeat(5, 1fr);
-  padding: 6px; border-radius: 999px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 999px;
   background: var(--surface-strong);
   border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(26px);
   -webkit-backdrop-filter: blur(26px);
   z-index: 45;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
 }
 .nav-btn {
   position: relative; border: none; background: transparent; color: var(--muted);
-  border-radius: 999px; padding: 9px 4px;
-  font: inherit; font-size: 0.74rem; font-weight: 700;
+  border-radius: 999px; padding: 10px 14px;
+  font: inherit; font-size: 0.84rem; font-weight: 700;
   cursor: pointer;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 7px;
   z-index: 0;
+  white-space: nowrap;
 }
+.nav-label { display: inline-block; overflow: hidden; }
 .nav-active-pill {
   position: absolute; inset: 0; border-radius: 999px;
-  background: var(--accent-soft); z-index: -1;
+  background: rgba(250, 45, 72, 0.24); z-index: -1;
 }
-.nav-btn.active { color: var(--accent-2); }
+.nav-btn.active { color: #ffd9df; padding: 10px 18px; }
 
 /* Floating AI Button */
 .fab-ai {
@@ -734,6 +740,84 @@ body[data-player-style="v2"] .ctrl-btn.small-sq { display: none; }
   font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer;
 }
 .player-bar-btn.active { background: #fff; color: #120d0e; border-color: transparent; }
+
+/* Android Library Playlist Cards + 2x2 Collage (Items.kt / LibraryMixScreen) */
+.android-pl-list { display: flex; flex-direction: column; gap: 10px; }
+.android-pl-card {
+  display: flex; align-items: center; gap: 14px;
+  background: rgba(25, 18, 20, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 22px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.android-pl-card:hover { background: rgba(34, 24, 27, 0.94); }
+.android-pl-title { font-size: 0.96rem; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.android-pl-sub { font-size: 0.82rem; color: var(--muted); margin-top: 3px; }
+
+.pl-collage {
+  display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr);
+  border-radius: 14px; overflow: hidden; flex-shrink: 0; background: #261c1e;
+}
+.pl-collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-collage.single, .pl-collage.empty {
+  display: flex; align-items: center; justify-content: center; color: #f4b8c0;
+}
+
+/* Android Settings Screen (SettingsScreen.kt + SettingsLayout.kt) */
+.sheet-card.android-settings-sheet {
+  width: min(520px, 100%);
+  height: 100%;
+  max-height: 100dvh;
+  border-radius: 0;
+  border: none;
+  padding: calc(10px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
+  background: linear-gradient(180deg, #1b1214 0%, #110b0d 38%, #0e090a 100%);
+}
+@media (min-width: 560px) {
+  .sheet-card.android-settings-sheet { height: min(860px, 94dvh); border-radius: 30px; border: 1px solid var(--border); }
+}
+.android-settings-topbar {
+  display: flex; align-items: center; gap: 10px; padding: 4px 0 8px; flex-shrink: 0;
+}
+.android-settings-title { flex: 1; margin: 0; font-size: 1.28rem; font-weight: 700; }
+.settings-inline-search {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+  background: rgba(255, 255, 255, 0.07); border-radius: 999px; padding: 4px 10px;
+}
+.settings-inline-search input {
+  flex: 1; background: none; border: none; padding: 6px 4px; font-size: 0.92rem;
+}
+.android-sgroup-wrap { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.android-sgroup-label {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em;
+  color: rgba(247, 240, 241, 0.56); padding: 4px 6px 0;
+}
+.android-sgroup-card {
+  background: rgba(30, 22, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 22px;
+  overflow: hidden;
+}
+.android-sgroup-card.pad { padding: 16px; }
+.android-srow {
+  width: 100%; border: none; background: transparent; color: var(--text);
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px; cursor: pointer; text-align: left; font: inherit;
+  transition: background 0.15s ease;
+}
+.android-srow + .android-srow { border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.android-srow:hover { background: rgba(255, 255, 255, 0.05); }
+.android-srow-icon {
+  width: 40px; height: 40px; border-radius: 13px;
+  background: rgba(250, 45, 72, 0.15); color: #f6b8c2;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.android-srow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.android-srow-text strong { font-size: 0.96rem; font-weight: 600; }
+.android-srow-text span { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.android-srow-chev { color: rgba(247, 240, 241, 0.45); flex-shrink: 0; }
 
 /* Settings */
 .settings-sheet-card { max-height: 92dvh; padding-bottom: calc(20px + var(--safe-bottom)); }
