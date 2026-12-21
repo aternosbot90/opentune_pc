@@ -3,10 +3,23 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, ExternalLink, LogIn, User, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
+function loadGsiScript() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Could not load Google Sign-In SDK'));
+    document.head.appendChild(s);
+  });
+}
+
 export default function LoginModal() {
   const {
     loginOpen,
     setLoginOpen,
+    loginWithGoogleToken,
     loginWithHandle,
     loginWithCookie,
     saveAccount,
@@ -16,11 +29,46 @@ export default function LoginModal() {
 
   const [mode, setMode] = useState('youtube'); // 'youtube' | 'google'
   const [handle, setHandle] = useState('');
+  const [clientId, setClientId] = useState(
+    () => import.meta.env.VITE_GOOGLE_CLIENT_ID || localStorage.getItem('opentune_web_google_client_id') || ''
+  );
+  const [showOauthConfig, setShowOauthConfig] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [cookie, setCookie] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const triggerRealGoogleLogin = async () => {
+    const cid = clientId.trim();
+    if (!cid) {
+      setShowOauthConfig(true);
+      toast('Enter your Google OAuth Client ID once to enable 1-tap Google Login');
+      return;
+    }
+    localStorage.setItem('opentune_web_google_client_id', cid);
+    setLoading(true);
+    try {
+      await loadGsiScript();
+      const tokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: cid,
+        scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
+        callback: async (resp) => {
+          setLoading(false);
+          if (resp?.access_token) {
+            const r = await loginWithGoogleToken(resp.access_token);
+            if (r?.ok) setLoginOpen(false);
+          } else {
+            toast(resp?.error_description || 'Google sign in cancelled');
+          }
+        },
+      });
+      tokenClient.requestAccessToken({ prompt: 'select_account' });
+    } catch (e) {
+      setLoading(false);
+      toast(e.message);
+    }
+  };
 
   const openGooglePopup = () => {
     const w = 480;
@@ -37,7 +85,7 @@ export default function LoginModal() {
   const handleYouTubeSignIn = async (e) => {
     e.preventDefault();
     if (!handle.trim() && !cookie.trim()) {
-      return toast('Enter your YouTube @handle or name');
+      return toast('Enter your YouTube @handle or use Google Sign-In');
     }
     setLoading(true);
     try {
@@ -88,7 +136,7 @@ export default function LoginModal() {
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '1.12rem' }}>Sign in to OpenTune</h3>
-                  <div className="muted small">YouTube Music &amp; Profile Sync</div>
+                  <div className="muted small">Google &amp; YouTube Music</div>
                 </div>
               </div>
               <button type="button" className="icon-btn tiny" aria-label="Close" onClick={() => setLoginOpen(false)}>
@@ -99,7 +147,7 @@ export default function LoginModal() {
             <div className="pill-tab-bar" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
               <button type="button" className={`ai-tab ${mode === 'youtube' ? 'active' : ''}`} onClick={() => setMode('youtube')}>
                 {mode === 'youtube' && <motion.span layoutId="loginTabBg" className="ai-tab-bg" />}
-                YouTube Music
+                Google / YouTube
               </button>
               <button type="button" className={`ai-tab ${mode === 'google' ? 'active' : ''}`} onClick={() => setMode('google')}>
                 {mode === 'google' && <motion.span layoutId="loginTabBg" className="ai-tab-bg" />}
@@ -109,15 +157,35 @@ export default function LoginModal() {
 
             {mode === 'youtube' ? (
               <form className="stack" onSubmit={handleYouTubeSignIn}>
-                <button type="button" className="secondary-btn" onClick={openGooglePopup}>
-                  <ExternalLink size={16} /> Open Google / YouTube Music Sign-In
+                <button type="button" className="google-btn" onClick={triggerRealGoogleLogin} disabled={loading}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                  </svg>
+                  <span>Continue with Google</span>
                 </button>
+
+                {showOauthConfig && (
+                  <label className="field-group">
+                    <span>Google OAuth Client ID (from Google Cloud Console)</span>
+                    <input
+                      type="text"
+                      placeholder="1234567890-xxxx.apps.googleusercontent.com"
+                      value={clientId}
+                      onChange={(e) => setClientId(e.target.value)}
+                    />
+                  </label>
+                )}
+
+                <div className="muted small" style={{ textAlign: 'center' }}>— or sign in with YouTube @handle —</div>
 
                 <label className="field-group">
                   <span>YouTube @Handle or Channel Name</span>
                   <input
                     type="text"
-                    placeholder="e.g. @yourhandle"
+                    placeholder="e.g. @throttlelive"
                     value={handle}
                     onChange={(e) => setHandle(e.target.value)}
                   />
@@ -125,17 +193,18 @@ export default function LoginModal() {
 
                 <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <CheckCircle2 size={14} style={{ color: 'var(--accent)' }} />
-                  <span>Automatically loads your real YouTube name &amp; avatar.</span>
+                  <span>Loads your real YouTube name &amp; profile photo.</span>
                 </div>
 
-                <button
-                  type="button"
-                  className="link-btn"
-                  style={{ alignSelf: 'flex-start', padding: 0 }}
-                  onClick={() => setShowAdvanced((s) => !s)}
-                >
-                  {showAdvanced ? 'Hide private sync option' : 'Sync private liked playlists (optional)'}
-                </button>
+                <div className="btn-row wrap" style={{ justifyContent: 'space-between' }}>
+                  <button type="button" className="link-btn" onClick={openGooglePopup}>
+                    <ExternalLink size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                    Open YT Music
+                  </button>
+                  <button type="button" className="link-btn" onClick={() => setShowAdvanced((s) => !s)}>
+                    {showAdvanced ? 'Hide cookie sync' : 'Private cookie sync'}
+                  </button>
+                </div>
 
                 {showAdvanced && (
                   <label className="field-group">

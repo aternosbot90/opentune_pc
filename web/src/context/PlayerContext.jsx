@@ -633,6 +633,38 @@ export function PlayerProvider({ children }) {
     toast('Signed in!');
   }, [toast]);
 
+  const loginWithGoogleToken = useCallback(async (accessToken) => {
+    if (!accessToken) return { ok: false };
+    toast('Signing in with Google...');
+    try {
+      const res = await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken }),
+      });
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : {};
+      if (!data?.ok) {
+        toast(data?.error || 'Google sign in failed');
+        return { ok: false };
+      }
+      saveAccount(data.name || 'Google User', '', {
+        email: data.email || '',
+        handle: data.handle || '',
+        avatar: data.avatar || '',
+      });
+      if (Array.isArray(data.playlists) && data.playlists.length) {
+        for (const pl of data.playlists.slice(0, 6)) {
+          importYtPlaylist(pl.id).catch(() => {});
+        }
+      }
+      return { ok: true, data };
+    } catch (e) {
+      toast(`Google sign in failed: ${e.message}`);
+      return { ok: false };
+    }
+  }, [saveAccount, importYtPlaylist, toast]);
+
   const loginWithHandle = useCallback(async (handle) => {
     const clean = String(handle || '').trim();
     if (!clean) return { ok: false };
@@ -643,7 +675,8 @@ export function PlayerProvider({ children }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ handle: clean }),
       });
-      const data = await res.json();
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : {};
       if (!data?.ok) {
         toast(data?.error || 'Could not find channel');
         return { ok: false };
@@ -670,7 +703,8 @@ export function PlayerProvider({ children }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cookie: raw }),
       });
-      const data = await res.json();
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : {};
       if (!data?.ok) {
         toast(data?.error || 'Could not verify cookie');
         return { ok: false, error: data?.error || 'Verification failed' };
@@ -849,7 +883,7 @@ export function PlayerProvider({ children }) {
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
     toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
-    openVideo, saveAccount, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
+    openVideo, saveAccount, loginWithGoogleToken, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
     downloadTrack: (t) => downloadTrack(t || currentTrack, toast),
   };

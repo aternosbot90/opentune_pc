@@ -71,11 +71,50 @@ module.exports = async (req, res) => {
     ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}))
     : {};
 
+  // Handle Google OAuth Access Token sign-in
+  const accessToken = String(body.accessToken || '').trim();
+  if (accessToken) {
+    try {
+      const uRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!uRes.ok) throw new Error(`Google Auth HTTP ${uRes.status}`);
+      const u = await uRes.json();
+      let playlists = [];
+      try {
+        const pRes = await fetch('https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=12', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(6000),
+        });
+        if (pRes.ok) {
+          const pd = await pRes.json();
+          playlists = (pd.items || []).map((it) => ({
+            id: `VL${it.id}`,
+            title: it.snippet?.title || 'YouTube Playlist',
+          }));
+        }
+      } catch {}
+      return res.status(200).json({
+        ok: true,
+        name: u.name || u.given_name || 'Google User',
+        email: u.email || '',
+        handle: u.email ? `@${u.email.split('@')[0]}` : '',
+        avatar: u.picture || '',
+        playlists,
+      });
+    } catch (e) {
+      return res.status(200).json({ ok: false, error: e.message });
+    }
+  }
+
   // Handle YouTube @handle / Channel lookup without requiring cookie
   const handleQuery = String(body.handle || '').trim();
   if (handleQuery && !body.cookie) {
     try {
-      const clean = handleQuery.startsWith('@') ? handleQuery : `@${handleQuery.replace(/^https?:\/\/(www\.|music\.)?youtube\.com\//, '').replace(/^@/, '')}`;
+      const clean = handleQuery.startsWith('@')
+        ? handleQuery
+        : `@${handleQuery.replace(/^https?:\/\/(www\.|music\.)?youtube\.com\//, '').replace(/^@/, '')}`;
       const r = await fetch(`https://www.youtube.com/${encodeURIComponent(clean)}`, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -83,6 +122,9 @@ module.exports = async (req, res) => {
         },
         signal: AbortSignal.timeout(6500),
       });
+      if (!r.ok && r.status === 404) {
+        return res.status(200).json({ ok: false, error: `Channel ${clean} not found` });
+      }
       const html = await r.text();
       const titleM = html.match(/<meta property="og:title" content="([^"]+)"/);
       const imgM = html.match(/<meta property="og:image" content="([^"]+)"/);
