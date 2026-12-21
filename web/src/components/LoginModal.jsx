@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, ExternalLink, LogIn, User, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
@@ -56,24 +56,29 @@ export default function LoginModal() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [cookie, setCookie] = useState('');
   const [loading, setLoading] = useState(false);
+  const tokenClientRef = useRef(null);
+
+  const redirectGoogleOAuth = (cid) => {
+    const redirectUri = window.location.origin;
+    const params = new URLSearchParams({
+      client_id: cid,
+      redirect_uri: redirectUri,
+      response_type: 'token',
+      scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
+      prompt: 'select_account',
+      include_granted_scopes: 'true',
+    });
+    window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  };
 
   useEffect(() => {
-    if (loginOpen) loadGsiScript().catch(() => {});
-  }, [loginOpen]);
-
-  const triggerRealGoogleLogin = () => {
+    if (!loginOpen) return;
     const cid = clientId.trim();
-    if (!cid) {
-      setShowOauthConfig(true);
-      toast('Enter your Google OAuth Client ID once to enable 1-tap Google Login');
-      return;
-    }
-    localStorage.setItem('opentune_web_google_client_id', cid);
-    setLoading(true);
-
-    const startOAuth = () => {
-      try {
-        const tokenClient = window.google.accounts.oauth2.initTokenClient({
+    let cancelled = false;
+    loadGsiScript()
+      .then(() => {
+        if (cancelled || !cid || !window.google?.accounts?.oauth2) return;
+        tokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
           client_id: cid,
           scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
           callback: async (resp) => {
@@ -88,7 +93,8 @@ export default function LoginModal() {
           error_callback: (err) => {
             setLoading(false);
             if (err?.type === 'popup_failed_to_open') {
-              toast('Popup blocked by browser — allow popups for this site and try again');
+              toast('Opening Google Sign-In...');
+              redirectGoogleOAuth(cid);
             } else if (err?.type === 'popup_closed') {
               toast('Google sign-in popup closed');
             } else {
@@ -96,22 +102,61 @@ export default function LoginModal() {
             }
           },
         });
-        tokenClient.requestAccessToken({ prompt: 'select_account' });
-      } catch (e) {
-        setLoading(false);
-        toast(e.message || 'Google sign in failed');
-      }
-    };
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [loginOpen, clientId, loginWithGoogleToken, setLoginOpen, toast]);
+
+  const triggerRealGoogleLogin = () => {
+    const cid = clientId.trim();
+    if (!cid) {
+      setShowOauthConfig(true);
+      toast('Enter your Google OAuth Client ID once to enable 1-tap Google Login');
+      return;
+    }
+    localStorage.setItem('opentune_web_google_client_id', cid);
+    setLoading(true);
+
+    if (tokenClientRef.current) {
+      try {
+        tokenClientRef.current.requestAccessToken({ prompt: 'select_account' });
+        return;
+      } catch {}
+    }
 
     if (window.google?.accounts?.oauth2) {
-      startOAuth();
-    } else {
-      loadGsiScript()
-        .then(startOAuth)
-        .catch((e) => {
-          setLoading(false);
-          toast(e.message);
+      try {
+        const tc = window.google.accounts.oauth2.initTokenClient({
+          client_id: cid,
+          scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
+          callback: async (resp) => {
+            setLoading(false);
+            if (resp?.access_token) {
+              const r = await loginWithGoogleToken(resp.access_token);
+              if (r?.ok) setLoginOpen(false);
+            } else {
+              toast(resp?.error_description || 'Google sign in cancelled');
+            }
+          },
+          error_callback: (err) => {
+            setLoading(false);
+            if (err?.type === 'popup_failed_to_open') {
+              toast('Opening Google Sign-In...');
+              redirectGoogleOAuth(cid);
+            } else if (err?.type === 'popup_closed') {
+              toast('Google sign-in popup closed');
+            } else {
+              toast(err?.message || 'Google sign-in popup failed');
+            }
+          },
         });
+        tokenClientRef.current = tc;
+        tc.requestAccessToken({ prompt: 'select_account' });
+      } catch {
+        redirectGoogleOAuth(cid);
+      }
+    } else {
+      redirectGoogleOAuth(cid);
     }
   };
 

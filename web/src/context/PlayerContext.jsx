@@ -981,6 +981,17 @@ export function PlayerProvider({ children }) {
     }
   }, [saveAccount, syncGoogleLibrary, toast]);
 
+  useEffect(() => {
+    const hash = window.location.hash || '';
+    if (!hash.includes('access_token=')) return;
+    const params = new URLSearchParams(hash.replace(/^#/, ''));
+    const token = params.get('access_token');
+    if (token) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      loginWithGoogleToken(token);
+    }
+  }, [loginWithGoogleToken]);
+
   const restoreBackup = useCallback((parsed) => {
     if (Array.isArray(parsed.liked)) { setLiked(parsed.liked); saveJson(STORAGE_KEYS.liked, parsed.liked); }
     if (Array.isArray(parsed.playlists)) { setPlaylists(parsed.playlists); saveJson(STORAGE_KEYS.playlists, parsed.playlists); }
