@@ -54,7 +54,7 @@ import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -212,9 +212,9 @@ constructor(
             databaseProvider,
             downloadCache,
             dataSourceFactory,
-            Executor(Runnable::run)
+            Executors.newFixedThreadPool(10)
         ).apply {
-            maxParallelDownloads = 6
+            maxParallelDownloads = 10
             addListener(
                 object : DownloadManager.Listener {
                     override fun onDownloadChanged(

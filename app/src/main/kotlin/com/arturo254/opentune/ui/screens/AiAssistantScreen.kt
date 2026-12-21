@@ -529,6 +529,14 @@ fun AiAssistantScreen(navController: NavController) {
     Scaffold(
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    androidx.compose.material3.IconButton(onClick = { navController.popBackStack() }) {
+                        androidx.compose.material3.Icon(
+                            painter = androidx.compose.ui.res.painterResource(com.arturo254.opentune.R.drawable.arrow_back),
+                            contentDescription = "Back",
+                        )
+                    }
+                },
                 title = {
                     Column {
                         Text("OpenTune AI", fontWeight = FontWeight.Bold)
@@ -576,29 +584,60 @@ fun AiAssistantScreen(navController: NavController) {
             )
         },
     ) { padding ->
+        val miniPlayerBottomPad = if (currentMedia != null) 92.dp else 12.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .padding(bottom = miniPlayerBottomPad),
         ) {
             val tabs = listOf("Chat", "Playlist", "Lyrics AI", "AI DJ")
-            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
-                tabs.forEachIndexed { idx, label ->
-                    Tab(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx; errorText = null },
-                        text = { Text(label) },
-                    )
+            androidx.compose.material3.Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    tabs.forEachIndexed { idx, label ->
+                        val active = selectedTab == idx
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                            onClick = { selectedTab = idx; errorText = null },
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
 
             if (wakeStatus.isNotBlank()) {
-                Text(
-                    text = wakeStatus,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                ) {
+                    Text(
+                        text = wakeStatus,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
 
             if (actionStatus.isNotBlank()) {

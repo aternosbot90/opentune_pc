@@ -51,6 +51,9 @@ import androidx.compose.ui.zIndex
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.arturo254.opentune.ai.OpenTuneAiService
@@ -106,8 +109,11 @@ fun FloatingVoiceOverlay(navController: androidx.navigation.NavController? = nul
     )
 
     // Compact floating sparkle button for 1-tap OpenTune AI access when overlay is hidden
-    val currentRoute = navController?.currentDestination?.route
+    val backStackEntry = navController?.let { it.currentBackStackEntryAsState().value }
+    val currentRoute = backStackEntry?.destination?.route
     val showFab = !visible && currentRoute != "ai_assistant" && currentRoute != "music_video"
+    val hasMiniPlayer = playerConnection?.player?.currentMediaItem != null
+    val fabBottomPadding = if (hasMiniPlayer) 182.dp else 104.dp
     AnimatedVisibility(
         visible = showFab,
         enter = fadeIn(),
@@ -118,7 +124,7 @@ fun FloatingVoiceOverlay(navController: androidx.navigation.NavController? = nul
                 .fillMaxSize()
                 .zIndex(98f)
                 .navigationBarsPadding()
-                .padding(end = 18.dp, bottom = 104.dp),
+                .padding(end = 18.dp, bottom = fabBottomPadding),
             contentAlignment = Alignment.BottomEnd,
         ) {
             Surface(
