@@ -105,7 +105,9 @@ export default function SettingsModal() {
     accountHandle,
     accountAvatar,
     ytCookie,
+    googleToken,
     signOut,
+    syncGoogleLibrary,
     syncYtPlaylists,
     importYtPlaylist,
     importSpotify,
@@ -702,8 +704,12 @@ export default function SettingsModal() {
                         <button type="button" className="primary-btn" onClick={() => setLoginOpen(true)}>
                           <LogIn size={16} /> {accountName ? 'Switch Account' : 'Sign In with YouTube / Google'}
                         </button>
-                        {ytCookie && (
-                          <button type="button" className="secondary-btn compact" onClick={() => syncYtPlaylists(ytCookie)}>
+                        {(ytCookie || googleToken) && (
+                          <button
+                            type="button"
+                            className="secondary-btn compact"
+                            onClick={() => (googleToken ? syncGoogleLibrary(googleToken) : syncYtPlaylists(ytCookie))}
+                          >
                             <RefreshCw size={15} /> Sync Library
                           </button>
                         )}

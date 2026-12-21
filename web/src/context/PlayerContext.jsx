@@ -63,6 +63,7 @@ export function PlayerProvider({ children }) {
   const [accountHandle, setAccountHandle] = useState(() => localStorage.getItem('opentune_web_account_handle') || '');
   const [accountAvatar, setAccountAvatar] = useState(() => localStorage.getItem('opentune_web_account_avatar') || '');
   const [ytCookie, setYtCookie] = useState(() => localStorage.getItem(STORAGE_KEYS.ytCookie) || '');
+  const [googleToken, setGoogleToken] = useState(() => localStorage.getItem('opentune_web_google_token') || '');
 
   const [homeFeed, setHomeFeed] = useState([]);
   const [homeLoading, setHomeLoading] = useState(false);
@@ -695,11 +696,13 @@ export function PlayerProvider({ children }) {
     setAccountHandle('');
     setAccountAvatar('');
     setYtCookie('');
+    setGoogleToken('');
     localStorage.removeItem(STORAGE_KEYS.accountName);
     localStorage.removeItem('opentune_web_account_email');
     localStorage.removeItem('opentune_web_account_handle');
     localStorage.removeItem('opentune_web_account_avatar');
     localStorage.removeItem(STORAGE_KEYS.ytCookie);
+    localStorage.removeItem('opentune_web_google_token');
     toast('Signed out');
   }, [toast]);
 
@@ -791,43 +794,122 @@ export function PlayerProvider({ children }) {
     }
   }, [savePlaylist, toast, ytCookie]);
 
+  const syncGoogleLibrary = useCallback(async (tokenOverride = '') => {
+    const token = tokenOverride || googleToken;
+    if (!token) return;
+    toast('Syncing your YouTube playlists & liked songs...');
+    try {
+      const pRes = await fetch(
+        `https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=25&access_token=${encodeURIComponent(token)}`
+      );
+      const pd = await pRes.json().catch(() => ({}));
+      if (!pRes.ok) {
+        return toast(pd?.error?.message || `YouTube sync HTTP ${pRes.status}`);
+      }
+
+      const rawPlaylists = Array.isArray(pd.items) ? pd.items : [];
+      const fetchedPlaylists = [];
+      for (const pl of rawPlaylists.slice(0, 15)) {
+        try {
+          const iRes = await fetch(
+            `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(pl.id)}&access_token=${encodeURIComponent(token)}`
+          );
+          if (!iRes.ok) continue;
+          const idata = await iRes.json();
+          const tracks = (idata.items || [])
+            .map((item) => {
+              const sn = item.snippet;
+              const vid = sn?.resourceId?.videoId;
+              if (!vid || sn?.title === 'Deleted video' || sn?.title === 'Private video') return null;
+              const thumbs = sn?.thumbnails || {};
+              const thumb = thumbs.maxres?.url || thumbs.high?.url || thumbs.medium?.url || `https://i.ytimg.com/vi/${vid}/hq720.jpg`;
+              return normalizeTrack({
+                id: vid,
+                title: sn.title || 'Unknown',
+                artist: (sn.videoOwnerChannelTitle || '').replace(/\s*-\s*Topic$/i, ''),
+                thumbnail: thumb,
+              });
+            })
+            .filter(Boolean);
+          fetchedPlaylists.push({
+            id: `yt_${pl.id}`,
+            name: pl.snippet?.title || 'YouTube Playlist',
+            tracks,
+          });
+        } catch {}
+      }
+
+      if (fetchedPlaylists.length) {
+        setPlaylists((prev) => {
+          const map = new Map(prev.map((p) => [p.id, p]));
+          fetchedPlaylists.forEach((fp) => map.set(fp.id, fp));
+          const next = Array.from(map.values());
+          saveJson(STORAGE_KEYS.playlists, next);
+          return next;
+        });
+      }
+
+      // Also sync Liked Videos/Music
+      let likedAdded = 0;
+      try {
+        const lRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/videos?part=snippet&myRating=like&maxResults=30&access_token=${encodeURIComponent(token)}`
+        );
+        if (lRes.ok) {
+          const ld = await lRes.json();
+          const likedTracks = (ld.items || [])
+            .map((v) => {
+              const sn = v.snippet;
+              const thumbs = sn?.thumbnails || {};
+              const thumb = thumbs.maxres?.url || thumbs.high?.url || thumbs.medium?.url || `https://i.ytimg.com/vi/${v.id}/hq720.jpg`;
+              return normalizeTrack({
+                id: v.id,
+                title: sn?.title || 'Unknown',
+                artist: (sn?.channelTitle || '').replace(/\s*-\s*Topic$/i, ''),
+                thumbnail: thumb,
+              });
+            })
+            .filter(Boolean);
+          if (likedTracks.length) {
+            likedAdded = likedTracks.length;
+            setLiked((prev) => {
+              const merged = [...likedTracks, ...prev.filter((p) => !likedTracks.some((lt) => lt.id === p.id))];
+              saveJson(STORAGE_KEYS.liked, merged);
+              return merged;
+            });
+          }
+        }
+      } catch {}
+
+      toast(`Synced ${fetchedPlaylists.length} playlists${likedAdded ? ` & ${likedAdded} liked` : ''}!`);
+    } catch (e) {
+      toast(`Sync failed: ${e.message}`);
+    }
+  }, [googleToken, toast]);
+
   const loginWithGoogleToken = useCallback(async (accessToken) => {
     if (!accessToken) return { ok: false };
     toast('Signing in with Google...');
+    setGoogleToken(accessToken);
+    localStorage.setItem('opentune_web_google_token', accessToken);
     try {
       let data = null;
-      // 1. Simple GET with ?access_token= (no CORS OPTIONS preflight!)
       try {
         const uRes = await fetch(
           `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(accessToken)}`
         );
         if (uRes.ok) {
           const u = await uRes.json();
-          let ytPlaylists = [];
-          try {
-            const pRes = await fetch(
-              `https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=12&access_token=${encodeURIComponent(accessToken)}`
-            );
-            if (pRes.ok) {
-              const pd = await pRes.json();
-              ytPlaylists = (pd.items || []).map((it) => ({
-                id: `VL${it.id}`,
-                title: it.snippet?.title || 'YouTube Playlist',
-              }));
-            }
-          } catch {}
           data = {
             ok: true,
             name: u.name || u.given_name || 'Google User',
             email: u.email || '',
             handle: u.email ? `@${u.email.split('@')[0]}` : '',
             avatar: u.picture || '',
-            playlists: ytPlaylists,
           };
         }
       } catch {}
 
-      // 2. Fallback to tokeninfo (also simple GET, no preflight)
       if (!data) {
         try {
           const tRes = await fetch(
@@ -842,48 +924,28 @@ export function PlayerProvider({ children }) {
                 email: ti.email || '',
                 handle: ti.email ? `@${ti.email.split('@')[0]}` : '',
                 avatar: '',
-                playlists: [],
               };
             }
           }
         } catch {}
       }
 
-      // 3. Last-resort fallback to /api/account
       if (!data) {
-        try {
-          const res = await fetch('/api/account', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ accessToken }),
-          });
-          const text = await res.text();
-          data = text ? JSON.parse(text) : {};
-        } catch {
-          data = { ok: true, name: 'Google User', email: '', handle: '', avatar: '', playlists: [] };
-        }
+        data = { ok: true, name: 'Google User', email: '', handle: '', avatar: '' };
       }
 
-      if (!data?.ok) {
-        toast(data?.error || 'Google sign in failed');
-        return { ok: false };
-      }
       saveAccount(data.name || 'Google User', '', {
         email: data.email || '',
         handle: data.handle || '',
         avatar: data.avatar || '',
       });
-      if (Array.isArray(data.playlists) && data.playlists.length) {
-        for (const pl of data.playlists.slice(0, 6)) {
-          importYtPlaylist(pl.id).catch(() => {});
-        }
-      }
+      syncGoogleLibrary(accessToken);
       return { ok: true, data };
     } catch (e) {
       toast(`Google sign in failed: ${e.message}`);
       return { ok: false };
     }
-  }, [saveAccount, importYtPlaylist, toast]);
+  }, [saveAccount, syncGoogleLibrary, toast]);
 
   const restoreBackup = useCallback((parsed) => {
     if (Array.isArray(parsed.liked)) { setLiked(parsed.liked); saveJson(STORAGE_KEYS.liked, parsed.liked); }
@@ -938,14 +1000,14 @@ export function PlayerProvider({ children }) {
     currentTime, duration, seekTo,
     currentVideoId, setCurrentVideoId,
     sleepEndAt, sleepMinutesLeft, startSleepTimer,
-    liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie,
+    liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie, googleToken,
     homeFeed, homeLoading, homeChip, loadHomeFeed,
     voiceState, setVoiceState, triggerVoiceMic,
     prefs, updatePref,
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
     toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
-    openVideo, saveAccount, loginWithGoogleToken, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
+    openVideo, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
     downloadTrack: (t) => downloadTrack(t || currentTrack, toast),
   };
