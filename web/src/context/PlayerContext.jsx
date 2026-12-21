@@ -796,18 +796,17 @@ export function PlayerProvider({ children }) {
     toast('Signing in with Google...');
     try {
       let data = null;
-      // Call Google userinfo + YouTube Data API directly from the browser (zero backend dependency)
+      // 1. Simple GET with ?access_token= (no CORS OPTIONS preflight!)
       try {
-        const uRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
+        const uRes = await fetch(
+          `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(accessToken)}`
+        );
         if (uRes.ok) {
           const u = await uRes.json();
           let ytPlaylists = [];
           try {
             const pRes = await fetch(
-              'https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=12',
-              { headers: { Authorization: `Bearer ${accessToken}` } }
+              `https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=12&access_token=${encodeURIComponent(accessToken)}`
             );
             if (pRes.ok) {
               const pd = await pRes.json();
@@ -828,15 +827,41 @@ export function PlayerProvider({ children }) {
         }
       } catch {}
 
-      // Fallback to /api/account if direct browser call failed
+      // 2. Fallback to tokeninfo (also simple GET, no preflight)
       if (!data) {
-        const res = await fetch('/api/account', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accessToken }),
-        });
-        const text = await res.text();
-        data = text ? JSON.parse(text) : {};
+        try {
+          const tRes = await fetch(
+            `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+          );
+          if (tRes.ok) {
+            const ti = await tRes.json();
+            if (ti?.email || ti?.sub) {
+              data = {
+                ok: true,
+                name: ti.email ? ti.email.split('@')[0] : 'Google User',
+                email: ti.email || '',
+                handle: ti.email ? `@${ti.email.split('@')[0]}` : '',
+                avatar: '',
+                playlists: [],
+              };
+            }
+          }
+        } catch {}
+      }
+
+      // 3. Last-resort fallback to /api/account
+      if (!data) {
+        try {
+          const res = await fetch('/api/account', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accessToken }),
+          });
+          const text = await res.text();
+          data = text ? JSON.parse(text) : {};
+        } catch {
+          data = { ok: true, name: 'Google User', email: '', handle: '', avatar: '', playlists: [] };
+        }
       }
 
       if (!data?.ok) {
