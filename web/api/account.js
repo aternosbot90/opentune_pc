@@ -1,0 +1,104 @@
+// Vercel Serverless Function: /api/account
+// Verifies a YouTube Music cookie via InnerTube account_menu and returns user profile info
+
+const crypto = require('crypto');
+
+const INNERTUBE_ACCOUNT_URL = 'https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false';
+const WEB_REMIX_CLIENT = {
+  clientName: 'WEB_REMIX',
+  clientVersion: '1.20250101.01.00',
+  hl: 'en',
+  gl: 'IN',
+};
+
+function cleanCookieInput(raw) {
+  let s = String(raw || '').trim();
+  // Support pasting a full `cookie: ...` header or `curl ... -H 'cookie: ...'`
+  const headerMatch = s.match(/(?:^|\n|-H\s+['"])cookie:\s*([^\n'"]+)/i);
+  if (headerMatch) s = headerMatch[1].trim();
+  return s.replace(/^cookie:\s*/i, '').trim();
+}
+
+function buildAuthHeader(cookie) {
+  const m = cookie.match(/(?:^|;\s*)(?:__Secure-3PAPISID|SAPISID)=([^;]+)/);
+  if (!m) return '';
+  const sapisid = m[1].trim();
+  const ts = Math.floor(Date.now() / 1000);
+  const origin = 'https://music.youtube.com';
+  const hash = crypto.createHash('sha1').update(`${ts} ${sapisid} ${origin}`).digest('hex');
+  return `SAPISIDHASH ${ts}_${hash}`;
+}
+
+function getRunsText(runs) {
+  if (!Array.isArray(runs)) return '';
+  return runs.map((r) => r?.text || '').join('').trim();
+}
+
+function extractAccountInfo(json) {
+  let name = '';
+  let handle = '';
+  let email = '';
+  let avatar = '';
+
+  function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    const hdr = node.activeAccountHeaderRenderer;
+    if (hdr) {
+      name = getRunsText(hdr.accountName?.runs) || hdr.accountName?.simpleText || name;
+      handle = getRunsText(hdr.channelHandle?.runs) || hdr.channelHandle?.simpleText || handle;
+      email = getRunsText(hdr.email?.runs) || hdr.email?.simpleText || email;
+      const thumbs = hdr.accountPhoto?.thumbnails;
+      if (Array.isArray(thumbs) && thumbs.length) {
+        avatar = thumbs[thumbs.length - 1]?.url || thumbs[0]?.url || avatar;
+      }
+      return;
+    }
+    for (const k of Object.keys(node)) walk(node[k]);
+  }
+
+  walk(json);
+  return { name, handle, email, avatar };
+}
+
+module.exports = async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const body = req.method === 'POST'
+    ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}))
+    : {};
+  const cookie = cleanCookieInput(body.cookie || '');
+  if (!cookie) return res.status(400).json({ ok: false, error: 'Missing cookie' });
+
+  const headers = {
+    'Content-Type': 'application/json',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+    Origin: 'https://music.youtube.com',
+    Referer: 'https://music.youtube.com/',
+    Cookie: cookie,
+    'X-Origin': 'https://music.youtube.com',
+  };
+  const auth = buildAuthHeader(cookie);
+  if (auth) headers.Authorization = auth;
+
+  try {
+    const ytRes = await fetch(INNERTUBE_ACCOUNT_URL, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ context: { client: WEB_REMIX_CLIENT } }),
+      signal: AbortSignal.timeout(7500),
+    });
+    if (!ytRes.ok) throw new Error(`HTTP ${ytRes.status}`);
+    const data = await ytRes.json();
+    const info = extractAccountInfo(data);
+    if (!info.name && !info.email && !info.handle) {
+      return res.status(200).json({ ok: false, error: 'Cookie expired or not signed into YouTube Music' });
+    }
+    return res.status(200).json({ ok: true, cookie, ...info });
+  } catch (err) {
+    return res.status(200).json({ ok: false, error: err.message });
+  }
+};

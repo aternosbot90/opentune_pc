@@ -55,6 +55,9 @@ export function PlayerProvider({ children }) {
   const [recent, setRecent] = useState(() => loadJson(STORAGE_KEYS.recent, []));
   const [playCount, setPlayCount] = useState(() => Number(localStorage.getItem(STORAGE_KEYS.playCount) || 0));
   const [accountName, setAccountName] = useState(() => localStorage.getItem(STORAGE_KEYS.accountName) || '');
+  const [accountEmail, setAccountEmail] = useState(() => localStorage.getItem('opentune_web_account_email') || '');
+  const [accountHandle, setAccountHandle] = useState(() => localStorage.getItem('opentune_web_account_handle') || '');
+  const [accountAvatar, setAccountAvatar] = useState(() => localStorage.getItem('opentune_web_account_avatar') || '');
   const [ytCookie, setYtCookie] = useState(() => localStorage.getItem(STORAGE_KEYS.ytCookie) || '');
 
   const [homeFeed, setHomeFeed] = useState([]);
@@ -570,20 +573,65 @@ export function PlayerProvider({ children }) {
     setActiveView('video');
   }, [pauseAll]);
 
-  const saveAccount = useCallback((name, cookie) => {
+  const saveAccount = useCallback((name, cookie, extra = {}) => {
     setAccountName(name);
     localStorage.setItem(STORAGE_KEYS.accountName, name);
+    if (extra.email !== undefined) {
+      setAccountEmail(extra.email);
+      localStorage.setItem('opentune_web_account_email', extra.email);
+    }
+    if (extra.handle !== undefined) {
+      setAccountHandle(extra.handle);
+      localStorage.setItem('opentune_web_account_handle', extra.handle);
+    }
+    if (extra.avatar !== undefined) {
+      setAccountAvatar(extra.avatar);
+      localStorage.setItem('opentune_web_account_avatar', extra.avatar);
+    }
     if (cookie) {
       setYtCookie(cookie);
       localStorage.setItem(STORAGE_KEYS.ytCookie, cookie);
     }
-    toast('Account saved');
+    toast('Signed in!');
   }, [toast]);
+
+  const loginWithCookie = useCallback(async (rawCookie) => {
+    const raw = String(rawCookie || '').trim();
+    if (!raw) return { ok: false, error: 'Paste your YouTube Music cookie first' };
+    toast('Verifying YouTube Music account...');
+    try {
+      const res = await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cookie: raw }),
+      });
+      const data = await res.json();
+      if (!data?.ok) {
+        toast(data?.error || 'Could not verify cookie');
+        return { ok: false, error: data?.error || 'Verification failed' };
+      }
+      saveAccount(data.name || data.handle || 'YouTube Music User', data.cookie || raw, {
+        email: data.email || '',
+        handle: data.handle || '',
+        avatar: data.avatar || '',
+      });
+      return { ok: true, data };
+    } catch (e) {
+      toast(`Login failed: ${e.message}`);
+      return { ok: false, error: e.message };
+    }
+  }, [saveAccount, toast]);
 
   const signOut = useCallback(() => {
     setAccountName('');
+    setAccountEmail('');
+    setAccountHandle('');
+    setAccountAvatar('');
     setYtCookie('');
     localStorage.removeItem(STORAGE_KEYS.accountName);
+    localStorage.removeItem('opentune_web_account_email');
+    localStorage.removeItem('opentune_web_account_handle');
+    localStorage.removeItem('opentune_web_account_avatar');
     localStorage.removeItem(STORAGE_KEYS.ytCookie);
     toast('Signed out');
   }, [toast]);
@@ -728,14 +776,14 @@ export function PlayerProvider({ children }) {
     currentTime, duration, seekTo,
     currentVideoId, setCurrentVideoId,
     sleepEndAt, sleepMinutesLeft, startSleepTimer,
-    liked, playlists, recent, playCount, accountName, ytCookie,
+    liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie,
     homeFeed, homeLoading, homeChip, loadHomeFeed,
     voiceState, setVoiceState, triggerVoiceMic,
     prefs, updatePref,
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
     toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
-    openVideo, saveAccount, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
+    openVideo, saveAccount, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
     downloadTrack: (t) => downloadTrack(t || currentTrack, toast),
   };

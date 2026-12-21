@@ -3,7 +3,7 @@ import { BarChart3, Bell, History } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
 export default function TopBar() {
-  const { setActiveView, setSettingsOpen, online, accountName, toast } = usePlayer();
+  const { setActiveView, setSettingsOpen, online, accountName, accountAvatar, toast } = usePlayer();
   const initial = (accountName?.trim()[0] || 'O').toUpperCase();
 
   return (
@@ -31,7 +31,11 @@ export default function TopBar() {
           <Bell size={20} />
         </button>
         <button type="button" className="avatar-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings and Account">
-          {initial}
+          {accountAvatar ? (
+            <img src={accountAvatar} alt={accountName || 'Account'} className="avatar-img" />
+          ) : (
+            initial
+          )}
         </button>
       </div>
     </header>

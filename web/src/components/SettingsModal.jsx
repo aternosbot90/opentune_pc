@@ -5,12 +5,16 @@ import {
   ChevronRight,
   CloudUpload,
   Database,
+  ExternalLink,
   FlaskConical,
   Globe,
   Info,
+  LogIn,
+  LogOut,
   Moon,
   Palette,
   Play,
+  RefreshCw,
   RotateCw,
   Search,
   Shield,
@@ -57,8 +61,12 @@ export default function SettingsModal() {
     aiConfig,
     saveAiConfig,
     accountName,
+    accountEmail,
+    accountHandle,
+    accountAvatar,
     ytCookie,
     saveAccount,
+    loginWithCookie,
     signOut,
     syncYtPlaylists,
     importYtPlaylist,
@@ -577,35 +585,112 @@ export default function SettingsModal() {
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: 20 }}
                     transition={{ duration: 0.16 }}
-                    className="android-sgroup-card pad stack"
+                    className="stack"
                   >
-                    <div className="btn-row" style={{ marginBottom: 4 }}>
-                      <User size={18} />
-                      <strong>{accountName ? `Signed in as ${accountName}` : ytCookie ? 'Synced via Cookie' : 'Guest'}</strong>
+                    {/* Profile Card */}
+                    <div className="android-sgroup-card pad">
+                      <div className="account-profile-row">
+                        {accountAvatar ? (
+                          <img src={accountAvatar} alt="" className="account-avatar-lg" />
+                        ) : (
+                          <div className="account-avatar-lg placeholder">
+                            {(accountName?.trim()[0] || 'O').toUpperCase()}
+                          </div>
+                        )}
+                        <div className="track-info">
+                          <strong style={{ fontSize: '1.04rem' }}>{accountName || 'Guest Account'}</strong>
+                          <div className="muted small">
+                            {accountHandle || accountEmail || (ytCookie ? 'YouTube Music connected' : 'Sign in to sync your YouTube Music library')}
+                          </div>
+                        </div>
+                        {(accountName || ytCookie) && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="Sign Out"
+                            onClick={() => { signOut(); setNameInput(''); setCookieInput(''); }}
+                          >
+                            <LogOut size={18} />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <label className="field-group">
-                      <span>Display Name</span>
-                      <input type="text" placeholder="Your name" value={nameInput} onChange={(e) => setNameInput(e.target.value)} />
-                    </label>
-                    <label className="field-group">
-                      <span>YouTube Music Cookie (Optional Sync)</span>
-                      <input type="password" placeholder="Paste cookie to sync YT Music playlists" value={cookieInput} onChange={(e) => setCookieInput(e.target.value)} />
-                    </label>
-                    <div className="btn-row wrap">
-                      <button type="button" className="primary-btn compact" onClick={() => saveAccount(nameInput.trim(), cookieInput.trim())}>Save Account</button>
-                      <button type="button" className="secondary-btn compact" onClick={() => syncYtPlaylists(cookieInput.trim())}>Sync YT Playlists</button>
-                      <button type="button" className="secondary-btn compact" onClick={() => { signOut(); setNameInput(''); setCookieInput(''); }}>Sign Out</button>
+
+                    {/* Google / YouTube Music Login */}
+                    <div className="android-sgroup-card pad stack">
+                      <strong>Sign in with YouTube Music</strong>
+                      <span className="muted small">
+                        1. Open Google / YouTube Music sign-in, then copy your cookie (or cURL header) and paste below to verify &amp; sync your real account.
+                      </span>
+                      <a
+                        className="secondary-btn compact"
+                        href="https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink size={15} /> Open Google Sign-In (YouTube Music)
+                      </a>
+                      <label className="field-group">
+                        <span>YouTube Music Cookie / cURL Header</span>
+                        <textarea
+                          rows={2}
+                          placeholder="Paste SAPISID / cookie string or full cURL header..."
+                          value={cookieInput}
+                          onChange={(e) => setCookieInput(e.target.value)}
+                        />
+                      </label>
+                      <div className="btn-row wrap">
+                        <button
+                          type="button"
+                          className="primary-btn compact"
+                          onClick={async () => {
+                            const r = await loginWithCookie(cookieInput);
+                            if (r?.ok) {
+                              setCookieInput('');
+                              syncYtPlaylists(r.data?.cookie || '');
+                            }
+                          }}
+                        >
+                          <LogIn size={15} /> Sign In &amp; Sync
+                        </button>
+                        {ytCookie && (
+                          <button type="button" className="secondary-btn compact" onClick={() => syncYtPlaylists(ytCookie)}>
+                            <RefreshCw size={15} /> Sync Library
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <label className="field-group">
-                      <span>Import YouTube Music Playlist URL</span>
-                      <input type="url" placeholder="https://music.youtube.com/playlist?list=..." value={ytPlUrl} onChange={(e) => setYtPlUrl(e.target.value)} />
-                    </label>
-                    <button type="button" className="secondary-btn compact" onClick={() => importYtPlaylist(ytPlUrl)}>Import YT Playlist</button>
-                    <label className="field-group">
-                      <span>Import Spotify Playlist URL</span>
-                      <input type="url" placeholder="https://open.spotify.com/playlist/..." value={spUrl} onChange={(e) => setSpUrl(e.target.value)} />
-                    </label>
-                    <button type="button" className="secondary-btn compact" onClick={() => importSpotify(spUrl)}>Import Spotify Playlist</button>
+
+                    {/* Quick Local Profile */}
+                    <div className="android-sgroup-card pad stack">
+                      <strong>Local Profile</strong>
+                      <label className="field-group">
+                        <span>Display Name</span>
+                        <input type="text" placeholder="Your name" value={nameInput} onChange={(e) => setNameInput(e.target.value)} />
+                      </label>
+                      <button
+                        type="button"
+                        className="secondary-btn compact"
+                        onClick={() => nameInput.trim() ? saveAccount(nameInput.trim(), cookieInput.trim()) : toast('Enter a display name')}
+                      >
+                        Save Profile Name
+                      </button>
+                    </div>
+
+                    {/* Playlist URL Imports */}
+                    <div className="android-sgroup-card pad stack">
+                      <strong>Import Playlists by URL</strong>
+                      <label className="field-group">
+                        <span>YouTube Music Playlist URL</span>
+                        <input type="url" placeholder="https://music.youtube.com/playlist?list=..." value={ytPlUrl} onChange={(e) => setYtPlUrl(e.target.value)} />
+                      </label>
+                      <button type="button" className="secondary-btn compact" onClick={() => importYtPlaylist(ytPlUrl)}>Import YT Playlist</button>
+                      <label className="field-group">
+                        <span>Spotify Playlist URL</span>
+                        <input type="url" placeholder="https://open.spotify.com/playlist/..." value={spUrl} onChange={(e) => setSpUrl(e.target.value)} />
+                      </label>
+                      <button type="button" className="secondary-btn compact" onClick={() => importSpotify(spUrl)}>Import Spotify Playlist</button>
+                    </div>
                   </motion.div>
                 )}
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
@@ -29,6 +29,32 @@ const VIEWS = {
 function AppShell() {
   const { activeView, setActiveView, toastMsg } = usePlayer();
   const ActiveComponent = VIEWS[activeView] || HomeView;
+  const mainRef = useRef(null);
+  const [scrollThumb, setScrollThumb] = useState({ top: 0, height: 42, visible: false });
+  const scrollHideRef = useRef(null);
+
+  const handleScroll = () => {
+    const el = mainRef.current;
+    if (!el) return;
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    if (scrollHeight <= clientHeight + 4) {
+      setScrollThumb((s) => ({ ...s, visible: false }));
+      return;
+    }
+    const trackH = Math.max(80, clientHeight - 170);
+    const thumbH = Math.max(36, Math.min(84, (clientHeight / scrollHeight) * trackH));
+    const maxTop = Math.max(0, trackH - thumbH);
+    const pct = scrollTop / Math.max(1, scrollHeight - clientHeight);
+    setScrollThumb({ top: pct * maxTop, height: thumbH, visible: true });
+    clearTimeout(scrollHideRef.current);
+    scrollHideRef.current = setTimeout(() => {
+      setScrollThumb((s) => ({ ...s, visible: false }));
+    }, 1000);
+  };
+
+  useEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [activeView]);
 
   return (
     <>
@@ -43,19 +69,31 @@ function AppShell() {
 
       <div className="app-shell">
         <TopBar />
-        <main className="main-content">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeView}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <ActiveComponent />
-            </motion.div>
-          </AnimatePresence>
-        </main>
+        <div className="main-wrap">
+          <main className="main-content" ref={mainRef} onScroll={handleScroll}>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeView}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <ActiveComponent />
+              </motion.div>
+            </AnimatePresence>
+          </main>
+          <div className="custom-scroll-track" aria-hidden="true">
+            <div
+              className="custom-scroll-thumb"
+              style={{
+                transform: `translateY(${scrollThumb.top}px)`,
+                height: `${scrollThumb.height}px`,
+                opacity: scrollThumb.visible ? 0.92 : 0,
+              }}
+            />
+          </div>
+        </div>
 
         <AnimatePresence>
           {activeView !== 'ai' && activeView !== 'video' && (

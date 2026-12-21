@@ -1,7 +1,18 @@
 // Vercel Serverless Function: /api/playlists
 // Fetches real YouTube Music playlist tracks (by playlistId) OR user library playlists (with optional cookie header)
 
+const crypto = require('crypto');
+
 const INNERTUBE_BROWSE_URL = 'https://music.youtube.com/youtubei/v1/browse?prettyPrint=false';
+
+function buildAuthHeader(cookie) {
+  const m = String(cookie || '').match(/(?:^|;\s*)(?:__Secure-3PAPISID|SAPISID)=([^;]+)/);
+  if (!m) return '';
+  const ts = Math.floor(Date.now() / 1000);
+  const origin = 'https://music.youtube.com';
+  const hash = crypto.createHash('sha1').update(`${ts} ${m[1].trim()} ${origin}`).digest('hex');
+  return `SAPISIDHASH ${ts}_${hash}`;
+}
 const WEB_REMIX_CLIENT = {
   clientName: 'WEB_REMIX',
   clientVersion: '1.20250101.01.00',
@@ -92,7 +103,12 @@ module.exports = async (req, res) => {
     'Origin': 'https://music.youtube.com',
     'Referer': 'https://music.youtube.com/'
   };
-  if (cookie) headers.Cookie = cookie;
+  if (cookie) {
+    headers.Cookie = cookie;
+    headers['X-Origin'] = 'https://music.youtube.com';
+    const auth = buildAuthHeader(cookie);
+    if (auth) headers.Authorization = auth;
+  }
 
   try {
     if (playlistId) {
