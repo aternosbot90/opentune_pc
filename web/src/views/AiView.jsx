@@ -1,0 +1,328 @@
+import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Mic } from 'lucide-react';
+import { usePlayer } from '../context/PlayerContext';
+import { LYRICS_PROVIDERS, PROVIDERS } from '../lib/constants';
+import { callAi, extractJson } from '../lib/ai';
+import { fetchLyricsData, searchSongs } from '../lib/media';
+
+const TABS = [
+  { id: 'chat', label: 'Chat' },
+  { id: 'playlist', label: 'Playlist' },
+  { id: 'lyrics', label: 'Lyrics AI' },
+  { id: 'dj', label: 'AI DJ' },
+];
+
+export default function AiView() {
+  const {
+    aiConfig,
+    saveAiConfig,
+    currentTrack,
+    prefs,
+    playTrack,
+    savePlaylist,
+    triggerVoiceMic,
+    toast,
+  } = usePlayer();
+
+  const [tab, setTab] = useState('chat');
+  const [messages, setMessages] = useState([]);
+  const [chatInput, setChatInput] = useState('');
+
+  const [plPrompt, setPlPrompt] = useState('');
+  const [plCount, setPlCount] = useState(12);
+  const [plResult, setPlResult] = useState(null);
+  const [plLoading, setPlLoading] = useState(false);
+
+  const [lyrProvider, setLyrProvider] = useState(prefs.lyricsProvider || 'auto');
+  const [lyrTitle, setLyrTitle] = useState('');
+  const [lyrArtist, setLyrArtist] = useState('');
+  const [lyrBody, setLyrBody] = useState('');
+  const [lyrStatus, setLyrStatus] = useState('');
+  const [lyrResult, setLyrResult] = useState('');
+
+  const [djMood, setDjMood] = useState('');
+  const [djResult, setDjResult] = useState(null);
+  const [djLoading, setDjLoading] = useState(false);
+
+  useEffect(() => {
+    if (currentTrack && !lyrTitle) {
+      setLyrTitle(currentTrack.title);
+      setLyrArtist(currentTrack.artist || '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTrack?.id]);
+
+  const sendChat = async (text) => {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    setMessages((m) => [...m, { role: 'user', content: clean }]);
+    const playMatch = clean.match(/^play\s+(.+)/i);
+    if (playMatch) {
+      const hits = await searchSongs(playMatch[1].trim(), 'song').catch(() => []);
+      if (hits[0]) {
+        playTrack(hits[0], hits, 0);
+        setMessages((m) => [...m, { role: 'assistant', content: `Playing "${hits[0].title}" by ${hits[0].artist}.` }]);
+        return;
+      }
+    }
+    try {
+      const reply = await callAi(aiConfig, [
+        { role: 'system', content: 'You are OpenTune AI, a concise music assistant. Keep replies short and helpful.' },
+        { role: 'user', content: clean },
+      ], 0.7);
+      setMessages((m) => [...m, { role: 'assistant', content: reply }]);
+      if (aiConfig.voiceReplies && 'speechSynthesis' in window) {
+        try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(reply.slice(0, 220))); } catch {}
+      }
+    } catch (e) {
+      toast(`AI error: ${e.message}`);
+    }
+  };
+
+  const genPlaylist = async () => {
+    if (!plPrompt.trim()) return;
+    setPlLoading(true);
+    setPlResult(null);
+    try {
+      const raw = await callAi(aiConfig, [
+        { role: 'system', content: `Create a playlist of ${plCount} real songs. Reply JSON only: {"title":"Title","description":"short","tracks":[{"title":"Song","artist":"Artist"}]}` },
+        { role: 'user', content: plPrompt.trim() },
+      ], 0.75);
+      const parsed = extractJson(raw);
+      if (!parsed?.tracks?.length) throw new Error('Unexpected AI output');
+      setPlResult(parsed);
+    } catch (e) {
+      toast(`Playlist error: ${e.message}`);
+    } finally {
+      setPlLoading(false);
+    }
+  };
+
+  const fetchLyricsForAi = async () => {
+    const t = lyrTitle.trim() || currentTrack?.title || '';
+    const a = lyrArtist.trim() || currentTrack?.artist || '';
+    setLyrStatus('Fetching...');
+    const data = await fetchLyricsData(t, a, lyrProvider, currentTrack?.duration);
+    setLyrBody(data.plain);
+    setLyrStatus(data.provider ? `Provider: ${data.provider}${data.lines.length ? ` (${data.lines.length} synced lines)` : ' (plain)'}` : 'No lyrics found');
+    return data.plain;
+  };
+
+  const runLyricsAi = async (mode) => {
+    const t = lyrTitle.trim() || currentTrack?.title || '';
+    const a = lyrArtist.trim() || currentTrack?.artist || '';
+    let body = lyrBody.trim();
+    if (!body) body = await fetchLyricsForAi();
+    if (!body) return setLyrResult('No lyrics found — paste lyrics above.');
+    setLyrResult('Analyzing lyrics...');
+    try {
+      const raw = await callAi(aiConfig, [
+        { role: 'system', content: `You are a lyrics expert. Mode: ${mode}. Translate to ${aiConfig.translateLanguage || 'English'} if requested. Reply plain readable text.` },
+        { role: 'user', content: `Song: ${t} by ${a}\n\n${body.slice(0, 5000)}` },
+      ], 0.45);
+      setLyrResult(raw);
+    } catch (e) {
+      setLyrResult(`Error: ${e.message}`);
+    }
+  };
+
+  const runDj = async () => {
+    setDjLoading(true);
+    setDjResult(null);
+    try {
+      const raw = await callAi(aiConfig, [
+        { role: 'system', content: 'You are an AI DJ. Reply JSON only: {"intro":"1 short line","tracks":[{"title":"Song","artist":"Artist"}]}' },
+        { role: 'user', content: `Now playing: ${currentTrack?.title || 'none'}. Vibe: ${djMood.trim() || 'smooth flow'}. Pick 6 songs.` },
+      ], 0.8);
+      setDjResult(extractJson(raw));
+    } catch (e) {
+      toast(`AI DJ error: ${e.message}`);
+    } finally {
+      setDjLoading(false);
+    }
+  };
+
+  return (
+    <div className="view-stack">
+      <div className="ai-top-row">
+        <div>
+          <h2 style={{ margin: 0 }}>OpenTune AI</h2>
+          <span className="muted small">{PROVIDERS[aiConfig.provider]?.label || aiConfig.provider} • {aiConfig.model || 'Default'}</span>
+        </div>
+        <div className="btn-row">
+          <button
+            type="button"
+            className={`pill-btn ${aiConfig.wakeEnabled ? 'active' : ''}`}
+            onClick={() => saveAiConfig({ ...aiConfig, wakeEnabled: !aiConfig.wakeEnabled })}
+          >
+            {aiConfig.wakeEnabled ? 'Wake On' : 'Wake Off'}
+          </button>
+          <button
+            type="button"
+            className={`pill-btn ${aiConfig.voiceReplies ? 'active' : ''}`}
+            onClick={() => saveAiConfig({ ...aiConfig, voiceReplies: !aiConfig.voiceReplies })}
+          >
+            {aiConfig.voiceReplies ? 'Voice On' : 'Voice Off'}
+          </button>
+        </div>
+      </div>
+
+      <div className="pill-tab-bar">
+        {TABS.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button key={t.id} type="button" className={`ai-tab ${active ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+              {active && <motion.span layoutId="aiTabBg" className="ai-tab-bg" transition={{ type: 'spring', stiffness: 420, damping: 32 }} />}
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === 'chat' && (
+        <div className="stack">
+          <div className="chat-list">
+            {messages.length > 0 ? messages.map((m, i) => (
+              <div key={i} className={`msg-bubble ${m.role === 'user' ? 'user' : ''}`}>
+                <div className="muted" style={{ fontSize: '0.72rem', marginBottom: 4 }}>{m.role === 'user' ? 'You' : 'OpenTune AI'}</div>
+                {m.content}
+              </div>
+            )) : (
+              <div className="glass-card muted small">Start a conversation with OpenTune AI — ask for recommendations, explain lyrics, or say &quot;play ...&quot;.</div>
+            )}
+          </div>
+          <div className="composer">
+            <button
+              type="button"
+              className="mic-circle"
+              aria-label="Speak"
+              onClick={() => triggerVoiceMic((t) => { setChatInput(''); sendChat(t); })}
+            >
+              <Mic size={19} />
+            </button>
+            <input
+              type="text"
+              placeholder='Ask or say "play my playlist"...'
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { const v = chatInput; setChatInput(''); sendChat(v); } }}
+            />
+            <button type="button" className="primary-btn compact" onClick={() => { const v = chatInput; setChatInput(''); sendChat(v); }}>Send</button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'playlist' && (
+        <div className="stack">
+          <div className="glass-card stack">
+            <textarea rows={3} placeholder="Describe your playlist vibe... e.g. Late night Bollywood drive" value={plPrompt} onChange={(e) => setPlPrompt(e.target.value)} />
+            <div className="btn-row wrap">
+              <select value={plCount} onChange={(e) => setPlCount(Number(e.target.value))}>
+                {[8, 12, 16, 20].map((n) => <option key={n} value={n}>{n} songs</option>)}
+              </select>
+              <button type="button" className="primary-btn" onClick={genPlaylist}>{plLoading ? 'Curating...' : 'Generate Playlist'}</button>
+            </div>
+          </div>
+          {plResult && (
+            <div className="glass-card stack">
+              <div className="section-head">
+                <div>
+                  <strong>{plResult.title}</strong>
+                  <div className="muted small">{plResult.description || ''}</div>
+                </div>
+                <button
+                  type="button"
+                  className="primary-btn compact"
+                  onClick={async () => {
+                    const resolved = [];
+                    for (const t of plResult.tracks) {
+                      const h = await searchSongs(`${t.title} ${t.artist}`).catch(() => []);
+                      if (h[0]) resolved.push(h[0]);
+                    }
+                    if (resolved.length) savePlaylist(plResult.title, resolved);
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+              {plResult.tracks.map((t, i) => (
+                <div
+                  key={i}
+                  className="track-row"
+                  onClick={async () => {
+                    const h = await searchSongs(`${t.title} ${t.artist}`).catch(() => []);
+                    if (h[0]) playTrack(h[0], [h[0]], 0);
+                  }}
+                >
+                  <div className="track-info">
+                    <div className="track-title">{t.title}</div>
+                    <div className="track-sub">{t.artist}</div>
+                  </div>
+                  <button type="button" className="secondary-btn compact">Play</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'lyrics' && (
+        <div className="stack">
+          <div className="glass-card stack">
+            <div className="muted small">
+              {currentTrack ? `Current song: ${currentTrack.title}${currentTrack.artist ? ` — ${currentTrack.artist}` : ''}` : 'Auto-detects the currently playing song.'}
+            </div>
+            <div className="btn-row wrap">
+              <select style={{ flex: 1 }} value={lyrProvider} onChange={(e) => setLyrProvider(e.target.value)}>
+                {LYRICS_PROVIDERS.map((lp) => <option key={lp.id} value={lp.id}>{lp.label}</option>)}
+              </select>
+              <button type="button" className="secondary-btn compact" onClick={fetchLyricsForAi}>Fetch</button>
+            </div>
+            <input type="text" placeholder="Song title (auto-detected)" value={lyrTitle} onChange={(e) => setLyrTitle(e.target.value)} />
+            <input type="text" placeholder="Artist" value={lyrArtist} onChange={(e) => setLyrArtist(e.target.value)} />
+            <textarea rows={5} placeholder="Lyrics auto-fetched from providers" value={lyrBody} onChange={(e) => setLyrBody(e.target.value)} />
+            {lyrStatus && <div className="muted small">{lyrStatus}</div>}
+            <div className="btn-row wrap">
+              <button type="button" className="secondary-btn compact" onClick={() => runLyricsAi('explain')}>Explain</button>
+              <button type="button" className="secondary-btn compact" onClick={() => runLyricsAi('translate')}>Translate</button>
+              <button type="button" className="primary-btn compact" onClick={() => runLyricsAi('both')}>Both</button>
+            </div>
+          </div>
+          {lyrResult && <div className="glass-card"><pre className="lyric-plain">{lyrResult}</pre></div>}
+        </div>
+      )}
+
+      {tab === 'dj' && (
+        <div className="stack">
+          <div className="glass-card stack">
+            <div className="muted small">Picks cohesive next tracks to keep the vibe flowing.</div>
+            <input type="text" placeholder="e.g., build energy, chill acoustic, Punjabi party..." value={djMood} onChange={(e) => setDjMood(e.target.value)} />
+            <button type="button" className="primary-btn" onClick={runDj}>{djLoading ? 'Mixing...' : 'Mix Next Set'}</button>
+          </div>
+          {djResult && (
+            <div className="glass-card stack">
+              <strong>{djResult.intro || 'AI DJ Set'}</strong>
+              {(djResult.tracks || []).map((t, i) => (
+                <div
+                  key={i}
+                  className="track-row"
+                  onClick={async () => {
+                    const h = await searchSongs(`${t.title} ${t.artist}`).catch(() => []);
+                    if (h[0]) playTrack(h[0], [h[0]], 0);
+                  }}
+                >
+                  <div className="track-info">
+                    <div className="track-title">{t.title}</div>
+                    <div className="track-sub">{t.artist}</div>
+                  </div>
+                  <button type="button" className="primary-btn compact">Play</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

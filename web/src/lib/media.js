@@ -1,0 +1,245 @@
+import { PIPED_INSTANCES } from './constants';
+
+export function fmtTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+// Exact port of Android YouTubeUtils.kt highRes()
+export function hiResThumb(url) {
+  if (!url) return '/icon.png';
+  const s = String(url);
+  if (s.includes('googleusercontent.com') || s.includes('ggpht.com')) {
+    if (/=w\d+-h\d+/.test(s)) return `${s.split('=w')[0]}=w1080-h1080-p-l90-rj`;
+    if (/w\d+-h\d+/.test(s)) return s.replace(/w\d+-h\d+/g, 'w1080-h1080');
+    if (/^https:\/\/yt3\.ggpht\.com\/.*=s\d+/.test(s)) return `${s.split('=s')[0]}=s1080`;
+    return s;
+  }
+  if (s.includes('i.ytimg.com')) {
+    const tokens = [
+      'sddefault', 'hqdefault', 'mqdefault', 'default',
+      'sd1', 'sd2', 'sd3', 'hq1', 'hq2', 'hq3', 'mq1', 'mq2', 'mq3',
+    ];
+    for (const tok of tokens) {
+      if (s.includes(`${tok}.jpg`)) return s.replace(`${tok}.jpg`, 'hq720.jpg');
+    }
+    return s;
+  }
+  if (s.includes('mzstatic.com')) {
+    return s.replace(/\/\d+x\d+bb\./, '/1000x1000bb.');
+  }
+  return s;
+}
+
+export function normalizeTrack(t) {
+  if (!t) return null;
+  const rawThumb = t.rawThumbnail || t.thumbnail || '/icon.png';
+  return { ...t, rawThumbnail: rawThumb, thumbnail: hiResThumb(rawThumb) };
+}
+
+export function extractArtColors(url) {
+  if (!url || url === '/icon.png') {
+    document.documentElement.style.setProperty('--art-c1', '#fa2d48');
+    document.documentElement.style.setProperty('--art-c2', '#6c5ce7');
+    return;
+  }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, 24, 24);
+      const data = ctx.getImageData(0, 0, 24, 24).data;
+      let r1 = 0, g1 = 0, b1 = 0, n1 = 0;
+      let r2 = 0, g2 = 0, b2 = 0, n2 = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const sat = max === 0 ? 0 : (max - min) / max;
+        if (i < data.length / 2) {
+          if (sat > 0.18 || n1 < 10) { r1 += r; g1 += g; b1 += b; n1++; }
+        } else {
+          if (sat > 0.18 || n2 < 10) { r2 += r; g2 += g; b2 += b; n2++; }
+        }
+      }
+      if (n1) document.documentElement.style.setProperty('--art-c1', `rgb(${Math.round(r1 / n1)},${Math.round(g1 / n1)},${Math.round(b1 / n1)})`);
+      if (n2) document.documentElement.style.setProperty('--art-c2', `rgb(${Math.round(r2 / n2)},${Math.round(g2 / n2)},${Math.round(b2 / n2)})`);
+    } catch {}
+  };
+  img.src = url;
+}
+
+export async function pipedFetch(path) {
+  let lastErr;
+  for (const base of PIPED_INSTANCES) {
+    try {
+      const res = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(7000) });
+      if (res.ok) return await res.json();
+      lastErr = new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Music API unreachable');
+}
+
+export async function searchSongs(query, type = 'song') {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const normType = type === 'videos' || type === 'video' ? 'video' : 'song';
+
+  try {
+    const apiRes = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${normType}`, {
+      signal: AbortSignal.timeout(9000),
+    });
+    if (apiRes.ok) {
+      const apiData = await apiRes.json();
+      if (apiData?.ok && Array.isArray(apiData.items) && apiData.items.length > 0) {
+        return apiData.items.map(normalizeTrack);
+      }
+    }
+  } catch {}
+
+  try {
+    const data = await pipedFetch(`/search?q=${encodeURIComponent(q)}&filter=${normType === 'video' ? 'videos' : 'music_songs'}`);
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const mapped = items
+      .filter((it) => it && it.url && (it.type === 'stream' || !it.type))
+      .map((it) => {
+        const m = String(it.url).match(/[?&]v=([^&]+)/);
+        const id = m ? m[1] : String(it.url).split('/').pop();
+        return normalizeTrack({
+          id,
+          title: it.title || 'Unknown',
+          artist: it.uploaderName || '',
+          duration: it.duration || 0,
+          thumbnail: it.thumbnail || '/icon.png',
+        });
+      })
+      .filter((t) => t?.id);
+    if (mapped.length > 0) return mapped;
+  } catch {}
+
+  const itRes = await fetch(`https://itunes.apple.com/search?media=music&limit=18&term=${encodeURIComponent(q)}`);
+  if (!itRes.ok) throw new Error('Search unavailable');
+  const itData = await itRes.json();
+  return (itData.results || []).map((r) =>
+    normalizeTrack({
+      id: `itunes_${r.trackId}`,
+      previewUrl: r.previewUrl || '',
+      title: r.trackName || 'Unknown',
+      artist: r.artistName || '',
+      duration: Math.round((r.trackTimeMillis || 0) / 1000),
+      thumbnail: String(r.artworkUrl100 || '/icon.png').replace('100x100bb', '1000x1000bb'),
+    })
+  );
+}
+
+export async function getAudioStreamUrl(track) {
+  if (track?.previewUrl) return track.previewUrl;
+  const data = await pipedFetch(`/streams/${encodeURIComponent(track.id)}`);
+  const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
+  if (!streams.length) throw new Error('No audio stream available');
+  streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  return streams[0].url;
+}
+
+export function parseLrc(raw) {
+  if (!raw) return [];
+  const out = [];
+  for (const row of String(raw).split(/\r?\n/)) {
+    const ms = [...row.matchAll(/\[(\d+):(\d{2}(?:\.\d+)?)\]/g)];
+    if (!ms.length) continue;
+    const text = row.replace(/\[\d+:\d{2}(?:\.\d+)?\]/g, '').trim();
+    for (const m of ms) {
+      const time = Number(m[1]) * 60 + Number(m[2]);
+      if (Number.isFinite(time) && text) out.push({ time, text });
+    }
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
+export async function fetchLyricsData(title, artist, provider = 'auto', duration = 0) {
+  if (!title) return { lines: [], plain: '', provider: '' };
+  try {
+    const r = await fetch(
+      `/api/lyrics?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(duration || 0)}&provider=${encodeURIComponent(provider)}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    if (r.ok) {
+      const d = await r.json();
+      if (d?.ok && (d.lines?.length || d.plainLyrics)) {
+        return { lines: d.lines || [], plain: d.plainLyrics || '', provider: d.provider || 'Synced' };
+      }
+    }
+  } catch {}
+
+  const order = provider === 'auto' ? ['lrclib', 'lyricsovh'] : [provider];
+  for (const p of order) {
+    try {
+      if (p === 'lrclib') {
+        const r = await fetch(`https://lrclib.net/api/get?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist || '')}`);
+        if (r.ok) {
+          const d = await r.json();
+          const lines = parseLrc(d.syncedLyrics || '');
+          const plain = String(d.plainLyrics || lines.map((x) => x.text).join('\n')).trim();
+          if (lines.length || plain) return { lines, plain, provider: 'LRCLIB' };
+        }
+      }
+      if (p === 'lyricsovh') {
+        const r = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist || '')}/${encodeURIComponent(title)}`);
+        if (r.ok) {
+          const d = await r.json();
+          if (d.lyrics) return { lines: [], plain: String(d.lyrics).trim(), provider: 'Lyrics.ovh' };
+        }
+      }
+    } catch {}
+  }
+  return { lines: [], plain: '', provider: '' };
+}
+
+export async function downloadTrack(track, onToast) {
+  if (!track?.id) return;
+  onToast?.(`Preparing ${track.title}...`);
+  try {
+    const url = await getAudioStreamUrl(track);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const safeName = `${track.title}${track.artist ? ' - ' + track.artist : ''}`.replace(/[\\/:*?"<>|]/g, '_');
+    a.download = `${safeName}.m4a`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    onToast?.(`Saved ${track.title}`);
+  } catch {
+    onToast?.(`Direct download unavailable for ${track.title}`);
+  }
+}
+
+let ytReadyPromise = null;
+export function loadYtIframeApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (ytReadyPromise) return ytReadyPromise;
+  ytReadyPromise = new Promise((resolve) => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prev === 'function') prev();
+      resolve();
+    };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.async = true;
+    document.head.appendChild(tag);
+    setTimeout(resolve, 6000);
+  });
+  return ytReadyPromise;
+}
