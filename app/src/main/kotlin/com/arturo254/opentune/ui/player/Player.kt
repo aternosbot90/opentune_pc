@@ -1609,7 +1609,7 @@ fun BottomSheetPlayer(
                             Modifier
                                 .windowInsetsPadding(
                                     WindowInsets.systemBars.only(
-                                        WindowInsetsSides.Horizontal
+                                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top
                                     )
                                 )
                                 .padding(bottom = queueSheetState.collapsedBound),
@@ -1618,12 +1618,12 @@ fun BottomSheetPlayer(
                         var videoStartSec by remember(mediaMetadata?.id) { mutableStateOf(0L) }
                         var videoOpenedAtMs by remember(mediaMetadata?.id) { mutableStateOf(0L) }
 
-                        // Song / Video switch pill directly above cover (synced playback)
+                        // Song / Video switch pill directly above cover (synced playback, clear of status bar)
                         Row(
                             modifier = Modifier
-                                .padding(top = 6.dp, bottom = 4.dp)
+                                .padding(top = 10.dp, bottom = 6.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
+                                .background(Color.White.copy(alpha = 0.14f))
                                 .padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1649,10 +1649,10 @@ fun BottomSheetPlayer(
                                 ) {
                                     Text(
                                         text = label,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.9f),
+                                        style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
                                     )
                                 }
                             }

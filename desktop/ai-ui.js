@@ -532,32 +532,54 @@
   async function tryLocalCommand(rawText) {
     const t = String(rawText || '').trim().toLowerCase()
       .replace(/[.,!?]+$/g, '')
-      .replace(/^(?:please|can you|could you|hey|ok|okay|just)\s+/, '')
-      .replace(/\s+(?:please|for me|right now|now)$/, '')
+      .replace(/^(?:please|pls|plz|can you|could you|would you|will you|hey|hi|ok|okay|just|bhai|yaar|bro|zara|ek baar)\s+/g, '')
+      .replace(/\s+(?:please|pls|for me|right now|now|yaar|bhai|karo|kar do|kardo|lagao|laga do)$/g, '')
       .trim();
     if (!t) return null;
 
-    if (/^(?:pause|stop|hold)(?:\s+(?:the|this|my|current))?(?:\s+(?:song|track|music|audio|playback|playing))?$/.test(t)) return await executeAppAction({ type: 'pause' });
-    if (/^(?:resume|continue|unpause|play)(?:\s+(?:the|this|my|current))?(?:\s+(?:song|track|music|audio|playback|playing))?$/.test(t) && t !== 'play song' && t !== 'play track') return await executeAppAction({ type: 'resume' });
-    if (/^(?:play\s+|go\s+to\s+|switch\s+to\s+)?(?:the\s+)?(?:next|skip|change)(?:\s+(?:the|this))?(?:\s+(?:song|track|music|one))?$/.test(t)) return await executeAppAction({ type: 'next' });
-    if (/^(?:play\s+|go\s+to\s+|go\s+)?(?:the\s+)?(?:previous|prev|last|back)(?:\s+(?:the|this))?(?:\s+(?:song|track|music|one))?$/.test(t)) return await executeAppAction({ type: 'previous' });
-    if (/^mute(?:\s+(?:the\s+)?(?:volume|audio|sound|music|song))?$/.test(t)) return await executeAppAction({ type: 'toggle_mute' });
-    if (/^unmute(?:\s+(?:the\s+)?(?:volume|audio|sound|music|song))?$/.test(t)) {
+    if (/^(?:hi|hello|hey|namaste|namaskar|good morning|good evening|how are you|who are you|what can you do|help|commands)$/.test(t)) {
+      return 'I work offline too! Try: pause, next, volume 60, speed 1.2x, shuffle on, repeat one, open library, or play any downloaded playlist.';
+    }
+    if (/^(?:pause|stop|hold|wait|freeze|silence)(?:\s+(?:the|this|my|current))?(?:\s+(?:song|track|music|audio|playback|playing))?$/.test(t) ||
+        /^(?:ruko|rok|rok do|band|band karo|gaana roko|gana roko|pause karo|stop karo|रुको|गाना रोको|बंद करो)$/.test(t)) return await executeAppAction({ type: 'pause' });
+    if ((/^(?:resume|continue|unpause|start|play)(?:\s+(?:the|this|my|current))?(?:\s+(?:song|track|music|audio|playback|playing))?$/.test(t) && t !== 'play song' && t !== 'play track') ||
+        /^(?:chalu|chalu karo|resume karo|gaana chalao|gana chalao|chalao|wapas chalao|चालू करो|गाना चलाओ)$/.test(t)) return await executeAppAction({ type: 'resume' });
+    if (/^(?:play\s+|go\s+to\s+|switch\s+to\s+)?(?:the\s+)?(?:next|skip|change)(?:\s+(?:the|this))?(?:\s+(?:song|track|music|one))?$/.test(t) ||
+        /^(?:agla|agla gaana|agla gana|next lagao|gaana badlo|gana badlo|badlo|अगला|अगला गाना|गाना बदलो)$/.test(t)) return await executeAppAction({ type: 'next' });
+    if (/^(?:play\s+|go\s+to\s+|go\s+)?(?:the\s+)?(?:previous|prev|last|back)(?:\s+(?:the|this))?(?:\s+(?:song|track|music|one))?$/.test(t) ||
+        /^(?:pichla|pichla gaana|pichla gana|peeche|wapas|पिछला|पिछला गाना)$/.test(t)) return await executeAppAction({ type: 'previous' });
+    if (/^mute(?:\s+(?:the\s+)?(?:volume|audio|sound|music|song))?$|^(?:awaaz band|awaz band)$/.test(t)) return await executeAppAction({ type: 'toggle_mute' });
+    if (/^(?:unmute|restore volume|sound on|audio on)(?:\s+(?:the\s+)?(?:volume|audio|sound|music|song))?$/.test(t)) {
       const audio = getAudioEl();
       if (audio) audio.muted = false;
       return 'Unmuted.';
     }
-    if (/^(?:like|favorite)(?:\s+(?:the|this|current))?(?:\s+(?:song|track))?$/.test(t)) return await executeAppAction({ type: 'like_current' });
+    if (/^(?:full volume|max volume|maximum volume|volume full|awaaz full)$/.test(t)) {
+      return await executeAppAction({ type: 'set_volume', value: 100 });
+    }
+    if (/^(?:like|heart|love|favorite|favourite)(?:\s+(?:the|this|current))?(?:\s+(?:song|track))?$/.test(t)) return await executeAppAction({ type: 'like_current' });
     if (/^(?:turn\s+on\s+|enable\s+)?shuffle(?:\s+(?:the|this|my))?(?:\s+(?:playlist|queue|songs|music|on))?$|^mix\s+(?:it\s+up|the\s+queue|the\s+playlist)$/.test(t)) return await executeAppAction({ type: 'toggle_shuffle' });
-    if (/^(?:volume\s+up|turn\s+(?:it\s+|the\s+volume\s+)?up|increase\s+(?:the\s+)?volume|louder)$/.test(t)) {
+    if (/^(?:volume\s+up|turn\s+(?:it\s+|the\s+volume\s+)?up|increase\s+(?:the\s+)?volume|louder|awaaz badhao|awaz badhao|tez karo|आवाज बढ़ाओ)$/.test(t)) {
       const audio = getAudioEl();
       const next = Math.min(100, Math.round(((audio?.volume ?? 0.8) * 100) + 15));
       return await executeAppAction({ type: 'set_volume', value: next });
     }
-    if (/^(?:volume\s+down|turn\s+(?:it\s+|the\s+volume\s+)?down|decrease\s+(?:the\s+)?volume|quieter|softer|lower\s+(?:the\s+)?volume)$/.test(t)) {
+    if (/^(?:volume\s+down|turn\s+(?:it\s+|the\s+volume\s+)?down|decrease\s+(?:the\s+)?volume|quieter|softer|lower\s+(?:the\s+)?volume|awaaz kam karo|awaz kam karo|dheere karo|आवाज कम करो)$/.test(t)) {
       const audio = getAudioEl();
       const next = Math.max(0, Math.round(((audio?.volume ?? 0.8) * 100) - 15));
       return await executeAppAction({ type: 'set_volume', value: next });
+    }
+    if (/^(?:faster|speed up|increase speed)$/.test(t)) {
+      const audio = getAudioEl();
+      const next = Math.min(2.5, Number(((audio?.playbackRate || 1) + 0.15).toFixed(2)));
+      if (audio) audio.playbackRate = next;
+      return `Playback speed set to ${next}x.`;
+    }
+    if (/^(?:slower|slow down|decrease speed)$/.test(t)) {
+      const audio = getAudioEl();
+      const next = Math.max(0.5, Number(((audio?.playbackRate || 1) - 0.15).toFixed(2)));
+      if (audio) audio.playbackRate = next;
+      return `Playback speed set to ${next}x.`;
     }
     const volMatch = t.match(/^(?:set )?volume (?:to )?(\d{1,3})\s*%?$/);
     if (volMatch) return await executeAppAction({ type: 'set_volume', value: Number(volMatch[1]) });
@@ -682,7 +704,9 @@
         configured,
         configured.replace(/opentune/g, 'open tune'),
         'hey opentune', 'hey open tune', 'hey opentoon', 'hey open toon',
-        'hey opentunes', 'hi opentune', 'ok opentune', 'okay opentune'
+        'hey opentunes', 'hi opentune', 'hi open tune', 'ok opentune', 'okay opentune',
+        'ok open tune', 'okay open tune', 'hello opentune', 'hello open tune', 'hey tune',
+        'हे ओपनट्यून', 'हे ओपन ट्यून', 'ओके ओपनट्यून'
       ].filter(Boolean);
       for (const c of candidates) {
         const idx = lowerText.indexOf(c);

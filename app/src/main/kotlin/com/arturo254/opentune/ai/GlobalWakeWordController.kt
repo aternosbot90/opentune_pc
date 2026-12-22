@@ -296,13 +296,13 @@ object GlobalWakeWordController {
             }
 
             val loopThread = Thread({
-                val frameBytes = 2048 // 64ms @ 16kHz 16-bit mono
+                val frameBytes = 1024 // 32ms @ 16kHz 16-bit mono for ultra-low-latency wake detection
                 val raw = ByteArray(frameBytes)
                 val filtered = ByteArray(frameBytes)
                 var prevIn = 0f
                 var prevOut = 0f
                 val hpAlpha = 0.935f // ~165 Hz high-pass to cut helmet wind & road rumble
-                var adaptiveGain = 2.2f
+                var adaptiveGain = 2.4f
                 var lastWakePartialMs = 0L
 
                 fun handleFinalUtterance(spokenRaw: String) {
@@ -380,7 +380,7 @@ object GlobalWakeWordController {
                                     handler.post { showOverlay("listening", partial) }
                                 } else {
                                     val after = extractWake(partial.lowercase(), phrase)
-                                    if (after != null && now - lastWakePartialMs > 1800L) {
+                                    if (after != null && now - lastWakePartialMs > 900L) {
                                         lastWakePartialMs = now
                                         awaitCommandUntil = now + 9000L
                                         handler.post {
@@ -639,10 +639,10 @@ object GlobalWakeWordController {
         val t = raw.trim().lowercase().trimEnd('.', ',', '!', '?')
         val audioMgr = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-        // Normalize filler words for rock-solid natural-language command matching
+        // Normalize filler words (English + Hinglish) for rock-solid natural-language command matching
         val clean = t
-            .replace(Regex("^(?:please|can you|could you|hey|ok|okay|just)\\s+"), "")
-            .replace(Regex("\\s+(?:please|for me|right now|now)$"), "")
+            .replace(Regex("^(?:please|pls|plz|can you|could you|would you|will you|hey|hi|ok|okay|just|bhai|yaar|bro|zara|ek baar)\\s+"), "")
+            .replace(Regex("\\s+(?:please|pls|for me|right now|now|yaar|bhai|karo|kar do|kardo|lagao|laga do)$"), "")
             .trim()
 
         // Explicit close / end conversation phrases
@@ -753,6 +753,59 @@ object GlobalWakeWordController {
         val c = rawClean.trim().lowercase().trimEnd('.', ',', '!', '?')
         val audioMgr = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
+        // Greetings / Offline Help
+        if (Regex("^(?:hi|hello|hey|namaste|namaskar|good morning|good evening|how are you|who are you|what can you do|help|commands)$").matches(c)) {
+            return "I work offline too! Try: pause, next, volume 60, speed 1.2x, shuffle on, repeat one, open library, or play any downloaded song."
+        }
+        // Unmute / Full Volume
+        if (Regex("^(?:unmute|restore volume|sound on|audio on)$").matches(c)) {
+            audioMgr?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+            return "Unmuted."
+        }
+        if (Regex("^(?:full volume|max volume|maximum volume|volume full|awaaz full)$").matches(c)) {
+            if (audioMgr != null) {
+                val max = audioMgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                audioMgr.setStreamVolume(AudioManager.STREAM_MUSIC, max, 0)
+            }
+            return "Volume set to 100%."
+        }
+        // Speed controls
+        Regex("^(?:set\\s+)?(?:playback\\s+)?speed\\s+(?:to\\s+)?(\\d+(?:\\.\\d+)?)x?$").find(c)?.let { m ->
+            val spd = (m.groupValues[1].toFloatOrNull() ?: 1f).coerceIn(0.5f, 2.0f)
+            player?.setPlaybackSpeed(spd)
+            return "Playback speed set to ${spd}x."
+        }
+        if (Regex("^(?:normal speed|reset speed|1x speed)$").matches(c)) {
+            player?.setPlaybackSpeed(1f)
+            return "Playback speed reset to 1x."
+        }
+        if (Regex("^(?:faster|speed up|increase speed|tez chalao)$").matches(c)) {
+            val next = ((player?.playbackParameters?.speed ?: 1f) + 0.15f).coerceIn(0.5f, 2.0f)
+            player?.setPlaybackSpeed(next)
+            return "Speed set to ${"%.2f".format(next)}x."
+        }
+        if (Regex("^(?:slower|slow down|decrease speed|dheere chalao)$").matches(c)) {
+            val next = ((player?.playbackParameters?.speed ?: 1f) - 0.15f).coerceIn(0.5f, 2.0f)
+            player?.setPlaybackSpeed(next)
+            return "Speed set to ${"%.2f".format(next)}x."
+        }
+        // Navigation shortcuts (English + Hinglish)
+        if (Regex("^(?:open|show|go to|switch to)\\s+(?:the\\s+)?home(?:\\s+(?:page|screen|tab))?$").matches(c)) {
+            navController?.navigate("home")
+            return "Opened Home."
+        }
+        if (Regex("^(?:open|show|go to|switch to)\\s+(?:the\\s+)?(?:library|playlists|saved|downloads?)(?:\\s+(?:page|screen|tab))?$").matches(c)) {
+            navController?.navigate("library")
+            return "Opened Library."
+        }
+        if (Regex("^(?:open|show|go to|switch to)\\s+(?:the\\s+)?search(?:\\s+(?:page|screen|tab))?$").matches(c)) {
+            navController?.navigate("search")
+            return "Opened Search."
+        }
+        if (Regex("^(?:open|show|go to)\\s+(?:the\\s+)?settings$").matches(c)) {
+            navController?.navigate("settings")
+            return "Opened Settings."
+        }
         // Pause (English + Hindi + Hinglish)
         if (Regex("^(?:pause|stop|hold)(?:\\s+(?:the|this|my|current))?(?:\\s+(?:song|track|music|audio|playback|playing))?$").matches(c) ||
             Regex("^(?:ruko|rok\\s+do|band\\s+karo|gaana\\s+roko|gana\\s+roko|pause\\s+karo|stop\\s+karo|रुको|गाना\\s+रोको|बंद\\s+करो)$").matches(c)
