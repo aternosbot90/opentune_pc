@@ -17,6 +17,8 @@ INTENT_TEMPLATES = {
     "resume": {
         "inputs": [
             "resume", "play", "continue", "unpause", "resume music", "play the song",
+            "resume the song", "resume this song", "resume track", "reusme", "reusme the song",
+            "resum music", "continue playing", "play again",
             "chalao", "chalu karo", "gaana chalao", "wapas chalao", "resume karo bhai",
             "gaana shuru karo", "चालू करो", "गाना चलाओ",
         ],
@@ -241,6 +243,46 @@ INTENT_TEMPLATES = {
             "I know all of OpenTune: tap Download to cache songs offline, use Song|Video above cover, enable Monet Dynamic Theme in Appearance, or ask me to search songs or the internet!",
         ],
     },
+    "open_lyrics": {
+        "inputs": [
+            "open lyrics", "show lyrics", "lyrics please", "what are the lyrics",
+            "gaane ke lyrics dikhao", "lyrics dikhao", "lyrcs", "show song lyrics",
+        ],
+        "action": {"type": "navigate", "view": "lyrics"},
+        "replies": ["Showing lyrics."],
+    },
+    "open_queue": {
+        "inputs": [
+            "open queue", "show queue", "what is next", "up next", "next in queue",
+            "queue dikhao", "aage kaunsa gaana hai",
+        ],
+        "action": {"type": "navigate", "view": "queue"},
+        "replies": ["Showing up next queue."],
+    },
+    "seek_forward": {
+        "inputs": [
+            "forward", "skip forward", "fast forward", "jump ahead",
+            "aage badhao", "thoda aage karo",
+        ],
+        "action": {"type": "seek_forward", "seconds": 15},
+        "replies": ["Skipped forward 15 seconds."],
+    },
+    "seek_backward": {
+        "inputs": [
+            "rewind", "go back 15 seconds", "skip backward", "back 10 seconds",
+            "peeche karo", "thoda peeche karo",
+        ],
+        "action": {"type": "seek_backward", "seconds": 15},
+        "replies": ["Rewound 15 seconds."],
+    },
+    "smalltalk_thanks": {
+        "inputs": [
+            "thanks", "thank you", "thank you so much", "shukriya", "dhanyawad",
+            "thx", "awesome", "nice job", "great",
+        ],
+        "action": None,
+        "replies": ["You're welcome! Let me know if you want another song or vibe."],
+    },
     "auto_fix": {
         "inputs": [
             "auto fix", "fix app", "repair", "fix audio", "audio not playing", "song stuck",
@@ -270,14 +312,25 @@ SONGS = [
     ("2 Many Girls", "Fazilpuria"),
 ]
 
+def random_typo(text):
+    words = text.split()
+    if not words or random.random() > 0.22:
+        return text
+    idx = random.randrange(len(words))
+    w = words[idx]
+    if len(w) >= 4 and w.isascii() and w.isalpha():
+        pos = random.randrange(len(w) - 1)
+        words[idx] = w[:pos] + w[pos + 1] + w[pos] + w[pos + 2:]
+    return " ".join(words)
+
 def build_examples():
     rows = []
     for intent, spec in INTENT_TEMPLATES.items():
         for base in spec["inputs"]:
-            for _ in range(5):
+            for _ in range(18):
                 p = random.choice(FILLERS_PREFIX)
                 s = random.choice(FILLERS_SUFFIX)
-                text = f"{p}{base}{s}".strip()
+                text = random_typo(f"{p}{base}{s}".strip())
                 reply = random.choice(spec["replies"])
                 assistant_json = json.dumps({"intent": intent, "action": spec["action"], "reply": reply}, ensure_ascii=False)
                 rows.append({"intent": intent, "user": text, "assistant": assistant_json})

@@ -761,6 +761,21 @@ object GlobalWakeWordController {
         }
 
         if (!online) {
+            val pred = MiniIntentClassifier.predict(context, raw)
+            if (pred != null && pred.intent !in setOf("play_song", "song_search", "web_search")) {
+                val msg = pred.reply.ifBlank { "Done!" }
+                when (pred.action?.type) {
+                    "pause" -> player?.pause()
+                    "resume" -> player?.play()
+                    "next" -> player?.seekToNext()
+                    "previous" -> player?.seekToPrevious()
+                    "restart" -> player?.seekTo(0L)
+                }
+                statusText.value = msg
+                showOverlay("reply", msg)
+                speak(msg, player)
+                return
+            }
             val offlineMsg = "Offline mode — try: pause, resume, next, volume 50, shuffle, or play my playlist."
             statusText.value = offlineMsg
             showOverlay("reply", offlineMsg)

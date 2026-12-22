@@ -4,7 +4,6 @@ import { Mic } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { LYRICS_PROVIDERS, PROVIDERS } from '../lib/constants';
 import { callAi, extractJson } from '../lib/ai';
-import { generateLocalLlmReply } from '../lib/localLlm';
 import { fetchLyricsData, searchSongs } from '../lib/media';
 import StyledSelect from '../components/StyledSelect';
 
@@ -112,24 +111,6 @@ export default function AiView() {
         setMessages((m) => [...m, { role: 'assistant', content: `Playing "${hits[0].title}" by ${hits[0].artist}.` }]);
         return;
       }
-    }
-    if (aiConfig.provider === 'opentune_mini' && miniModelInstalled) {
-      try {
-        let webCtx = '';
-        if (online && !offlineMode) {
-          const wr = await fetch(`/api/search?web=1&q=${encodeURIComponent(clean)}`).catch(() => null);
-          const wd = wr?.ok ? await wr.json().catch(() => null) : null;
-          if (wd?.answer) webCtx = wd.answer;
-        }
-        const reply = await generateLocalLlmReply(clean, { webContext: webCtx, currentTrack });
-        if (reply) {
-          setMessages((m) => [...m, { role: 'assistant', content: reply }]);
-          if (aiConfig.voiceReplies && 'speechSynthesis' in window) {
-            try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(reply.slice(0, 220))); } catch {}
-          }
-          return;
-        }
-      } catch {}
     }
     try {
       const reply = await callAi(aiConfig, [

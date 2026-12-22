@@ -3,11 +3,27 @@
 // fuzzy local track & playlist playback, volume, speed, seek, sleep timer,
 // shuffle/repeat, navigation, likes, offline caching, and theme switching.
 
+const TYPO_MAP = {
+  reusme: 'resume', resum: 'resume', resme: 'resume', rsum: 'resume', rezume: 'resume',
+  paus: 'pause', paush: 'pause', puse: 'pause', paue: 'pause',
+  plya: 'play', paly: 'play', plau: 'play',
+  nxt: 'next', nex: 'next',
+  previos: 'previous', previus: 'previous', privious: 'previous',
+  shufle: 'shuffle', shuffel: 'shuffle', suffel: 'shuffle',
+  repaet: 'repeat', repet: 'repeat',
+  volum: 'volume', volme: 'volume', valume: 'volume',
+  lyrcs: 'lyrics', lirics: 'lyrics',
+  sng: 'song', sonng: 'song', trak: 'track', musci: 'music', msuic: 'music',
+};
+
 function normText(s) {
   return String(s || '')
     .toLowerCase()
     .replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ')
-    .replace(/\s+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => TYPO_MAP[w] || w)
+    .join(' ')
     .trim();
 }
 
@@ -553,6 +569,104 @@ const MOOD_BUCKETS = [
   },
 ];
 
+let trainedMiniModel = null;
+let trainedMiniModelPromise = null;
+
+export function loadTrainedMiniModel() {
+  if (trainedMiniModel) return Promise.resolve(trainedMiniModel);
+  if (trainedMiniModelPromise) return trainedMiniModelPromise;
+  if (typeof fetch === 'undefined') return Promise.resolve(null);
+  trainedMiniModelPromise = fetch('/models/opentune-mini-v2.json')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (data?.idf && data?.centroids) trainedMiniModel = data;
+      return trainedMiniModel;
+    })
+    .catch(() => null);
+  return trainedMiniModelPromise;
+}
+
+if (typeof window !== 'undefined') {
+  setTimeout(() => { loadTrainedMiniModel(); }, 1000);
+}
+
+function tokenizeForClassifier(text) {
+  const clean = normText(text);
+  const words = clean.split(' ').filter(Boolean);
+  const grams = [...words];
+  for (let i = 0; i < words.length - 1; i++) {
+    grams.push(`${words[i]}_${words[i + 1]}`);
+  }
+  const joined = words.join(' ');
+  for (let i = 0; i <= joined.length - 3; i++) {
+    grams.push(`c:${joined.slice(i, i + 3)}`);
+  }
+  return grams;
+}
+
+export function predictTrainedIntent(text) {
+  const model = trainedMiniModel;
+  if (!model?.idf || !model?.centroids) return null;
+  const tokens = tokenizeForClassifier(text);
+  if (!tokens.length) return null;
+  const tf = {};
+  for (const tok of tokens) tf[tok] = (tf[tok] || 0) + 1;
+  const qVec = {};
+  let qSq = 0;
+  for (const [tok, cnt] of Object.entries(tf)) {
+    const idf = model.idf[tok];
+    if (idf) {
+      const w = (1 + Math.log(cnt)) * idf;
+      qVec[tok] = w;
+      qSq += w * w;
+    }
+  }
+  const qNorm = Math.sqrt(qSq) || 1;
+  let bestIntent = null;
+  let bestScore = -1;
+  for (const [intent, cVec] of Object.entries(model.centroids)) {
+    let dot = 0;
+    for (const [k, v] of Object.entries(qVec)) {
+      if (cVec[k]) dot += v * cVec[k];
+    }
+    const score = dot / qNorm;
+    if (score > bestScore) {
+      bestScore = score;
+      bestIntent = intent;
+    }
+  }
+  if (!bestIntent || bestScore < 0.31) return null;
+  const meta = model.intentMeta?.[bestIntent] || {};
+  return { intent: bestIntent, score: Number(bestScore.toFixed(3)), action: meta.action || null, reply: meta.reply || '' };
+}
+
+function executeTrainedAction(action, ctx) {
+  if (!action?.type) return;
+  switch (action.type) {
+    case 'pause': if (ctx.isPlaying) ctx.togglePlayback?.(); break;
+    case 'resume': if (!ctx.isPlaying) ctx.togglePlayback?.(); break;
+    case 'next': ctx.playNext?.(); break;
+    case 'previous': ctx.playPrev?.(); break;
+    case 'restart': ctx.seekTo?.(0); if (!ctx.isPlaying) ctx.togglePlayback?.(); break;
+    case 'shuffle': ctx.setShuffle?.(Boolean(action.value)); break;
+    case 'repeat': ctx.setRepeat?.(action.value || 'none'); break;
+    case 'volume_up': ctx.setVolume?.(Math.min(1, (ctx.volume ?? 0.8) + 0.15)); break;
+    case 'volume_down': ctx.setVolume?.(Math.max(0, (ctx.volume ?? 0.8) - 0.15)); break;
+    case 'mute': ctx.setVolume?.(0); break;
+    case 'unmute': ctx.setVolume?.(ctx.volume > 0 ? ctx.volume : 0.8); break;
+    case 'like_current': if (ctx.currentTrack) ctx.toggleLike?.(ctx.currentTrack); break;
+    case 'download_current': if (ctx.currentTrack) ctx.downloadTrack?.(ctx.currentTrack); break;
+    case 'seek_forward': ctx.seekTo?.((ctx.progress || 0) + (action.seconds || 15)); break;
+    case 'seek_backward': ctx.seekTo?.(Math.max(0, (ctx.progress || 0) - (action.seconds || 15))); break;
+    case 'auto_fix': ctx.runAutoFix?.('auto fix'); break;
+    case 'navigate':
+      if (action.view === 'video') ctx.setPlayerMode?.('video');
+      else if (action.view) ctx.navigate?.(action.view);
+      break;
+    default: break;
+  }
+}
+
 export function runOpenTuneMiniTalk(rawText, ctx = {}) {
   const cmd = matchOfflineCommand(rawText, ctx);
   if (cmd?.handled) return cmd;
@@ -560,6 +674,28 @@ export function runOpenTuneMiniTalk(rawText, ctx = {}) {
   const c = stripFillerWords(rawText);
   if (!c) {
     return { handled: true, reply: "I'm listening! Tell me a song, mood, or command.", keepListening: true };
+  }
+
+  // Trained TF-IDF + Char 3-gram Intent Classifier (<1ms local inference)
+  const pred = predictTrainedIntent(rawText);
+  if (pred && !['play_song', 'song_search', 'web_search'].includes(pred.intent)) {
+    if (pred.action?.type === 'mood') {
+      const bucket = MOOD_BUCKETS.find((b) => b.keys.some((k) => k.includes(pred.action.mood)));
+      const pool = [...(ctx.offlineTracks || []), ...(ctx.liked || []), ...(ctx.recent || [])];
+      if (pool.length) {
+        const idx = Math.floor(Math.random() * Math.min(pool.length, 12));
+        ctx.playTrack?.(pool[idx], pool, idx);
+        return { handled: true, reply: `${pred.reply || bucket?.reply || 'Playing a mix.'} Starting with ${pool[idx].title}.`, keepListening: false };
+      }
+      if (bucket) return { handled: true, reply: pred.reply || bucket.reply, playQuery: bucket.query };
+    }
+    executeTrainedAction(pred.action, ctx);
+    if (pred.reply) {
+      return { handled: true, reply: pred.reply, keepListening: !pred.action };
+    }
+  }
+  if (pred?.intent === 'web_search') {
+    return { handled: false, webSearchQuery: rawText };
   }
 
   // Conversational Hinglish / Hindi / English small talk

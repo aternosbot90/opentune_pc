@@ -529,9 +529,25 @@
     return null;
   }
 
+  const AI_TYPO_MAP = {
+    reusme: 'resume', resum: 'resume', resme: 'resume', rsum: 'resume', rezume: 'resume',
+    paus: 'pause', paush: 'pause', puse: 'pause', paue: 'pause',
+    plya: 'play', paly: 'play', plau: 'play',
+    nxt: 'next', nex: 'next',
+    previos: 'previous', previus: 'previous', privious: 'previous',
+    shufle: 'shuffle', shuffel: 'shuffle', suffel: 'shuffle',
+    repaet: 'repeat', repet: 'repeat',
+    volum: 'volume', volme: 'volume', valume: 'volume',
+    lyrcs: 'lyrics', lirics: 'lyrics',
+    sng: 'song', sonng: 'song', trak: 'track', musci: 'music', msuic: 'music',
+  };
+
   async function tryLocalCommand(rawText) {
     const t = String(rawText || '').trim().toLowerCase()
       .replace(/[.,!?]+$/g, '')
+      .split(/\s+/)
+      .map(w => AI_TYPO_MAP[w] || w)
+      .join(' ')
       .replace(/^(?:please|pls|plz|can you|could you|would you|will you|hey|hi|ok|okay|just|bhai|yaar|bro|zara|ek baar)\s+/g, '')
       .replace(/\s+(?:please|pls|for me|right now|now|yaar|bhai|karo|kar do|kardo|lagao|laga do)$/g, '')
       .trim();
@@ -1265,17 +1281,16 @@
     const btn = document.getElementById('ai-mini-model-btn');
     if (!statusEl || !btn || !window.api?.aiMiniModelStatus) return;
     const st = await window.api.aiMiniModelStatus().catch(() => ({ installed: false }));
-    statusEl.textContent = st.installed ? 'SmolLM2-135M Neural LLM (~90 MB) installed offline' : 'Not downloaded yet (~90 MB • Under 100 MB)';
-    btn.textContent = st.installed ? 'Delete Model' : 'Download Model';
+    statusEl.textContent = st.installed ? 'OpenTune Mini Instant Engine ready offline' : 'Instant offline command & web search engine';
+    btn.textContent = st.installed ? 'Remove' : 'Enable Offline';
     btn.className = st.installed ? 'ai-secondary-btn' : 'ai-primary-btn';
     btn.onclick = async () => {
       btn.disabled = true;
-      btn.textContent = st.installed ? 'Removing...' : 'Downloading...';
       if (st.installed) {
         await window.api.aiDeleteMiniModel();
       } else {
         const r = await window.api.aiDownloadMiniModel();
-        if (typeof showToast === 'function') showToast(r?.ok ? 'OpenTune Mini v2 downloaded!' : `Failed: ${r?.error || 'Error'}`, r?.ok ? 'success' : 'error');
+        if (typeof showToast === 'function') showToast(r?.ok ? 'OpenTune Mini Instant Engine enabled!' : `Failed: ${r?.error || 'Error'}`, r?.ok ? 'success' : 'error');
       }
       btn.disabled = false;
       renderMiniModelCard();
@@ -1560,7 +1575,7 @@
         return;
       }
       if (navigator.onLine === false) {
-        const offlineMsg = 'Offline mode: try "next song", "pause", "volume 40", "shuffle queue", "repeat one", "seek forward 30", or "what\'s next".';
+        const offlineMsg = 'Offline mode: try "next song", "pause", "resume", "volume 40", "shuffle queue", "repeat one", "seek forward 30", or "what\'s next".';
         if (npReply) npReply.textContent = offlineMsg;
         speakText(offlineMsg);
         return;

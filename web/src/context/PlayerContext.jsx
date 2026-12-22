@@ -14,8 +14,7 @@ import {
   removeOfflineTrack,
   searchSongs,
 } from '../lib/media';
-import { callAi, extractJson } from '../lib/ai';
-import { deleteLocalLlm, downloadLocalLlm, generateLocalLlmReply } from '../lib/localLlm';
+import { callAi, extractJson, webSearchContext } from '../lib/ai';
 import { extractAfterWakePhrase, matchOfflineCommand, runOpenTuneMiniTalk } from '../lib/offlineCommands';
 
 const PlayerContext = createContext(null);
@@ -1245,19 +1244,19 @@ export function PlayerProvider({ children }) {
   const duckTimerRef = useRef(null);
 
   const downloadMiniModel = useCallback(async () => {
-    setMiniModelProgress(2);
+    setMiniModelProgress(20);
     try {
-      await fetch('/models/opentune-mini-v2.json').then(async (r) => {
-        if (r.ok && typeof caches !== 'undefined') {
-          const cache = await caches.open('opentune-mini-model-v2');
-          await cache.put('/models/opentune-mini-model-v2.json', r);
-        }
-      }).catch(() => {});
-      await downloadLocalLlm((pct) => setMiniModelProgress(pct));
+      const r = await fetch('/models/opentune-mini-v2.json');
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (typeof caches !== 'undefined') {
+        const cache = await caches.open('opentune-mini-model-v2');
+        await cache.put('/models/opentune-mini-model-v2.json', r);
+      }
+      localStorage.setItem('opentune_web_mini_model_v2', '1');
       setMiniModelInstalled(true);
       setMiniModelProgress(100);
-      toast('OpenTune Mini Neural LLM (~90MB) downloaded for offline AI!');
-      setTimeout(() => setMiniModelProgress(0), 1000);
+      toast('OpenTune Mini instant model ready!');
+      setTimeout(() => setMiniModelProgress(0), 600);
     } catch (e) {
       setMiniModelProgress(0);
       toast(`Model download failed: ${e.message}`);
@@ -1265,7 +1264,10 @@ export function PlayerProvider({ children }) {
   }, [toast]);
 
   const deleteMiniModel = useCallback(async () => {
-    await deleteLocalLlm();
+    localStorage.removeItem('opentune_web_mini_model_v2');
+    try {
+      if (typeof caches !== 'undefined') await caches.delete('opentune-mini-model-v2');
+    } catch {}
     setMiniModelInstalled(false);
     toast('OpenTune Mini model removed');
   }, [toast]);
@@ -1584,29 +1586,18 @@ export function PlayerProvider({ children }) {
           return;
         }
       }
-      if (miniModelInstalled) {
-        try {
-          let webCtx = '';
-          if (online && !offlineMode) {
-            const wr = await fetch(`/api/search?web=1&q=${encodeURIComponent(text)}`).catch(() => null);
-            const wd = wr?.ok ? await wr.json().catch(() => null) : null;
-            if (wd?.answer) webCtx = wd.answer;
-          }
-          const llmReply = await generateLocalLlmReply(text, {
-            webContext: webCtx,
-            currentTrack: stateRef.current.currentTrack,
-          });
-          if (llmReply) {
-            setVoiceState({ open: true, title: webCtx ? 'OpenTune Mini • Web + AI' : 'OpenTune Mini (Offline LLM)', text: llmReply });
-            speakReply(llmReply);
-            setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 5000);
-            return;
-          }
-        } catch {}
+      if (online && !offlineMode) {
+        const webCtx = await webSearchContext(text).catch(() => '');
+        if (webCtx) {
+          setVoiceState({ open: true, title: 'OpenTune Mini • Web', text: webCtx });
+          speakReply(webCtx);
+          setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 5000);
+          return;
+        }
       }
       const msg = local?.playQuery
         ? `"${local.playQuery}" is not downloaded offline. Try playing a downloaded song or playlist.`
-        : (local?.reply || 'Download the ~90MB Neural LLM in Settings for full offline ChatGPT-style talking!');
+        : (local?.reply || "I'm OpenTune Mini (Instant Engine). Try any music command or ask a question!");
       setVoiceState({ open: true, title: 'OpenTune Mini (Offline)', text: msg });
       speakReply(msg);
       setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 3000);

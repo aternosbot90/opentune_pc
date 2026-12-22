@@ -1,7 +1,7 @@
 {
   "name": "opentune-desktop",
   "productName": "OpenTune",
-  "version": "3.1.42",
+  "version": "3.1.43",
   "description": "OpenTune Desktop Music Client",
   "main": "main.js",
   "author": "THROTTLEKILLZ <aternosbot90@users.noreply.github.com>",
@@ -149,13 +149,13 @@
       "animated-cover.js",
       "ai.js",
       "ai-ui.js",
+      "opentune-mini-v2.json",
       "ui/**/*",
       "assets/**/*",
       "node_modules/**/*"
     ]
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
     "electron-updater": "^6.8.11",
     "youtubei.js": "^18.3.0"
   },

@@ -330,8 +330,26 @@ fun AiAssistantScreen(navController: NavController) {
         }
     }
 
+    val typoMap = remember {
+        mapOf(
+            "reusme" to "resume", "resum" to "resume", "resme" to "resume", "rsum" to "resume", "rezume" to "resume",
+            "paus" to "pause", "paush" to "pause", "puse" to "pause",
+            "plya" to "play", "paly" to "play", "plau" to "play",
+            "nxt" to "next", "nex" to "next",
+            "previos" to "previous", "previus" to "previous", "privious" to "previous",
+            "shufle" to "shuffle", "shuffel" to "shuffle",
+            "repaet" to "repeat", "repet" to "repeat",
+            "volum" to "volume", "volme" to "volume", "valume" to "volume",
+            "lyrcs" to "lyrics", "lirics" to "lyrics",
+            "sng" to "song", "sonng" to "song", "trak" to "track", "musci" to "music", "msuic" to "music",
+        )
+    }
+
     fun handleLocalCommand(raw: String): String? {
         val t = raw.trim().lowercase().trimEnd('.', ',', '!', '?')
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { typoMap[it] ?: it }
             .replace(Regex("^(?:please|can you|could you|hey|ok|okay|just)\\s+"), "")
             .replace(Regex("\\s+(?:please|for me|right now|now)$"), "")
             .trim()
@@ -341,11 +359,11 @@ fun AiAssistantScreen(navController: NavController) {
         GlobalWakeWordController.matchNaturalControlCommand(t, context, player, navController)?.let { return it }
 
         when (t) {
-            "pause", "stop", "pause music", "stop music" -> {
+            "pause", "stop", "pause music", "stop music", "pause song", "pause the song" -> {
                 player?.pause()
                 return "Paused playback."
             }
-            "resume", "continue", "unpause", "resume music" -> {
+            "resume", "continue", "unpause", "resume music", "resume song", "resume the song", "resume this song", "resume track", "resume the track", "resume the music", "continue playing", "play again" -> {
                 player?.play()
                 return "Resumed playback."
             }
@@ -458,7 +476,24 @@ fun AiAssistantScreen(navController: NavController) {
         }
 
         if (!isOnline()) {
-            val offlineMsg = "Offline mode: try \"next song\", \"pause\", \"volume 50\", \"shuffle\", \"repeat one\", \"forward 30\", or \"what's next\"."
+            val pred = com.arturo254.opentune.ai.MiniIntentClassifier.predict(context, text)
+            if (pred != null && pred.intent !in setOf("play_song", "song_search", "web_search")) {
+                val msg = pred.reply.ifBlank { "Done!" }
+                messages.add(AiChatMessage(role = "assistant", content = msg, provider = "opentune_mini", model = "opentune-mini-v2"))
+                speak(msg)
+                pred.action?.let { act ->
+                    when (act.type) {
+                        "pause" -> playerConnection?.player?.pause()
+                        "resume" -> playerConnection?.player?.play()
+                        "next" -> playerConnection?.player?.seekToNext()
+                        "previous" -> playerConnection?.player?.seekToPrevious()
+                        "restart" -> playerConnection?.player?.seekTo(0L)
+                        "navigate" -> if (act.view.isNotBlank()) runCatching { navController.navigate(act.view) }
+                    }
+                }
+                return
+            }
+            val offlineMsg = "Offline mode: try \"next song\", \"pause\", \"resume\", \"volume 50\", \"shuffle\", \"repeat one\", \"forward 30\"."
             messages.add(AiChatMessage(role = "assistant", content = offlineMsg, provider = "offline", model = "local"))
             speak(offlineMsg)
             return
@@ -466,7 +501,7 @@ fun AiAssistantScreen(navController: NavController) {
 
         isBusy = true
         scope.launch {
-            OpenTuneAiService.chat(config, messages.toList())
+            OpenTuneAiService.chat(config, messages.toList(), currentPlayingTitle, currentPlayingArtist)
                 .onSuccess { msg ->
                     messages.add(msg)
                     speak(msg.content)
@@ -1182,6 +1217,7 @@ private fun AiSettingsDialog(
                 val micOptions by com.arturo254.opentune.ai.MicDeviceManager.availableMics.collectAsState()
                 val activeMicLabel by com.arturo254.opentune.ai.MicDeviceManager.activeMicLabel.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(preferredMicId) {
+                    miniInstalled = OpenTuneAiService.isMiniModelInstalled(ctx)
                     com.arturo254.opentune.ai.OfflineSpeechModelManager.refreshInstalled(ctx)
                     com.arturo254.opentune.ai.MicDeviceManager.refreshMics(ctx, preferredMicId)
                 }
@@ -1192,9 +1228,9 @@ private fun AiSettingsDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("OpenTune Mini v2 (<100 MB)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text("OpenTune Mini (Instant Engine)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                text = if (miniInstalled) "Downloaded offline (0.2 MB)" else "Download for offline AI + search",
+                                text = if (miniInstalled) "Instant command model cached offline" else "Cache instant command dataset (0.2 MB)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

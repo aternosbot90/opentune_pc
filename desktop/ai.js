@@ -114,23 +114,6 @@ function initAi(userDataDir) {
   cachedConfig = loadConfig();
 }
 
-async function getDesktopLocalLlm() {
-  if (localLlmPipe) return localLlmPipe;
-  if (localLlmPipePromise) return localLlmPipePromise;
-  localLlmPipePromise = (async () => {
-    const { pipeline, env } = await import('@huggingface/transformers');
-    if (hfCacheDir) env.cacheDir = hfCacheDir;
-    env.allowLocalModels = false;
-    const pipe = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-135M-Instruct', { dtype: 'q4' });
-    localLlmPipe = pipe;
-    return pipe;
-  })().catch((e) => {
-    localLlmPipePromise = null;
-    throw e;
-  });
-  return localLlmPipePromise;
-}
-
 function loadConfig() {
   try {
     if (configPath && fs.existsSync(configPath)) {
@@ -304,6 +287,67 @@ async function discoverGeminiModels(apiKey) {
   }
 }
 
+let miniModelCache = null;
+
+function loadMiniModel() {
+  if (miniModelCache) return miniModelCache;
+  const candidates = [miniModelPath, path.join(__dirname, 'opentune-mini-v2.json')].filter(Boolean);
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+        if (parsed?.idf && parsed?.centroids) {
+          miniModelCache = parsed;
+          return miniModelCache;
+        }
+      }
+    } catch {}
+  }
+  return null;
+}
+
+function predictTrainedIntent(text) {
+  const model = loadMiniModel();
+  if (!model?.idf || !model?.centroids) return null;
+  const clean = String(text || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = clean.split(' ').filter(Boolean);
+  if (!words.length) return null;
+  const grams = [...words];
+  for (let i = 0; i < words.length - 1; i++) grams.push(`${words[i]}_${words[i + 1]}`);
+  const joined = words.join(' ');
+  for (let i = 0; i <= joined.length - 3; i++) grams.push(`c:${joined.slice(i, i + 3)}`);
+
+  const tf = {};
+  for (const tok of grams) tf[tok] = (tf[tok] || 0) + 1;
+  const qVec = {};
+  let qSq = 0;
+  for (const [tok, cnt] of Object.entries(tf)) {
+    const idf = model.idf[tok];
+    if (idf) {
+      const w = (1 + Math.log(cnt)) * idf;
+      qVec[tok] = w;
+      qSq += w * w;
+    }
+  }
+  const qNorm = Math.sqrt(qSq) || 1;
+  let bestIntent = null;
+  let bestScore = -1;
+  for (const [intent, cVec] of Object.entries(model.centroids)) {
+    let dot = 0;
+    for (const [k, v] of Object.entries(qVec)) {
+      if (cVec[k]) dot += v * cVec[k];
+    }
+    const score = dot / qNorm;
+    if (score > bestScore) {
+      bestScore = score;
+      bestIntent = intent;
+    }
+  }
+  if (!bestIntent || bestScore < 0.31) return null;
+  const meta = model.intentMeta?.[bestIntent] || {};
+  return { intent: bestIntent, score: Number(bestScore.toFixed(3)), action: meta.action || null, reply: meta.reply || '' };
+}
+
 async function callAi(messages, opts = {}) {
   const cfg = opts.configOverride ? { ...getConfig(), ...opts.configOverride } : getConfig();
   if (cfg.provider === 'opentune_mini') {
@@ -327,33 +371,32 @@ async function callAi(messages, opts = {}) {
         model: 'opentune-mini-v1'
       };
     }
-    if (miniModelPath && fs.existsSync(miniModelPath)) {
-      try {
-        const ws = await webSearch(userMsg).catch(() => ({ answer: '' }));
-        const pipe = await getDesktopLocalLlm();
-        const sys = [
-          'You are OpenTune Mini, a helpful AI assistant inside OpenTune music player.',
-          ws?.answer ? `Live internet info:\n${ws.answer}` : '',
-          'Reply naturally and concisely (1-3 sentences).'
-        ].filter(Boolean).join('\n');
-        const out = await pipe(
-          [{ role: 'system', content: sys }, { role: 'user', content: userMsg }],
-          { max_new_tokens: 120, temperature: 0.65, do_sample: true, return_full_text: false }
-        );
-        const gen = out?.[0]?.generated_text;
-        const replyText = Array.isArray(gen) ? String(gen[gen.length - 1]?.content || '').trim() : String(gen || '').trim();
-        if (replyText) {
-          return {
-            text: JSON.stringify({ reply: replyText, action: null }),
-            provider: 'opentune_mini',
-            model: 'SmolLM2-135M-q4'
-          };
-        }
-      } catch {}
+    const pred = predictTrainedIntent(userMsg);
+    if (pred && !['play_song', 'song_search', 'web_search'].includes(pred.intent)) {
+      return {
+        text: JSON.stringify({ reply: pred.reply, action: pred.action || null }),
+        provider: 'opentune_mini',
+        model: 'opentune-mini-v2'
+      };
+    }
+    const ws = await webSearch(userMsg).catch(() => ({ answer: '' }));
+    if (ws?.answer) {
+      return {
+        text: JSON.stringify({ reply: ws.answer, action: null }),
+        provider: 'opentune_mini',
+        model: 'opentune-mini-web'
+      };
+    }
+    if (pred?.reply) {
+      return {
+        text: JSON.stringify({ reply: pred.reply, action: pred.action || null }),
+        provider: 'opentune_mini',
+        model: 'opentune-mini-v2'
+      };
     }
     return {
       text: JSON.stringify({
-        reply: "I'm OpenTune Mini. Download the ~90 MB Neural LLM in AI Settings for full offline ChatGPT-style talking!",
+        reply: "I'm OpenTune Mini (Instant Engine). Ask me to play any song, control playback, or ask a question!",
         action: null
       }),
       provider: 'opentune_mini',
@@ -886,8 +929,11 @@ function getMiniModelStatus() {
 
 async function downloadMiniModel() {
   if (!miniModelPath) throw new Error('AI storage not initialized');
-  await getDesktopLocalLlm();
-  fs.writeFileSync(miniModelPath, JSON.stringify({ model: 'HuggingFaceTB/SmolLM2-135M-Instruct', dtype: 'q4', installedAt: Date.now() }), 'utf8');
+  const bundled = path.join(__dirname, 'opentune-mini-v2.json');
+  if (fs.existsSync(bundled)) {
+    fs.copyFileSync(bundled, miniModelPath);
+    miniModelCache = null;
+  }
   return getMiniModelStatus();
 }
 
@@ -908,9 +954,19 @@ async function webSearch(query) {
   if (!q) return { ok: false, answer: '' };
   let answer = '';
   try {
+    const weatherMatch = q.match(/weather\s+(?:in|of|for|at)?\s*([a-zA-Z\s]{2,40})/i);
+    if (weatherMatch && weatherMatch[1]) {
+      const wr = await fetch(`https://wttr.in/${encodeURIComponent(weatherMatch[1].trim())}?format=3`, { signal: AbortSignal.timeout(3500) });
+      if (wr.ok) {
+        const wt = (await wr.text()).trim();
+        if (wt && !wt.includes('Unknown location')) return { ok: true, answer: wt.slice(0, 320) };
+      }
+    }
+  } catch {}
+  try {
     const r = await fetch(
       `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
-      { signal: AbortSignal.timeout(5000) }
+      { signal: AbortSignal.timeout(4000) }
     );
     if (r.ok) {
       const d = await r.json();
@@ -919,14 +975,17 @@ async function webSearch(query) {
   } catch {}
   if (!answer) {
     try {
-      const topic = q.replace(/^(?:who is|what is|tell me about|define|about)\s+/i, '').trim();
+      const topic = q.replace(/^(?:who is|what is|tell me about|define|about|search|explain|when was|where is)\s+/i, '').trim() || q;
       const wr = await fetch(
-        `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topic)}`,
-        { signal: AbortSignal.timeout(5000) }
+        `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(topic)}&format=json&origin=*&srlimit=2`,
+        { signal: AbortSignal.timeout(4500) }
       );
       if (wr.ok) {
         const w = await wr.json();
-        if (w?.extract) answer = w.extract;
+        const hits = w?.query?.search || [];
+        if (hits.length) {
+          answer = hits.map((h) => `${h.title}: ${String(h.snippet || '').replace(/<[^>]+>/g, '')}`).join('\n');
+        }
       }
     } catch {}
   }

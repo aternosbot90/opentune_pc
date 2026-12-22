@@ -160,7 +160,11 @@ object OpenTuneAiService {
         ),
     )
 
+    @Volatile
+    private var appContext: Context? = null
+
     fun loadConfig(context: Context): AiConfig {
+        appContext = context.applicationContext
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val provider = prefs.getString(KEY_PROVIDER, "pollinations") ?: "pollinations"
         var model = prefs.getString(KEY_MODEL, "openai-fast") ?: "openai-fast"
@@ -185,6 +189,7 @@ object OpenTuneAiService {
     }
 
     fun saveConfig(context: Context, config: AiConfig) {
+        appContext = context.applicationContext
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putString(KEY_PROVIDER, config.provider)
@@ -429,8 +434,8 @@ object OpenTuneAiService {
                 .firstOrNull { it.optString("role") == "system" }
                 ?.optString("content")
                 .orEmpty()
-            val jsonReply = if (sysText.contains("\"tracks\"") && sysText.contains("JSON")) {
-                JSONObject().apply {
+            if (sysText.contains("\"tracks\"") && sysText.contains("JSON")) {
+                val jsonReply = JSONObject().apply {
                     put("reply", "OpenTune Mini built a local mix for you.")
                     put("djIntro", "OpenTune Mini built a local mix for \"${lastUser.take(32)}\".")
                     put("playlistTitle", "${lastUser.take(26).ifBlank { "OpenTune" }} Mix")
@@ -441,12 +446,41 @@ object OpenTuneAiService {
                         put(JSONObject().put("title", "Brown Rang").put("artist", "Yo Yo Honey Singh").put("reason", "Classic party track"))
                     })
                 }.toString()
-            } else {
-                JSONObject().apply {
-                    put("reply", "I'm OpenTune Mini (inbuilt offline AI). Say or type any command like pause, next, volume 60, or a mood like chill/drive!")
-                }.toString()
+                return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-v1")
             }
-            return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-v1")
+
+            val ctx = appContext
+            val pred = if (ctx != null) MiniIntentClassifier.predict(ctx, lastUser) else null
+            if (pred != null && pred.intent !in setOf("play_song", "song_search", "web_search")) {
+                val jsonReply = JSONObject().apply {
+                    put("reply", pred.reply.ifBlank { "Done!" })
+                    pred.action?.let { a ->
+                        put("action", JSONObject().apply {
+                            put("type", a.type)
+                            if (a.query.isNotBlank()) put("query", a.query)
+                            if (a.name.isNotBlank()) put("name", a.name)
+                            if (a.view.isNotBlank()) put("view", a.view)
+                        })
+                    }
+                }.toString()
+                return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-v2")
+            }
+
+            val webCtx = runCatching { webSearch(lastUser) }.getOrDefault("")
+            if (webCtx.isNotBlank()) {
+                val jsonReply = JSONObject().put("reply", webCtx).toString()
+                return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-web")
+            }
+
+            if (pred != null && pred.reply.isNotBlank()) {
+                val jsonReply = JSONObject().put("reply", pred.reply).toString()
+                return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-v2")
+            }
+
+            val fallbackReply = JSONObject().apply {
+                put("reply", "I'm OpenTune Mini (Instant Engine). Say or type any command like pause, resume, next, volume 60, or ask any question!")
+            }.toString()
+            return@withContext RawAiResult(fallbackReply, "opentune_mini", "opentune-mini-v1")
         }
 
         if (config.provider == "pollinations" || (!isTest && config.apiKey.isBlank())) {
@@ -686,8 +720,18 @@ object OpenTuneAiService {
     suspend fun webSearch(query: String): String = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.isEmpty()) return@withContext ""
+        val weatherMatch = Regex("weather\\s+(?:in|of|for|at)?\\s*([a-zA-Z\\s]{2,40})", RegexOption.IGNORE_CASE).find(q)
+        val city = weatherMatch?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        if (city.isNotBlank()) {
+            val wt = runCatching {
+                httpGet("https://wttr.in/${URLEncoder.encode(city, "UTF-8").replace("+", "%20")}?format=3", timeoutMs = 3500)
+            }.getOrNull()?.trim().orEmpty()
+            if (wt.isNotBlank() && !wt.contains("Unknown location", ignoreCase = true)) {
+                return@withContext wt.take(320)
+            }
+        }
         val ddgRaw = runCatching {
-            httpGet("https://api.duckduckgo.com/?q=${URLEncoder.encode(q, "UTF-8")}&format=json&no_html=1&skip_disambig=1", timeoutMs = 5000)
+            httpGet("https://api.duckduckgo.com/?q=${URLEncoder.encode(q, "UTF-8")}&format=json&no_html=1&skip_disambig=1", timeoutMs = 4000)
         }.getOrNull()
         if (!ddgRaw.isNullOrBlank()) {
             val obj = runCatching { JSONObject(ddgRaw) }.getOrNull()
@@ -696,13 +740,25 @@ object OpenTuneAiService {
                 .ifBlank { obj?.optString("Definition").orEmpty() }
             if (ans.isNotBlank()) return@withContext ans.take(420)
         }
-        val cleanTopic = q.replace(Regex("^(?:who is|what is|tell me about|define|about)\\s+", RegexOption.IGNORE_CASE), "").trim()
-        val wkRaw = runCatching {
-            httpGet("https://en.wikipedia.org/api/rest_v1/page/summary/${URLEncoder.encode(cleanTopic, "UTF-8").replace("+", "%20")}", timeoutMs = 5000)
+        val cleanTopic = q.replace(Regex("^(?:who is|what is|tell me about|define|about|search|explain|when was|where is)\\s+", RegexOption.IGNORE_CASE), "").trim().ifBlank { q }
+        val wkSearchRaw = runCatching {
+            httpGet("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${URLEncoder.encode(cleanTopic, "UTF-8")}&format=json&origin=*&srlimit=2", timeoutMs = 4500)
         }.getOrNull()
-        if (!wkRaw.isNullOrBlank()) {
-            val extract = runCatching { JSONObject(wkRaw).optString("extract") }.getOrNull().orEmpty()
-            if (extract.isNotBlank()) return@withContext extract.take(420)
+        if (!wkSearchRaw.isNullOrBlank()) {
+            val hits = runCatching { JSONObject(wkSearchRaw).optJSONObject("query")?.optJSONArray("search") }.getOrNull()
+            if (hits != null && hits.length() > 0) {
+                val sb = StringBuilder()
+                for (i in 0 until hits.length()) {
+                    val h = hits.optJSONObject(i) ?: continue
+                    val title = h.optString("title")
+                    val snippet = h.optString("snippet").replace(Regex("<[^>]+>"), "")
+                    if (title.isNotBlank() && snippet.isNotBlank()) {
+                        if (sb.isNotEmpty()) sb.append('\n')
+                        sb.append(title).append(": ").append(snippet)
+                    }
+                }
+                if (sb.isNotEmpty()) return@withContext sb.toString().take(420)
+            }
         }
         ""
     }

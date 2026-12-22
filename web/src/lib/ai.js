@@ -1,5 +1,48 @@
 import { PROVIDERS } from './constants';
-import { generateLocalLlmReply } from './localLlm';
+
+export async function webSearchContext(query) {
+  const q = String(query || '').trim();
+  if (!q || (typeof navigator !== 'undefined' && navigator.onLine === false)) return '';
+  try {
+    const weatherMatch = q.match(/weather\s+(?:in|of|for|at)?\s*([a-zA-Z\s]{2,40})/i);
+    if (weatherMatch && weatherMatch[1]) {
+      const wr = await fetch(`https://wttr.in/${encodeURIComponent(weatherMatch[1].trim())}?format=3`, { signal: AbortSignal.timeout(3500) });
+      if (wr.ok) {
+        const wt = (await wr.text()).trim();
+        if (wt && !wt.includes('Unknown location')) return wt.slice(0, 320);
+      }
+    }
+  } catch {}
+  try {
+    const ddg = await fetch(
+      `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
+      { signal: AbortSignal.timeout(3500) }
+    );
+    if (ddg.ok) {
+      const d = await ddg.json();
+      const ans = d?.AbstractText || d?.Answer || d?.Definition || '';
+      if (ans) return String(ans).slice(0, 420);
+    }
+  } catch {}
+  try {
+    const cleanQ = q.replace(/^(?:who is|what is|tell me about|define|search|explain|when was|where is)\s+/i, '').trim() || q;
+    const wk = await fetch(
+      `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleanQ)}&format=json&origin=*&srlimit=2`,
+      { signal: AbortSignal.timeout(4000) }
+    );
+    if (wk.ok) {
+      const wd = await wk.json();
+      const hits = wd?.query?.search || [];
+      if (hits.length) {
+        const snippets = hits
+          .map((h) => `${h.title}: ${String(h.snippet || '').replace(/<[^>]+>/g, '')}`)
+          .join('\n');
+        return snippets.slice(0, 420);
+      }
+    }
+  } catch {}
+  return '';
+}
 
 export function extractJson(raw) {
   const s = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
@@ -32,13 +75,9 @@ export async function callAi(aiConfig, messages, temp = 0.7) {
         ],
       });
     }
-    if (localStorage.getItem('opentune_web_mini_model_v2') === '1') {
-      try {
-        const reply = await generateLocalLlmReply(userMsg);
-        if (reply) return reply;
-      } catch {}
-    }
-    return "I'm OpenTune Mini. Download the ~90 MB Neural LLM in Settings → OpenTune AI & Voice for full offline ChatGPT-style talking!";
+    const webContext = await webSearchContext(userMsg);
+    if (webContext) return webContext;
+    return "I'm OpenTune Mini (Instant Engine). Ask me to play any song, control playback, or ask a question!";
   }
   const p = PROVIDERS[aiConfig.provider] || PROVIDERS.pollinations;
   const endpoint = aiConfig.provider === 'custom' ? aiConfig.customEndpoint : p.endpoint;
