@@ -159,12 +159,65 @@ export function matchOfflineCommand(rawText, ctx) {
     return { handled: true, reply: 'Okay, catch you later!', keepListening: false, dismiss: true };
   }
 
-  // 2. Greetings / Help (100% offline)
-  if (/^(?:hi|hello|hey|namaste|namaskar|good morning|good evening|how are you|who are you|what can you do|help|commands)$/.test(c)) {
+  // 2. Greetings / Help / App Knowledge (100% offline)
+  if (/^(?:hi|hello|hey|heyy|hii|namaste|namaskar|salam|salaam|ram ram|sat sri akal|good morning|good afternoon|good evening|good night|yo|sup|hey buddy|hi opentune|hello opentune)$/.test(c)) {
+    const cur = ctx.currentTrack?.title ? ` Now playing ${ctx.currentTrack.title}.` : '';
     return {
       handled: true,
-      reply: 'I work offline too! Try: pause, next, volume 60, speed 1.2x, shuffle on, repeat one, sleep 15 minutes, open library, or play any downloaded song or playlist.',
+      reply: `Hey! I'm OpenTune Mini, ready to help.${cur} Say a song, mood, or command!`,
       keepListening: true,
+    };
+  }
+  if (/^(?:what can you do|help|commands|how to use opentune|app features|features)$/.test(c)) {
+    return {
+      handled: true,
+      reply: 'I know all of OpenTune: say play <song>, pause/next/volume/speed/shuffle/repeat, download this song, offline mode, video mode, or auto fix!',
+      keepListening: true,
+    };
+  }
+  if (/how (?:to |do i )?(?:download|save offline)/.test(c)) {
+    return {
+      handled: true,
+      reply: 'Tap the download icon on any song or Download All inside a playlist to cache it in your browser for offline playback.',
+      keepListening: true,
+    };
+  }
+  if (/how (?:to |do i )?(?:sync|connect).*(?:youtube|playlist|google)/.test(c)) {
+    return {
+      handled: true,
+      reply: 'Sign in with Google from Settings or the top-right avatar, then tap Sync in Library to fetch all your YouTube playlists and liked songs.',
+      keepListening: true,
+    };
+  }
+  if (/(?:monet|theme|pure black|amoled|appearance|seekbar)/.test(c) && /how|what|change|theme/.test(c)) {
+    return {
+      handled: true,
+      reply: 'Open Settings → Appearance to switch Theme Palette, Monet Dynamic Song Theme, Pure Black AMOLED, Player Style (V4/V8/V7/Spotify), and Wavy Seekbar.',
+      keepListening: true,
+    };
+  }
+  if (/how (?:to |do i )?(?:switch|watch).*video/.test(c)) {
+    return {
+      handled: true,
+      reply: 'Tap the Song | Video pill above the cover in the full player (or say "video mode") to watch synced video.',
+      keepListening: true,
+    };
+  }
+  if (/how (?:to |do i )?(?:edit|hinglish).*lyrics/.test(c)) {
+    return {
+      handled: true,
+      reply: 'Open Lyrics in the full player, tap Edit, then tap Convert to Hinglish and Save Lyrics — it updates the mini player too!',
+      keepListening: true,
+    };
+  }
+
+  // 2b. Auto-Fix / Repair Engine (100% offline + online diagnostics)
+  if (/^(?:auto\s*fix|fix\s*(?:app|all|everything|audio|sound|playback|player|download|downloads|sync|playlists|lyrics|home|mic|wake\s*word)|repair|troubleshoot|reload\s*home)$/.test(c)) {
+    const summary = ctx.runAutoFix ? ctx.runAutoFix(c) : 'Reset player state.';
+    return {
+      handled: true,
+      reply: `Auto-Fix complete: ${summary}`,
+      keepListening: false,
     };
   }
 

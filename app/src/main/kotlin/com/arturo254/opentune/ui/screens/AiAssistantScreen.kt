@@ -541,13 +541,30 @@ fun AiAssistantScreen(navController: NavController) {
                     Column {
                         Text("OpenTune AI", fontWeight = FontWeight.Bold)
                         Text(
-                            text = if (config.provider == "pollinations") "Free Cloud • No Key" else "${config.provider.uppercase()} • ${config.model}",
+                            text = when (config.provider) {
+                                "opentune_mini" -> "OpenTune Mini • Inbuilt Offline"
+                                "pollinations" -> "Free Cloud • No Key"
+                                else -> "${config.provider.uppercase()} • ${config.model}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 },
                 actions = {
+                    TextButton(
+                        onClick = {
+                            val isMini = config.provider == "opentune_mini"
+                            val next = config.copy(
+                                provider = if (isMini) "pollinations" else "opentune_mini",
+                                model = if (isMini) "openai-fast" else "opentune-mini-v1",
+                            )
+                            OpenTuneAiService.saveConfig(context, next)
+                            config = next
+                        },
+                    ) {
+                        Text(if (config.provider == "opentune_mini") "Mini" else "Cloud")
+                    }
                     TextButton(
                         onClick = {
                             if (wakeWordEnabled) {

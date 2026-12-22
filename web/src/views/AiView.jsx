@@ -160,7 +160,21 @@ export default function AiView() {
           <h2 style={{ margin: 0 }}>OpenTune AI</h2>
           <span className="muted small">{PROVIDERS[aiConfig.provider]?.label || aiConfig.provider} • {aiConfig.model || 'Default'}</span>
         </div>
-        <div className="btn-row">
+        <div className="btn-row wrap">
+          <button
+            type="button"
+            className={`pill-btn ${aiConfig.provider === 'opentune_mini' ? 'active' : ''}`}
+            onClick={() => {
+              const isMini = aiConfig.provider === 'opentune_mini';
+              const nextProvider = isMini ? 'pollinations' : 'opentune_mini';
+              const nextModel = isMini ? 'openai-fast' : 'opentune-mini-v1';
+              saveAiConfig({ ...aiConfig, provider: nextProvider, model: nextModel });
+              toast(isMini ? 'Switched to Cloud AI (Pollinations)' : 'Switched to OpenTune Mini (Inbuilt Offline)');
+            }}
+            title="1-Tap Switch: Inbuilt Offline Mini vs Cloud AI"
+          >
+            {aiConfig.provider === 'opentune_mini' ? 'Mini (Offline)' : 'Switch to Mini'}
+          </button>
           <button
             type="button"
             className={`pill-btn ${aiConfig.wakeEnabled ? 'active' : ''}`}

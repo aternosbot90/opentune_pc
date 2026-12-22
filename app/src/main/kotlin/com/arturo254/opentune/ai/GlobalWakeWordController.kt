@@ -753,9 +753,19 @@ object GlobalWakeWordController {
         val c = rawClean.trim().lowercase().trimEnd('.', ',', '!', '?')
         val audioMgr = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-        // Greetings / Offline Help
-        if (Regex("^(?:hi|hello|hey|namaste|namaskar|good morning|good evening|how are you|who are you|what can you do|help|commands)$").matches(c)) {
-            return "I work offline too! Try: pause, next, volume 60, speed 1.2x, shuffle on, repeat one, open library, or play any downloaded song."
+        // Greetings / Offline Help / App Knowledge
+        if (Regex("^(?:hi|hello|hey|heyy|hii|namaste|namaskar|salam|salaam|ram ram|sat sri akal|good morning|good afternoon|good evening|good night|yo|sup)$").matches(c)) {
+            return "Hey! I'm OpenTune Mini, ready to DJ. Say a song, mood, or command!"
+        }
+        if (Regex("^(?:how are you|kya haal|kya hal|kaise ho|whats up|what's up|sab badiya)$").matches(c)) {
+            return "I'm doing great and ready to DJ! What should we play?"
+        }
+        if (Regex("^(?:what can you do|help|commands|how to use opentune|app features|features)$").matches(c)) {
+            return "I know all of OpenTune: play any song, pause, next, volume, speed, shuffle, repeat, Song/Video switch, or say auto fix!"
+        }
+        if (Regex("^(?:auto\\s*fix|fix\\s*(?:app|all|everything|audio|sound|mic|wake\\s*word|playback|player)|repair)$").matches(c)) {
+            restartWithPreferredEngine(context, { player }, { navController })
+            return "Auto-Fix complete: restarted voice DSP engine and refreshed playback state."
         }
         // Unmute / Full Volume
         if (Regex("^(?:unmute|restore volume|sound on|audio on)$").matches(c)) {

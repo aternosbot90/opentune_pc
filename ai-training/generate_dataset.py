@@ -184,11 +184,38 @@ INTENT_TEMPLATES = {
     },
     "smalltalk_greeting": {
         "inputs": [
-            "how are you", "kya haal hai", "kaise ho", "what's up", "sab badiya",
-            "hello opentune", "hi buddy",
+            "hi", "hello", "hey", "namaste", "namaskar", "good morning", "good afternoon",
+            "good evening", "good night", "salam", "ram ram", "how are you", "kya haal hai",
+            "kaise ho", "what's up", "sab badiya", "hello opentune", "hi buddy", "hey bro",
         ],
         "action": None,
-        "replies": ["I'm doing great and ready to DJ for you! What should we play?"],
+        "replies": [
+            "Hey! I'm OpenTune Mini, doing great and ready to DJ. Say a song, mood, or command!",
+            "Hello! What vibe are we playing today?",
+        ],
+    },
+    "app_knowledge": {
+        "inputs": [
+            "what can you do", "help", "commands", "how to use opentune", "how to download songs",
+            "how does offline mode work", "how to change theme", "what is monet theme",
+            "how to sync youtube playlists", "how to switch to video", "how to edit lyrics",
+            "how to convert lyrics to hinglish", "how to use wake word", "app features",
+        ],
+        "action": None,
+        "replies": [
+            "I know all of OpenTune: tap Download on any song/playlist to cache offline, use Song/Video above cover to switch synced video, enable Monet Dynamic Theme in Appearance, or say 'Hey OpenTune' hands-free!",
+        ],
+    },
+    "auto_fix": {
+        "inputs": [
+            "auto fix", "fix app", "repair", "fix audio", "audio not playing", "song stuck",
+            "fix download", "retry downloads", "download failed", "fix sync", "playlists not showing",
+            "fix lyrics", "reload home", "home not loading", "fix mic", "fix wake word",
+        ],
+        "action": {"type": "auto_fix"},
+        "replies": [
+            "Running OpenTune Auto-Fix: resetting player stream, retrying failed downloads, and refreshing feeds!",
+        ],
     },
     "smalltalk_identity": {
         "inputs": [

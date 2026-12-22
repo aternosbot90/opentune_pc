@@ -1415,6 +1415,31 @@ export function PlayerProvider({ children }) {
     try { ytPlayerRef.current?.setVolume?.(Math.round(v * 100)); } catch {}
   }, [updatePref]);
 
+  const runAutoFix = useCallback((hint = '') => {
+    const actions = [];
+    try {
+      setSyncError('');
+      if (/download/.test(hint)) {
+        retryFailedDownloads();
+        actions.push('retried failed downloads');
+      } else if (/sync|playlist/.test(hint)) {
+        if (googleToken) syncGoogleLibrary(googleToken);
+        else if (ytCookie) syncYtPlaylists(ytCookie);
+        actions.push('refreshed library sync');
+      } else if (/home/.test(hint)) {
+        loadHomeFeed(homeChip);
+        actions.push('reloaded home feed');
+      } else {
+        retryFailedDownloads();
+        loadHomeFeed(homeChip);
+        if (googleToken) syncGoogleLibrary(googleToken);
+        actions.push('reloaded home feed, retried downloads & cleared sync errors');
+      }
+    } catch {}
+    toast('Auto-Fix applied');
+    return actions.join(', ') || 'checked app health';
+  }, [googleToken, homeChip, loadHomeFeed, retryFailedDownloads, syncGoogleLibrary, syncYtPlaylists, toast, ytCookie]);
+
   const runOfflineCommand = useCallback((text) => {
     return runOpenTuneMiniTalk(text, {
       isPlaying,
@@ -1448,11 +1473,12 @@ export function PlayerProvider({ children }) {
       setSettingsOpen,
       setPlayerOpen,
       goBack,
+      runAutoFix,
     });
   }, [
     currentTime, currentTrack, duration, enqueueDownload, goBack, isPlaying, liked,
     offlineMode, offlineTracks, online, playNext, playPrev, playTrack, playlists,
-    prefs.audioVolume, prefs.speed, queue, queueIndex, recent, seekTo, setActiveView,
+    prefs.audioVolume, prefs.speed, queue, queueIndex, recent, runAutoFix, seekTo, setActiveView,
     setOfflineMode, setVolumeDirect, startSleepTimer, toggleLike, togglePlayback, updatePref,
   ]);
 

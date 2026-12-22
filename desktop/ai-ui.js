@@ -537,8 +537,19 @@
       .trim();
     if (!t) return null;
 
-    if (/^(?:hi|hello|hey|namaste|namaskar|good morning|good evening|how are you|who are you|what can you do|help|commands)$/.test(t)) {
-      return 'I work offline too! Try: pause, next, volume 60, speed 1.2x, shuffle on, repeat one, open library, or play any downloaded playlist.';
+    if (/^(?:hi|hello|hey|heyy|hii|namaste|namaskar|salam|salaam|ram ram|sat sri akal|good morning|good afternoon|good evening|good night|yo|sup)$/.test(t)) {
+      return "Hey! I'm OpenTune Mini, ready to DJ. Say a song, mood, or command!";
+    }
+    if (/^(?:what can you do|help|commands|how to use opentune|app features|features)$/.test(t)) {
+      return 'I know all of OpenTune: play <song>, pause/next/volume/speed/shuffle/repeat, video mode, lyrics AI, or auto fix!';
+    }
+    if (/^(?:auto\s*fix|fix\s*(?:app|all|everything|audio|sound|playback|player|sync|home|video)|repair)$/.test(t)) {
+      try {
+        const a = getAudioEl();
+        if (a && a.paused && a.src) a.play().catch(() => {});
+        if (typeof loadHome === 'function') loadHome();
+      } catch {}
+      return 'Auto-Fix complete: refreshed audio state and home feed!';
     }
     if (/^(?:pause|stop|hold|wait|freeze|silence)(?:\s+(?:the|this|my|current))?(?:\s+(?:song|track|music|audio|playback|playing))?$/.test(t) ||
         /^(?:ruko|rok|rok do|band|band karo|gaana roko|gana roko|pause karo|stop karo|रुको|गाना रोको|बंद करो)$/.test(t)) return await executeAppAction({ type: 'pause' });
@@ -1450,6 +1461,18 @@
     document.getElementById('ai-lyrics-translate-btn')?.addEventListener('click', () => handleAnalyzeLyrics('translate'));
     document.getElementById('ai-lyrics-both-btn')?.addEventListener('click', () => handleAnalyzeLyrics('both'));
     document.getElementById('ai-dj-run-btn')?.addEventListener('click', () => handleRunAiDj(false));
+
+    document.getElementById('ai-quick-switch-btn')?.addEventListener('click', async () => {
+      if (!window.api?.aiSaveConfig) return;
+      const isMini = aiState.config?.provider === 'opentune_mini';
+      const nextProvider = isMini ? 'pollinations' : 'opentune_mini';
+      const nextModel = isMini ? 'openai-fast' : 'opentune-mini-v1';
+      aiState.config = await window.api.aiSaveConfig({ provider: nextProvider, model: nextModel });
+      syncSettingsUi(aiState.config);
+      if (typeof showToast === 'function') {
+        showToast(isMini ? 'Switched to Cloud AI (Pollinations)' : 'Switched to OpenTune Mini (Inbuilt Offline)', 'success');
+      }
+    });
 
     document.getElementById('ai-open-settings-btn')?.addEventListener('click', () => {
       if (typeof navigateTo === 'function') navigateTo('settings');
