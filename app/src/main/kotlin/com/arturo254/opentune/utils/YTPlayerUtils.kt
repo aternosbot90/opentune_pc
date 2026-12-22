@@ -748,7 +748,7 @@ object YTPlayerUtils {
                     .filter { it.mimeType.startsWith("video/mp4") || it.mimeType.startsWith("video/") }
                     .sortedByDescending { it.height ?: 0 }
                 for (fmt in muxed) {
-                    val url = findUrlOrNull(fmt, targetId, resp, client)
+                    val url = findUrlOrNull(fmt, targetId, client)
                     if (!url.isNullOrBlank()) {
                         return ResolvedVideoStream(videoId = targetId, videoUrl = url)
                     }
@@ -764,8 +764,8 @@ object YTPlayerUtils {
                     .filter { it.mimeType.startsWith("audio/mp4") || it.mimeType.startsWith("audio/") }
                     .maxByOrNull { it.bitrate }
                 if (vFmt != null && aFmt != null) {
-                    val vUrl = findUrlOrNull(vFmt, targetId, resp, client)
-                    val aUrl = findUrlOrNull(aFmt, targetId, resp, client)
+                    val vUrl = findUrlOrNull(vFmt, targetId, client)
+                    val aUrl = findUrlOrNull(aFmt, targetId, client)
                     if (!vUrl.isNullOrBlank() && !aUrl.isNullOrBlank()) {
                         return ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl)
                     }
