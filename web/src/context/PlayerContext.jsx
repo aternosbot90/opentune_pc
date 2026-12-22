@@ -103,6 +103,8 @@ export function PlayerProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    const hash = window.location.hash || '';
+    if (hash.includes('access_token=')) return;
     if (!window.history.state || typeof window.history.state.idx !== 'number') {
       window.history.replaceState({ idx: 0, view: initialRoute.view, playlistId: initialRoute.playlistId }, '', toRoutePath(initialRoute.view, initialRoute.playlistId));
     }

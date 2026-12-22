@@ -2,15 +2,13 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "cleanUrls": true,
-  "trailingSlash": false,
-  "rewrites": [
-    { "source": "/branding", "destination": "/branding/index.html" },
-    { "source": "/branding/", "destination": "/branding/index.html" },
-    { "source": "/branding/privacy", "destination": "/branding/privacy.html" },
-    { "source": "/branding/terms", "destination": "/branding/terms.html" },
-    { "source": "/privacy", "destination": "/branding/privacy.html" },
-    { "source": "/terms", "destination": "/branding/terms.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+  "routes": [
+    { "src": "/branding/?", "dest": "/branding/index.html" },
+    { "src": "/branding/privacy", "dest": "/branding/privacy.html" },
+    { "src": "/branding/terms", "dest": "/branding/terms.html" },
+    { "src": "/privacy", "dest": "/branding/privacy.html" },
+    { "src": "/terms", "dest": "/branding/terms.html" },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/index.html" }
   ]
 }
