@@ -727,47 +727,59 @@ object YTPlayerUtils {
     ): ResolvedVideoStream? {
         val candidateIds = mutableListOf<String>()
         if (title.isNotBlank()) {
-            val q = "$title $artist official music video".trim()
-            val hits = YouTube.search(q, YouTube.SearchFilter.FILTER_VIDEO)
-                .getOrNull()?.items?.filterIsInstance<com.arturo254.opentune.innertube.models.SongItem>().orEmpty()
-            hits.take(3).forEach { if (it.id.isNotBlank()) candidateIds.add(it.id) }
+            val queries = listOf(
+                "$title $artist official music video".trim(),
+                "$title $artist video".trim(),
+            ).distinct()
+            for (q in queries) {
+                val hits = YouTube.search(q, YouTube.SearchFilter.FILTER_VIDEO)
+                    .getOrNull()?.items?.filterIsInstance<com.arturo254.opentune.innertube.models.SongItem>().orEmpty()
+                hits.take(3).forEach { if (it.id.isNotBlank() && it.id !in candidateIds) candidateIds.add(it.id) }
+                if (candidateIds.isNotEmpty()) break
+            }
         }
         if (fallbackVideoId.isNotBlank() && fallbackVideoId !in candidateIds) {
             candidateIds.add(fallbackVideoId)
         }
 
-        val clients = listOf(ANDROID_VR_NO_AUTH, ANDROID_VR_1_61_48, IOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER, WEB_REMIX)
+        // Exact same client priority as Desktop stream.js (VISIONOS H.264 first, then ANDROID_VR, IOS, TV, WEB_REMIX)
+        val clients = listOf(VISIONOS, ANDROID_VR_NO_AUTH, ANDROID_VR_1_61_48, IOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER, WEB_REMIX)
         for (targetId in candidateIds) {
             for (client in clients) {
                 val resp = YouTube.player(targetId, client = client).getOrNull() ?: continue
                 if (resp.playabilityStatus.status != "OK") continue
                 val sd = resp.streamingData ?: continue
 
-                // Prefer muxed MP4 formats (contain both video + audio)
+                // 1. Prefer adaptive H.264 (avc1) <= 720p + audio/mp4 (matches Desktop extractVideoViaVisionOS)
+                val adaptiveVideos = sd.adaptiveFormats
+                    .filter { it.mimeType.startsWith("video/mp4") && (it.height ?: 0) in 1..720 }
+                    .sortedWith(
+                        compareByDescending<PlayerResponse.StreamingData.Format> { it.mimeType.contains("avc1", ignoreCase = true) }
+                            .thenByDescending { it.height ?: 0 }
+                    )
+                val aFmt = sd.adaptiveFormats
+                    .filter { it.mimeType.startsWith("audio/mp4") || it.mimeType.startsWith("audio/") }
+                    .maxByOrNull { it.bitrate }
+                if (adaptiveVideos.isNotEmpty() && aFmt != null) {
+                    val aUrl = findUrlOrNull(aFmt, targetId, client)
+                    if (!aUrl.isNullOrBlank()) {
+                        for (vFmt in adaptiveVideos) {
+                            val vUrl = findUrlOrNull(vFmt, targetId, client)
+                            if (!vUrl.isNullOrBlank()) {
+                                return ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl)
+                            }
+                        }
+                    }
+                }
+
+                // 2. Fallback: muxed MP4 formats (contain both video + audio)
                 val muxed = sd.formats.orEmpty()
-                    .filter { it.mimeType.startsWith("video/mp4") || it.mimeType.startsWith("video/") }
+                    .filter { it.mimeType.startsWith("video/") }
                     .sortedByDescending { it.height ?: 0 }
                 for (fmt in muxed) {
                     val url = findUrlOrNull(fmt, targetId, client)
                     if (!url.isNullOrBlank()) {
                         return ResolvedVideoStream(videoId = targetId, videoUrl = url)
-                    }
-                }
-
-                // Fallback: adaptive video MP4 + adaptive audio MP4
-                val vFmt = sd.adaptiveFormats
-                    .filter { it.mimeType.startsWith("video/mp4") }
-                    .sortedByDescending { it.height ?: 0 }
-                    .firstOrNull { (it.height ?: 0) <= 720 }
-                    ?: sd.adaptiveFormats.firstOrNull { it.mimeType.startsWith("video/") }
-                val aFmt = sd.adaptiveFormats
-                    .filter { it.mimeType.startsWith("audio/mp4") || it.mimeType.startsWith("audio/") }
-                    .maxByOrNull { it.bitrate }
-                if (vFmt != null && aFmt != null) {
-                    val vUrl = findUrlOrNull(vFmt, targetId, client)
-                    val aUrl = findUrlOrNull(aFmt, targetId, client)
-                    if (!vUrl.isNullOrBlank() && !aUrl.isNullOrBlank()) {
-                        return ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl)
                     }
                 }
             }
