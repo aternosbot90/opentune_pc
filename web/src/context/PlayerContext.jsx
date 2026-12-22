@@ -15,6 +15,7 @@ import {
   searchSongs,
 } from '../lib/media';
 import { callAi, extractJson } from '../lib/ai';
+import { extractAfterWakePhrase, matchOfflineCommand } from '../lib/offlineCommands';
 
 const PlayerContext = createContext(null);
 
@@ -1328,60 +1329,91 @@ export function PlayerProvider({ children }) {
     } catch {}
   }, [duckMusicVolume, restoreMusicVolume]);
 
+  const setVolumeDirect = useCallback((vol) => {
+    const v = Math.max(0, Math.min(1, Number(vol) || 0));
+    updatePref('audioVolume', v);
+    if (audioRef.current) audioRef.current.volume = v;
+    try { ytPlayerRef.current?.setVolume?.(Math.round(v * 100)); } catch {}
+  }, [updatePref]);
+
+  const runOfflineCommand = useCallback((text) => {
+    return matchOfflineCommand(text, {
+      isPlaying,
+      currentTrack,
+      currentTime,
+      duration,
+      queue,
+      queueIndex,
+      liked,
+      playlists,
+      recent,
+      offlineTracks,
+      online,
+      offlineMode,
+      volume: prefs.audioVolume ?? 1,
+      speed: prefs.speed || 1,
+      togglePlayback,
+      playNext,
+      playPrev,
+      seekTo,
+      playTrack,
+      setIsShuffle,
+      setRepeatMode,
+      setVolume: setVolumeDirect,
+      updatePref,
+      startSleepTimer,
+      toggleLike,
+      downloadTrack: (t) => enqueueDownload(t),
+      setOfflineMode,
+      setActiveView,
+      setSettingsOpen,
+      setPlayerOpen,
+      goBack,
+    });
+  }, [
+    currentTime, currentTrack, duration, enqueueDownload, goBack, isPlaying, liked,
+    offlineMode, offlineTracks, online, playNext, playPrev, playTrack, playlists,
+    prefs.audioVolume, prefs.speed, queue, queueIndex, recent, seekTo, setActiveView,
+    setOfflineMode, setVolumeDirect, startSleepTimer, toggleLike, togglePlayback, updatePref,
+  ]);
+
   const executeVoiceCommand = useCallback(async (rawText) => {
     const text = String(rawText || '').trim();
     if (!text) return;
-    const lower = text.toLowerCase();
     setVoiceState({ open: true, title: 'OpenTune AI • Thinking...', text });
-    if (/^(pause|stop music|stop playback)$/.test(lower)) {
-      if (isPlaying) togglePlayback();
-      setVoiceState({ open: true, title: 'OpenTune AI', text: 'Paused playback' });
-      speakReply('Paused');
-      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1400);
+
+    const local = runOfflineCommand(text);
+    if (local?.handled) {
+      setVoiceState({ open: true, title: 'OpenTune AI', text: local.reply });
+      speakReply(local.reply);
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), local.dismiss ? 1600 : 2400);
       return;
     }
-    if (/^(play|resume|continue)$/.test(lower)) {
-      if (!isPlaying) togglePlayback();
-      setVoiceState({ open: true, title: 'OpenTune AI', text: 'Resumed playback' });
-      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1400);
+
+    if (offlineMode || !online) {
+      const msg = local?.playQuery
+        ? `"${local.playQuery}" is not downloaded offline. Try playing a downloaded song or playlist.`
+        : 'Offline mode — try: pause, next, volume 60, shuffle on, speed 1.2x, sleep 15 minutes, or play downloaded songs.';
+      setVoiceState({ open: true, title: 'OpenTune AI (Offline)', text: msg });
+      speakReply(msg);
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 3000);
       return;
     }
-    if (/^(next|next song|skip)$/.test(lower)) {
-      playNext();
-      setVoiceState({ open: true, title: 'OpenTune AI', text: 'Skipping to next song' });
-      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1400);
-      return;
-    }
-    if (/^(previous|prev|previous song|back)$/.test(lower)) {
-      playPrev();
-      setVoiceState({ open: true, title: 'OpenTune AI', text: 'Playing previous song' });
-      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1400);
-      return;
-    }
-    if (/^open (library|playlists?)$/.test(lower)) {
-      setActiveView('library');
-      setVoiceState((v) => ({ ...v, open: false }));
-      return;
-    }
-    if (/^open home$/.test(lower)) {
-      setActiveView('home');
-      setVoiceState((v) => ({ ...v, open: false }));
-      return;
-    }
-    const playMatch = text.match(/^play\s+(.+)/i);
-    if (playMatch) {
-      const q = playMatch[1].trim();
-      const hits = await searchSongs(q, 'song').catch(() => []);
+
+    if (local?.playQuery) {
+      const hits = await searchSongs(local.playQuery, 'song').catch(() => []);
       if (hits[0]) {
         playTrack(hits[0], hits, 0);
-        setVoiceState({ open: true, title: 'OpenTune AI', text: `Playing ${hits[0].title}` });
-        speakReply(`Playing ${hits[0].title}`);
+        const msg = `Playing ${hits[0].title}`;
+        setVoiceState({ open: true, title: 'OpenTune AI', text: msg });
+        speakReply(msg);
       } else {
-        setVoiceState({ open: true, title: 'OpenTune AI', text: `No songs found for ${q}` });
+        setVoiceState({ open: true, title: 'OpenTune AI', text: `No songs found for ${local.playQuery}` });
       }
       setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1800);
       return;
     }
+
     try {
       const reply = await callAi(stateRef.current.aiConfig, [
         { role: 'system', content: 'You are OpenTune AI, a concise voice music assistant. Reply in 1-2 short sentences.' },
@@ -1391,10 +1423,12 @@ export function PlayerProvider({ children }) {
       speakReply(reply);
       setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 4000);
     } catch {
-      setActiveView('ai');
-      setVoiceState((v) => ({ ...v, open: false }));
+      const fallback = 'Offline mode — try: pause, next, volume 50, shuffle on, or play downloaded songs.';
+      setVoiceState({ open: true, title: 'OpenTune AI', text: fallback });
+      speakReply(fallback);
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 2800);
     }
-  }, [isPlaying, playNext, playPrev, playTrack, setActiveView, speakReply, togglePlayback]);
+  }, [offlineMode, online, playTrack, runOfflineCommand, speakReply]);
 
   const stopWakeWord = useCallback(() => {
     setWakeWordActive(false);
@@ -1424,15 +1458,19 @@ export function PlayerProvider({ children }) {
       const spoken = String(res?.[0]?.transcript || '').trim();
       const lower = spoken.toLowerCase();
       if (!res.isFinal) {
-        if (lower.includes(phrase)) {
+        const afterInterim = extractAfterWakePhrase(lower, phrase);
+        if (afterInterim !== null) {
           duckMusicVolume(9000);
+          setVoiceState({ open: true, title: 'OpenTune AI • Listening...', text: afterInterim || "Yes? I'm listening..." });
+        } else if (Date.now() < awaitUntil && spoken) {
           setVoiceState({ open: true, title: 'OpenTune AI • Listening...', text: spoken });
         }
         return;
       }
-      if (lower.includes(phrase)) {
-        const after = lower.slice(lower.indexOf(phrase) + phrase.length).replace(/^[\s,.:;!?-]+/, '').trim();
+      const after = extractAfterWakePhrase(lower, phrase);
+      if (after !== null) {
         if (after.length >= 2) {
+          awaitUntil = 0;
           executeVoiceCommand(after);
         } else {
           awaitUntil = Date.now() + 9000;
@@ -1458,6 +1496,13 @@ export function PlayerProvider({ children }) {
     };
     try { rec.start(); } catch { wakeRecRef.current = null; setWakeWordActive(false); }
   }, [duckMusicVolume, executeVoiceCommand, toast]);
+
+  useEffect(() => {
+    if (aiConfig.wakeEnabled && !wakeRecRef.current) {
+      startWakeWord();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toggleWakeWord = useCallback(() => {
     if (wakeWordActive) {
@@ -1594,7 +1639,7 @@ export function PlayerProvider({ children }) {
     sleepEndAt, sleepMinutesLeft, startSleepTimer,
     liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie, googleToken, syncing, syncError, setSyncError,
     homeFeed, homeLoading, homeChip, loadHomeFeed,
-    voiceState, setVoiceState, triggerVoiceMic,
+    voiceState, setVoiceState, triggerVoiceMic, runOfflineCommand,
     wakeWordActive, toggleWakeWord,
     SPEECH_PACKS, installedSpeechPacks, speechDownload, downloadSpeechPack, deleteSpeechPack,
     prefs, updatePref,

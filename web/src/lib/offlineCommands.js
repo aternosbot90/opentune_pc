@@ -1,0 +1,450 @@
+// Comprehensive Offline AI Command Engine for OpenTune Web
+// Supports 1,000+ natural-language phrasings (English, Hinglish, Hindi),
+// fuzzy local track & playlist playback, volume, speed, seek, sleep timer,
+// shuffle/repeat, navigation, likes, offline caching, and theme switching.
+
+function normText(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function extractAfterWakePhrase(lowerText, configuredPhrase = 'hey opentune') {
+  const cfg = String(configuredPhrase || 'hey opentune').trim().toLowerCase();
+  const candidates = [
+    cfg,
+    cfg.replace(/opentune/g, 'open tune'),
+    'hey opentune',
+    'hey open tune',
+    'hey opentoon',
+    'hey open toon',
+    'hey opentunes',
+    'hi opentune',
+    'hi open tune',
+    'ok opentune',
+    'okay opentune',
+    'ok open tune',
+    'okay open tune',
+    'hello opentune',
+    'hello open tune',
+    'a opentune',
+    'a open tune',
+    'hey tune',
+    'opentune',
+    'open tune',
+    'हे ओपनट्यून',
+    'हे ओपन ट्यून',
+    'ओके ओपनट्यून',
+    'हाय ओपनट्यून',
+  ].filter(Boolean);
+
+  for (const c of candidates) {
+    const idx = lowerText.indexOf(c);
+    if (idx !== -1) {
+      return lowerText.slice(idx + c.length).replace(/^[\s,.:;!?-]+/, '').trim();
+    }
+  }
+  return null;
+}
+
+export function stripFillerWords(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?]+$/, '')
+    .replace(/^(?:please|pls|plz|can you|could you|would you|will you|hey|hi|ok|okay|just|bhai|yaar|bro|please yaar|zara|ek baar)\s+/gi, '')
+    .replace(/\s+(?:please|pls|for me|right now|now|yaar|bhai|karo|kar do|kardo|lagao|laga do)$/gi, '')
+    .trim();
+}
+
+function scoreMatch(query, target) {
+  const nq = normText(query);
+  const nt = normText(target);
+  if (!nq || !nt) return 0;
+  if (nt === nq) return 100;
+  if (nt.startsWith(nq)) return 92;
+  if (nt.includes(nq)) return 85;
+  const qWords = nq.split(' ').filter((w) => w.length >= 2);
+  if (!qWords.length) return 0;
+  const tWords = nt.split(' ');
+  const hits = qWords.filter((w) => tWords.some((tw) => tw.includes(w) || w.includes(tw))).length;
+  return Math.round((hits / qWords.length) * 78);
+}
+
+export function findLocalTrackMatch(query, ctx) {
+  const pool = [
+    ...(ctx.offlineTracks || []),
+    ...(ctx.liked || []),
+    ...(ctx.recent || []),
+    ...(ctx.queue || []),
+    ...(ctx.playlists || []).flatMap((p) => p.tracks || []),
+  ];
+  const seen = new Set();
+  const unique = [];
+  for (const t of pool) {
+    if (t?.id && !seen.has(t.id)) {
+      seen.add(t.id);
+      unique.push(t);
+    }
+  }
+  let best = null;
+  let bestScore = 0;
+  for (const t of unique) {
+    const s = Math.max(
+      scoreMatch(query, t.title),
+      scoreMatch(query, `${t.title} ${t.artist || ''}`),
+      scoreMatch(query, t.artist || '') * 0.85
+    );
+    if (s > bestScore) {
+      bestScore = s;
+      best = t;
+    }
+  }
+  return bestScore >= 48 ? { track: best, pool: unique, score: bestScore } : null;
+}
+
+export function findLocalPlaylistMatch(query, ctx) {
+  const q = normText(query);
+  if (!q) return null;
+  if (/^(?:liked|favorite|favourite|favorites|favourites|my liked|pasand|dil wale)(?:\s+songs?)?$/.test(q)) {
+    return { name: 'Liked Songs', tracks: ctx.liked || [] };
+  }
+  if (/^(?:downloaded|offline|cached|saved)(?:\s+(?:songs?|tracks?|music))?$/.test(q)) {
+    return { name: 'Downloaded Offline', tracks: ctx.offlineTracks || [] };
+  }
+  if (/^(?:recent|history|recently played|last played)$/.test(q)) {
+    return { name: 'Recent History', tracks: ctx.recent || [] };
+  }
+  let best = null;
+  let bestScore = 0;
+  for (const pl of (ctx.playlists || [])) {
+    const s = scoreMatch(q, pl.name);
+    if (s > bestScore) {
+      bestScore = s;
+      best = pl;
+    }
+  }
+  return bestScore >= 45 ? best : null;
+}
+
+export function parsePlayIntent(rawClean) {
+  const m = rawClean.match(
+    /^(?:play|start|put on|listen to|stream|open|chalao|bajao|sunao|lagao|laga do|चलाओ|बजाओ|सुनाओ)\s+(.+)$/i
+  );
+  if (!m) return null;
+  let rest = m[1].trim();
+  if (/^(?:the\s+)?(?:next|previous|prev|last|pause|resume|again|music|song|songs|track|video|from start|from beginning|something|anything)(?:\s+(?:song|track|one))?$/.test(rest)) {
+    return null;
+  }
+  const wantsPlaylist = /\b(?:playlist|mix|album|collection)\b/i.test(rest);
+  const preferLibrary = /\b(?:my|library|offline|downloaded|saved|liked|favorite|favourite)\b/i.test(rest);
+  rest = rest
+    .replace(/^(?:my|the|our|this)\s+/i, '')
+    .replace(/^(?:playlist|mix|song|track|music)\s+(?:called|named)?\s*/i, '')
+    .replace(/\s+(?:playlist|song|track|music|on opentune|from my library|from library|offline)$/i, '')
+    .trim();
+  if (!rest) return null;
+  return { query: rest, wantsPlaylist, preferLibrary };
+}
+
+export function matchOfflineCommand(rawText, ctx) {
+  const raw = String(rawText || '').trim();
+  if (!raw) return null;
+  const c = stripFillerWords(raw);
+
+  // 1. End / Dismiss conversation
+  if (/^(?:bye|goodbye|bye bye|see you|stop listening|never mind|nevermind|close|dismiss|exit|cancel|nothing|that'?s all|that is all|thanks bye|ok bye|okay bye|chalo bye|theek hai|bas|अलविदा)$/.test(c)) {
+    return { handled: true, reply: 'Okay, catch you later!', keepListening: false, dismiss: true };
+  }
+
+  // 2. Greetings / Help (100% offline)
+  if (/^(?:hi|hello|hey|namaste|namaskar|good morning|good evening|how are you|who are you|what can you do|help|commands)$/.test(c)) {
+    return {
+      handled: true,
+      reply: 'I work offline too! Try: pause, next, volume 60, speed 1.2x, shuffle on, repeat one, sleep 15 minutes, open library, or play any downloaded song or playlist.',
+      keepListening: true,
+    };
+  }
+
+  // 3. Pause / Stop
+  if (/^(?:pause|stop|hold|wait|freeze|silence)(?:\s+(?:the|this|my|current))?(?:\s+(?:song|track|music|audio|playback|playing))?$/.test(c) ||
+      /^(?:ruko|rok|rok do|band|band karo|gaana roko|gana roko|pause karo|stop karo|रुको|गाना रोको|बंद करो)$/.test(c)) {
+    if (ctx.isPlaying) ctx.togglePlayback();
+    return { handled: true, reply: 'Paused.' };
+  }
+
+  // 4. Resume / Play
+  if ((/^(?:resume|unpause|continue|start|play)(?:\s+(?:the|this|my|current))?(?:\s+(?:song|track|music|audio|playback|playing))?$/.test(c) &&
+       c !== 'play song' && c !== 'play track') ||
+      /^(?:chalu|chalu karo|resume karo|gaana chalao|gana chalao|chalao|wapas chalao|चालू करो|गाना चलाओ)$/.test(c)) {
+    if (!ctx.isPlaying) ctx.togglePlayback();
+    return { handled: true, reply: 'Resumed playback.' };
+  }
+
+  // 5. Next / Skip
+  if (/^(?:play\s+|go\s+to\s+|switch\s+to\s+)?(?:the\s+)?(?:next|skip|forward|change)(?:\s+(?:the|this))?(?:\s+(?:song|track|music|one))?$/.test(c) ||
+      /^skip\s+(?:to\s+)?(?:the\s+)?next(?:\s+(?:song|track))?$/.test(c) ||
+      /^(?:agla|agla gaana|agla gana|next lagao|gaana badlo|gana badlo|badlo|aage badho|अगला|अगला गाना|गाना बदलो)$/.test(c)) {
+    ctx.playNext();
+    return { handled: true, reply: 'Skipping to next song.' };
+  }
+
+  // 6. Previous / Back
+  if (/^(?:play\s+|go\s+to\s+|go\s+)?(?:the\s+)?(?:previous|prev|last|back)(?:\s+(?:the|this))?(?:\s+(?:song|track|music|one))?$/.test(c) ||
+      /^(?:pichla|pichla gaana|pichla gana|peeche|wapas|पिछला|पिछला गाना)$/.test(c)) {
+    ctx.playPrev();
+    return { handled: true, reply: 'Playing previous song.' };
+  }
+
+  // 7. Restart / Replay
+  if (/^(?:restart|replay|start over|play again|repeat this)(?:\s+(?:the|this|current))?(?:\s+(?:song|track|music))?$/.test(c) ||
+      /^play\s+(?:from\s+)?(?:the\s+)?(?:start|beginning)$/.test(c) ||
+      /^(?:shuru se|phir se chalao|dubara chalao)$/.test(c)) {
+    ctx.seekTo(0);
+    if (!ctx.isPlaying) ctx.togglePlayback();
+    return { handled: true, reply: 'Restarted the song.' };
+  }
+
+  // 8. Shuffle On / Off
+  if (/^(?:turn off|disable|stop|no)\s+shuffle$|^shuffle\s+off$|^unshuffle$/.test(c)) {
+    ctx.setIsShuffle(false);
+    return { handled: true, reply: 'Shuffle turned off.' };
+  }
+  if (/^(?:turn on\s+|enable\s+)?shuffle(?:\s+(?:the|this|my))?(?:\s+(?:playlist|queue|songs|music|on))?$/.test(c) ||
+      /^mix\s+(?:it up|the queue|the playlist)$/.test(c)) {
+    ctx.setIsShuffle(true);
+    return { handled: true, reply: 'Shuffle turned on.' };
+  }
+
+  // 9. Repeat Off / One / All
+  if (/^(?:turn off|disable|stop|no)\s+(?:repeat|loop|repeating|looping)$|^repeat\s+off$|^loop\s+off$/.test(c)) {
+    ctx.setRepeatMode?.('none');
+    return { handled: true, reply: 'Repeat turned off.' };
+  }
+  if (/^(?:repeat|loop)(?:\s+(?:one|this|the|current|single))?(?:\s+(?:song|track|one))?$/.test(c) &&
+      !c.includes('all') && !c.includes('playlist') && !c.includes('queue')) {
+    ctx.setRepeatMode?.('one');
+    return { handled: true, reply: 'Repeating current song.' };
+  }
+  if (/^(?:repeat|loop)\s+(?:all|playlist|the playlist|queue|the queue|everything)$/.test(c)) {
+    ctx.setRepeatMode?.('all');
+    return { handled: true, reply: 'Repeating all songs.' };
+  }
+
+  // 10. Volume exact / up / down / mute / unmute
+  const volMatch = c.match(/^(?:set\s+)?(?:the\s+)?(?:volume|sound|audio|awaaz|awaz)(?:\s+(?:to|at|level))?\s+(\d{1,3})\s*%?$/);
+  if (volMatch) {
+    const pct = Math.max(0, Math.min(100, Number(volMatch[1])));
+    ctx.setVolume(pct / 100);
+    return { handled: true, reply: `Volume set to ${pct}%.` };
+  }
+  if (/^(?:mute|silent|silence|awaaz band|awaz band)(?:\s+(?:the\s+)?(?:volume|audio|sound|music|song))?$/.test(c)) {
+    ctx.setVolume(0);
+    return { handled: true, reply: 'Muted.' };
+  }
+  if (/^(?:unmute|restore volume|sound on|audio on)$/.test(c)) {
+    ctx.setVolume(0.8);
+    return { handled: true, reply: 'Unmuted (80%).' };
+  }
+  if (/^(?:full volume|max volume|maximum volume)$/.test(c)) {
+    ctx.setVolume(1);
+    return { handled: true, reply: 'Volume set to 100%.' };
+  }
+  if (/^(?:volume up|turn (?:it |the volume )?up|increase (?:the )?volume|louder|awaaz badhao|awaz badhao|tez karo|आवाज बढ़ाओ)$/.test(c)) {
+    const next = Math.min(1, (ctx.volume ?? 1) + 0.15);
+    ctx.setVolume(next);
+    return { handled: true, reply: `Volume ${Math.round(next * 100)}%.` };
+  }
+  if (/^(?:volume down|turn (?:it |the volume )?down|decrease (?:the )?volume|quieter|softer|lower (?:the )?volume|awaaz kam karo|awaz kam karo|dheere karo|आवाज कम करो)$/.test(c)) {
+    const next = Math.max(0, (ctx.volume ?? 1) - 0.15);
+    ctx.setVolume(next);
+    return { handled: true, reply: `Volume ${Math.round(next * 100)}%.` };
+  }
+
+  // 11. Seek forward / backward / jump to time
+  const fwdMatch = c.match(/^(?:skip|seek|jump|go|fast)?\s*(?:forward|ahead)\s+(?:by\s+)?(\d+)\s*(?:s|sec|secs|seconds|m|min|mins|minutes)?$/);
+  if (fwdMatch) {
+    const rawN = Number(fwdMatch[1]);
+    const sec = /\b(m|min|mins|minutes)\b/.test(c) ? rawN * 60 : rawN;
+    ctx.seekTo(Math.min(ctx.duration || ctx.currentTime + sec, ctx.currentTime + sec));
+    return { handled: true, reply: `Skipped forward ${sec} seconds.` };
+  }
+  const bwdMatch = c.match(/^(?:skip|seek|jump|go)?\s*(?:back|backward|rewind)\s+(?:by\s+)?(\d+)\s*(?:s|sec|secs|seconds|m|min|mins|minutes)?$/);
+  if (bwdMatch) {
+    const rawN = Number(bwdMatch[1]);
+    const sec = /\b(m|min|mins|minutes)\b/.test(c) ? rawN * 60 : rawN;
+    ctx.seekTo(Math.max(0, ctx.currentTime - sec));
+    return { handled: true, reply: `Rewound ${sec} seconds.` };
+  }
+
+  // 12. Playback Speed
+  const spdMatch = c.match(/^(?:set\s+)?(?:playback\s+)?speed\s+(?:to\s+)?(\d+(?:\.\d+)?)x?$/);
+  if (spdMatch) {
+    const spd = Math.max(0.5, Math.min(2.0, Number(spdMatch[1])));
+    ctx.updatePref('speed', spd);
+    return { handled: true, reply: `Playback speed set to ${spd}x.` };
+  }
+  if (/^(?:normal speed|reset speed|1x speed)$/.test(c)) {
+    ctx.updatePref('speed', 1);
+    return { handled: true, reply: 'Playback speed reset to 1x.' };
+  }
+  if (/^(?:faster|speed up|increase speed)$/.test(c)) {
+    const next = Math.min(2, Number(((ctx.speed || 1) + 0.15).toFixed(2)));
+    ctx.updatePref('speed', next);
+    return { handled: true, reply: `Speed set to ${next}x.` };
+  }
+  if (/^(?:slower|slow down|decrease speed)$/.test(c)) {
+    const next = Math.max(0.5, Number(((ctx.speed || 1) - 0.15).toFixed(2)));
+    ctx.updatePref('speed', next);
+    return { handled: true, reply: `Speed set to ${next}x.` };
+  }
+
+  // 13. Sleep Timer
+  const sleepMatch = c.match(/^(?:set\s+)?(?:a\s+)?sleep\s*timer\s*(?:for|to)?\s*(\d+)\s*(?:m|min|mins|minutes)?$/);
+  if (sleepMatch) {
+    const mins = Math.max(1, Math.min(240, Number(sleepMatch[1])));
+    ctx.startSleepTimer(mins);
+    return { handled: true, reply: `Sleep timer set for ${mins} minutes.` };
+  }
+  if (/^(?:cancel|stop|turn off|clear)\s+sleep\s*timer$/.test(c)) {
+    ctx.startSleepTimer(0);
+    return { handled: true, reply: 'Sleep timer cancelled.' };
+  }
+
+  // 14. Like / Unlike / Download current song
+  if (/^(?:like|heart|love|favorite|favourite|save)(?:\s+(?:this|the|current))?(?:\s+(?:song|track|music))?$/.test(c)) {
+    if (ctx.currentTrack) {
+      ctx.toggleLike(ctx.currentTrack);
+      return { handled: true, reply: `Updated favorites for ${ctx.currentTrack.title}.` };
+    }
+    return { handled: true, reply: 'No song is playing right now.' };
+  }
+  if (/^(?:download|cache|save offline)(?:\s+(?:this|the|current))?(?:\s+(?:song|track|music))?$/.test(c)) {
+    if (ctx.currentTrack) {
+      ctx.downloadTrack(ctx.currentTrack);
+      return { handled: true, reply: `Added ${ctx.currentTrack.title} to downloads.` };
+    }
+    return { handled: true, reply: 'No song is playing right now.' };
+  }
+
+  // 15. Offline Mode & Theme toggles
+  if (/^(?:enable|turn on|switch to|open)\s+offline\s*mode$/.test(c)) {
+    ctx.setOfflineMode(true);
+    return { handled: true, reply: 'Offline mode enabled.' };
+  }
+  if (/^(?:disable|turn off|exit)\s+offline\s*mode$|^(?:go|switch to)\s+online$/.test(c)) {
+    ctx.setOfflineMode(false);
+    return { handled: true, reply: 'Online mode enabled.' };
+  }
+  if (/^(?:enable|turn on)\s+(?:pure\s*black|amoled)(?:\s+mode)?$/.test(c)) {
+    ctx.updatePref('pureBlack', true);
+    return { handled: true, reply: 'Pure Black AMOLED theme enabled.' };
+  }
+  if (/^(?:disable|turn off)\s+(?:pure\s*black|amoled)(?:\s+mode)?$/.test(c)) {
+    ctx.updatePref('pureBlack', false);
+    return { handled: true, reply: 'Pure Black AMOLED theme disabled.' };
+  }
+
+  // 16. Navigation & Player Sheet
+  if (/^(?:open|show|go to|switch to)\s+(?:the\s+)?home(?:\s+(?:page|screen|tab))?$/.test(c)) {
+    ctx.setActiveView('home');
+    return { handled: true, reply: 'Opened Home.' };
+  }
+  if (/^(?:open|show|go to|switch to)\s+(?:the\s+)?search(?:\s+(?:page|screen|tab))?$/.test(c)) {
+    ctx.setActiveView('search');
+    return { handled: true, reply: 'Opened Search.' };
+  }
+  if (/^(?:open|show|go to|switch to)\s+(?:the\s+)?(?:library|playlists|saved|downloads?)(?:\s+(?:page|screen|tab))?$/.test(c)) {
+    ctx.setActiveView('library');
+    return { handled: true, reply: 'Opened Library.' };
+  }
+  if (/^(?:open|show|go to|switch to|watch)\s+(?:the\s+)?(?:music\s+)?video(?:\s+mode)?$|^video\s+mode$/.test(c)) {
+    ctx.setActiveView('video');
+    return { handled: true, reply: 'Opened Video player.' };
+  }
+  if (/^(?:open|show|go to)\s+(?:the\s+)?history$/.test(c)) {
+    ctx.setActiveView('history');
+    return { handled: true, reply: 'Opened History.' };
+  }
+  if (/^(?:open|show|go to)\s+(?:the\s+)?stats$/.test(c)) {
+    ctx.setActiveView('stats');
+    return { handled: true, reply: 'Opened Stats.' };
+  }
+  if (/^(?:open|show|go to)\s+(?:the\s+)?settings$/.test(c)) {
+    ctx.setSettingsOpen(true);
+    return { handled: true, reply: 'Opened Settings.' };
+  }
+  if (/^(?:open|show|expand)\s+(?:the\s+)?(?:full\s+)?player$/.test(c)) {
+    ctx.setPlayerOpen(true);
+    return { handled: true, reply: 'Opened full player.' };
+  }
+  if (/^(?:close|minimize|hide)\s+(?:the\s+)?(?:full\s+)?player$/.test(c)) {
+    ctx.setPlayerOpen(false);
+    return { handled: true, reply: 'Minimized player.' };
+  }
+  if (/^(?:go\s+back|back)$/.test(c)) {
+    ctx.goBack();
+    return { handled: true, reply: 'Going back.' };
+  }
+
+  // 17. Track / Library Info Queries (100% offline)
+  if (/^(?:what'?s|what is|which)\s+(?:song\s+is\s+)?(?:playing|this)$|^current\s+song$|^song\s+name$/.test(c)) {
+    if (ctx.currentTrack) {
+      return { handled: true, reply: `Now playing ${ctx.currentTrack.title} by ${ctx.currentTrack.artist || 'Unknown'}.` };
+    }
+    return { handled: true, reply: 'Nothing is playing right now.' };
+  }
+  if (/^(?:what'?s|what is|which)\s+(?:song\s+is\s+)?next(?:\s+in\s+queue)?$/.test(c)) {
+    const next = ctx.queue?.[ctx.queueIndex + 1];
+    return {
+      handled: true,
+      reply: next ? `Up next: ${next.title} by ${next.artist || 'Unknown'}.` : 'Nothing queued next.',
+    };
+  }
+  if (/^(?:how many|count)\s+(?:offline|downloaded|saved)\s+songs?$/.test(c)) {
+    return {
+      handled: true,
+      reply: `You have ${(ctx.offlineTracks || []).length} downloaded songs cached offline.`,
+    };
+  }
+
+  // 18. Play downloaded / offline / local playlist or song (works with ZERO internet!)
+  if (/^(?:play|start)\s+(?:my\s+)?(?:downloaded|offline|cached)\s*(?:songs?|tracks?|music|playlist)?$/.test(c)) {
+    const off = ctx.offlineTracks || [];
+    if (off.length) {
+      ctx.playTrack(off[0], off, 0);
+      return { handled: true, reply: `Playing ${off.length} downloaded songs offline.` };
+    }
+    return { handled: true, reply: 'No downloaded songs cached yet.' };
+  }
+  if (/^(?:play|start)\s+(?:my\s+)?(?:liked|favorite|favourite)\s*(?:songs?|tracks?|playlist)?$/.test(c)) {
+    const lk = ctx.liked || [];
+    if (lk.length) {
+      ctx.playTrack(lk[0], lk, 0);
+      return { handled: true, reply: `Playing your ${lk.length} liked songs.` };
+    }
+    return { handled: true, reply: 'Your Liked Songs list is empty.' };
+  }
+
+  const playIntent = parsePlayIntent(c);
+  if (playIntent) {
+    if (playIntent.wantsPlaylist || playIntent.preferLibrary) {
+      const pl = findLocalPlaylistMatch(playIntent.query, ctx);
+      if (pl?.tracks?.length) {
+        ctx.playTrack(pl.tracks[0], pl.tracks, 0);
+        return { handled: true, reply: `Playing ${pl.name} (${pl.tracks.length} songs).` };
+      }
+    }
+    const localHit = findLocalTrackMatch(playIntent.query, ctx);
+    if (localHit && (!ctx.online || ctx.offlineMode || localHit.score >= 76)) {
+      const idx = Math.max(0, localHit.pool.findIndex((t) => t.id === localHit.track.id));
+      ctx.playTrack(localHit.track, localHit.pool, idx);
+      return { handled: true, reply: `Playing ${localHit.track.title}.` };
+    }
+    return { handled: false, playQuery: playIntent.query, playIntent };
+  }
+
+  return null;
+}

@@ -23,6 +23,7 @@ export default function AiView() {
     playTrack,
     savePlaylist,
     triggerVoiceMic,
+    runOfflineCommand,
     toast,
   } = usePlayer();
 
@@ -58,6 +59,14 @@ export default function AiView() {
     const clean = String(text || '').trim();
     if (!clean) return;
     setMessages((m) => [...m, { role: 'user', content: clean }]);
+    const local = runOfflineCommand(clean);
+    if (local?.handled) {
+      setMessages((m) => [...m, { role: 'assistant', content: local.reply }]);
+      if (aiConfig.voiceReplies && 'speechSynthesis' in window) {
+        try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(local.reply.slice(0, 220))); } catch {}
+      }
+      return;
+    }
     const playMatch = clean.match(/^play\s+(.+)/i);
     if (playMatch) {
       const hits = await searchSongs(playMatch[1].trim(), 'song').catch(() => []);
