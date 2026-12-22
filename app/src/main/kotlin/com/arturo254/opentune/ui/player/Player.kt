@@ -1664,29 +1664,85 @@ fun BottomSheetPlayer(
                         ) {
                             val vidId = mediaMetadata?.id
                             if (inlineVideoMode && !vidId.isNullOrBlank()) {
-                                val embedUrl = "https://www.youtube-nocookie.com/embed/$vidId?autoplay=1&start=$videoStartSec&rel=0&modestbranding=1&playsinline=1&fs=1&enablejsapi=1"
-                                val headers = remember { mapOf("Referer" to "https://www.youtube.com/") }
-                                androidx.compose.ui.viewinterop.AndroidView(
+                                val ctx = LocalContext.current
+                                var resolvedStream by remember(vidId) { mutableStateOf<com.arturo254.opentune.utils.YTPlayerUtils.ResolvedVideoStream?>(null) }
+                                var videoError by remember(vidId) { mutableStateOf<String?>(null) }
+                                val videoPlayer = remember(vidId) {
+                                    androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build()
+                                }
+
+                                DisposableEffect(videoPlayer) {
+                                    onDispose {
+                                        runCatching {
+                                            videoPlayer.stop()
+                                            videoPlayer.release()
+                                        }
+                                    }
+                                }
+
+                                LaunchedEffect(vidId) {
+                                    videoError = null
+                                    resolvedStream = null
+                                    val stream = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.arturo254.opentune.utils.YTPlayerUtils.resolveVideoStream(
+                                            title = mediaMetadata?.title.orEmpty(),
+                                            artist = mediaMetadata?.artists?.joinToString(", ") { it.name }.orEmpty(),
+                                            fallbackVideoId = vidId,
+                                        )
+                                    }
+                                    if (stream != null) {
+                                        resolvedStream = stream
+                                        if (stream.audioUrl != null) {
+                                            val dsFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                                            val vSrc = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
+                                                .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
+                                            val aSrc = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
+                                                .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.audioUrl))
+                                            videoPlayer.setMediaSource(androidx.media3.exoplayer.source.MergingMediaSource(vSrc, aSrc))
+                                        } else {
+                                            videoPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
+                                        }
+                                        videoPlayer.prepare()
+                                        videoPlayer.seekTo(videoStartSec * 1000L)
+                                        videoPlayer.playWhenReady = true
+                                    } else {
+                                        videoError = "Video stream unavailable for this track"
+                                    }
+                                }
+
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 24.dp)
                                         .aspectRatio(16f / 9f)
                                         .clip(RoundedCornerShape(20.dp))
                                         .background(Color.Black),
-                                    factory = { ctx ->
-                                        android.webkit.WebView(ctx).apply {
-                                            setBackgroundColor(android.graphics.Color.BLACK)
-                                            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-                                            settings.javaScriptEnabled = true
-                                            settings.domStorageEnabled = true
-                                            settings.mediaPlaybackRequiresUserGesture = false
-                                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                            webChromeClient = android.webkit.WebChromeClient()
-                                            webViewClient = android.webkit.WebViewClient()
-                                            loadUrl(embedUrl, headers)
-                                        }
-                                    },
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (resolvedStream != null) {
+                                        androidx.compose.ui.viewinterop.AndroidView(
+                                            modifier = Modifier.fillMaxSize(),
+                                            factory = { viewCtx ->
+                                                androidx.media3.ui.PlayerView(viewCtx).apply {
+                                                    player = videoPlayer
+                                                    useController = true
+                                                    setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                                                }
+                                            },
+                                        )
+                                    } else if (videoError != null) {
+                                        Text(
+                                            text = videoError!!,
+                                            color = Color.White.copy(alpha = 0.8f),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    } else {
+                                        androidx.compose.material3.CircularProgressIndicator(
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                    }
+                                }
                             } else {
                                 Thumbnail(
                                     sliderPositionProvider = { sliderPosition },
