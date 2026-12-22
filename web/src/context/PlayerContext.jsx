@@ -1329,6 +1329,85 @@ export function PlayerProvider({ children }) {
     } catch {}
   }, [duckMusicVolume, restoreMusicVolume]);
 
+  const [downloadQueue, setDownloadQueue] = useState([]);
+  const dlQueueRef = useRef([]);
+  dlQueueRef.current = downloadQueue;
+  const dlWorkersRef = useRef(0);
+
+  const runDownloadWorker = useCallback(() => {
+    const startNext = async () => {
+      if (dlWorkersRef.current >= 2) return;
+      const next = dlQueueRef.current.find((it) => it.status === 'queued');
+      if (!next) return;
+      dlWorkersRef.current += 1;
+      setDownloadQueue((prev) =>
+        prev.map((it) => (it.id === next.id ? { ...it, status: 'downloading', progress: 5 } : it))
+      );
+      const ok = await downloadTrack(
+        next.track,
+        null,
+        (pct) => {
+          setDownloadQueue((prev) =>
+            prev.map((it) => (it.id === next.id ? { ...it, progress: pct } : it))
+          );
+        }
+      );
+      setDownloadQueue((prev) =>
+        prev.map((it) =>
+          it.id === next.id
+            ? { ...it, status: ok ? 'done' : 'error', progress: ok ? 100 : it.progress }
+            : it
+        )
+      );
+      dlWorkersRef.current -= 1;
+      startNext();
+    };
+    startNext();
+    startNext();
+  }, []);
+
+  const enqueueDownload = useCallback((track) => {
+    if (!track?.id) return;
+    const clean = normalizeTrack(track);
+    setDownloadQueue((prev) => {
+      if (prev.some((x) => x.id === clean.id && (x.status === 'queued' || x.status === 'downloading'))) {
+        return prev;
+      }
+      const next = prev.filter((x) => x.id !== clean.id);
+      return [...next, { id: clean.id, title: clean.title, artist: clean.artist || '', track: clean, status: 'queued', progress: 0 }];
+    });
+    toast(`Added ${clean.title} to download queue`);
+    setTimeout(runDownloadWorker, 0);
+  }, [runDownloadWorker, toast]);
+
+  const downloadPlaylist = useCallback((tracks, name = 'Playlist') => {
+    const list = (Array.isArray(tracks) ? tracks : []).map(normalizeTrack).filter((t) => t?.id);
+    if (!list.length) return;
+    setDownloadQueue((prev) => {
+      const map = new Map(prev.map((x) => [x.id, x]));
+      list.forEach((t) => {
+        const cur = map.get(t.id);
+        if (!cur || cur.status === 'error') {
+          map.set(t.id, { id: t.id, title: t.title, artist: t.artist || '', track: t, status: 'queued', progress: 0 });
+        }
+      });
+      return Array.from(map.values());
+    });
+    toast(`Queued ${list.length} songs from ${name}`);
+    setTimeout(runDownloadWorker, 0);
+  }, [runDownloadWorker, toast]);
+
+  const clearDownloadQueue = useCallback(() => {
+    setDownloadQueue((prev) => prev.filter((it) => it.status === 'downloading' || it.status === 'queued'));
+  }, []);
+
+  const retryFailedDownloads = useCallback(() => {
+    setDownloadQueue((prev) =>
+      prev.map((it) => (it.status === 'error' ? { ...it, status: 'queued', progress: 0 } : it))
+    );
+    setTimeout(runDownloadWorker, 0);
+  }, [runDownloadWorker]);
+
   const setVolumeDirect = useCallback((vol) => {
     const v = Math.max(0, Math.min(1, Number(vol) || 0));
     updatePref('audioVolume', v);
@@ -1545,85 +1624,6 @@ export function PlayerProvider({ children }) {
       toast('Microphone unavailable');
     }
   }, [duckMusicVolume, executeVoiceCommand, restoreMusicVolume, toast]);
-
-  const [downloadQueue, setDownloadQueue] = useState([]);
-  const dlQueueRef = useRef([]);
-  dlQueueRef.current = downloadQueue;
-  const dlWorkersRef = useRef(0);
-
-  const runDownloadWorker = useCallback(() => {
-    const startNext = async () => {
-      if (dlWorkersRef.current >= 2) return;
-      const next = dlQueueRef.current.find((it) => it.status === 'queued');
-      if (!next) return;
-      dlWorkersRef.current += 1;
-      setDownloadQueue((prev) =>
-        prev.map((it) => (it.id === next.id ? { ...it, status: 'downloading', progress: 5 } : it))
-      );
-      const ok = await downloadTrack(
-        next.track,
-        null,
-        (pct) => {
-          setDownloadQueue((prev) =>
-            prev.map((it) => (it.id === next.id ? { ...it, progress: pct } : it))
-          );
-        }
-      );
-      setDownloadQueue((prev) =>
-        prev.map((it) =>
-          it.id === next.id
-            ? { ...it, status: ok ? 'done' : 'error', progress: ok ? 100 : it.progress }
-            : it
-        )
-      );
-      dlWorkersRef.current -= 1;
-      startNext();
-    };
-    startNext();
-    startNext();
-  }, []);
-
-  const enqueueDownload = useCallback((track) => {
-    if (!track?.id) return;
-    const clean = normalizeTrack(track);
-    setDownloadQueue((prev) => {
-      if (prev.some((x) => x.id === clean.id && (x.status === 'queued' || x.status === 'downloading'))) {
-        return prev;
-      }
-      const next = prev.filter((x) => x.id !== clean.id);
-      return [...next, { id: clean.id, title: clean.title, artist: clean.artist || '', track: clean, status: 'queued', progress: 0 }];
-    });
-    toast(`Added ${clean.title} to download queue`);
-    setTimeout(runDownloadWorker, 0);
-  }, [runDownloadWorker, toast]);
-
-  const downloadPlaylist = useCallback((tracks, name = 'Playlist') => {
-    const list = (Array.isArray(tracks) ? tracks : []).map(normalizeTrack).filter((t) => t?.id);
-    if (!list.length) return;
-    setDownloadQueue((prev) => {
-      const map = new Map(prev.map((x) => [x.id, x]));
-      list.forEach((t) => {
-        const cur = map.get(t.id);
-        if (!cur || cur.status === 'error') {
-          map.set(t.id, { id: t.id, title: t.title, artist: t.artist || '', track: t, status: 'queued', progress: 0 });
-        }
-      });
-      return Array.from(map.values());
-    });
-    toast(`Queued ${list.length} songs from ${name}`);
-    setTimeout(runDownloadWorker, 0);
-  }, [runDownloadWorker, toast]);
-
-  const clearDownloadQueue = useCallback(() => {
-    setDownloadQueue((prev) => prev.filter((it) => it.status === 'downloading' || it.status === 'queued'));
-  }, []);
-
-  const retryFailedDownloads = useCallback(() => {
-    setDownloadQueue((prev) =>
-      prev.map((it) => (it.status === 'error' ? { ...it, status: 'queued', progress: 0 } : it))
-    );
-    setTimeout(runDownloadWorker, 0);
-  }, [runDownloadWorker]);
 
   const value = {
     activeView, setActiveView, activePlaylistId, setActivePlaylistId, navigate,
