@@ -101,13 +101,34 @@ const SPEECH_PACKS = [
 let configPath = null;
 let speechRootDir = null;
 let miniModelPath = null;
+let hfCacheDir = null;
+let localLlmPipePromise = null;
+let localLlmPipe = null;
 let cachedConfig = null;
 
 function initAi(userDataDir) {
   configPath = path.join(userDataDir, 'ai-config.json');
   speechRootDir = path.join(userDataDir, 'vosk-models');
   miniModelPath = path.join(userDataDir, 'opentune-mini-v2.json');
+  hfCacheDir = path.join(userDataDir, 'hf-models');
   cachedConfig = loadConfig();
+}
+
+async function getDesktopLocalLlm() {
+  if (localLlmPipe) return localLlmPipe;
+  if (localLlmPipePromise) return localLlmPipePromise;
+  localLlmPipePromise = (async () => {
+    const { pipeline, env } = await import('@huggingface/transformers');
+    if (hfCacheDir) env.cacheDir = hfCacheDir;
+    env.allowLocalModels = false;
+    const pipe = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-135M-Instruct', { dtype: 'q4' });
+    localLlmPipe = pipe;
+    return pipe;
+  })().catch((e) => {
+    localLlmPipePromise = null;
+    throw e;
+  });
+  return localLlmPipePromise;
 }
 
 function loadConfig() {
@@ -306,9 +327,33 @@ async function callAi(messages, opts = {}) {
         model: 'opentune-mini-v1'
       };
     }
+    if (miniModelPath && fs.existsSync(miniModelPath)) {
+      try {
+        const ws = await webSearch(userMsg).catch(() => ({ answer: '' }));
+        const pipe = await getDesktopLocalLlm();
+        const sys = [
+          'You are OpenTune Mini, a helpful AI assistant inside OpenTune music player.',
+          ws?.answer ? `Live internet info:\n${ws.answer}` : '',
+          'Reply naturally and concisely (1-3 sentences).'
+        ].filter(Boolean).join('\n');
+        const out = await pipe(
+          [{ role: 'system', content: sys }, { role: 'user', content: userMsg }],
+          { max_new_tokens: 120, temperature: 0.65, do_sample: true, return_full_text: false }
+        );
+        const gen = out?.[0]?.generated_text;
+        const replyText = Array.isArray(gen) ? String(gen[gen.length - 1]?.content || '').trim() : String(gen || '').trim();
+        if (replyText) {
+          return {
+            text: JSON.stringify({ reply: replyText, action: null }),
+            provider: 'opentune_mini',
+            model: 'SmolLM2-135M-q4'
+          };
+        }
+      } catch {}
+    }
     return {
       text: JSON.stringify({
-        reply: "I'm OpenTune Mini (inbuilt offline AI). Ask me to play songs, adjust volume/speed, or pick a mood!",
+        reply: "I'm OpenTune Mini. Download the ~90 MB Neural LLM in AI Settings for full offline ChatGPT-style talking!",
         action: null
       }),
       provider: 'opentune_mini',
@@ -841,28 +886,19 @@ function getMiniModelStatus() {
 
 async function downloadMiniModel() {
   if (!miniModelPath) throw new Error('AI storage not initialized');
-  const urls = [
-    'https://opentunepc-web.vercel.app/models/opentune-mini-v2.json',
-    'https://raw.githubusercontent.com/aternosbot90/opentune_pc/main/web/public/models/opentune-mini-v2.json',
-  ];
-  let lastErr = null;
-  for (const url of urls) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const txt = await res.text();
-      fs.writeFileSync(miniModelPath, txt, 'utf8');
-      return getMiniModelStatus();
-    } catch (e) {
-      lastErr = e;
-    }
-  }
-  throw lastErr || new Error('Could not download OpenTune Mini model');
+  await getDesktopLocalLlm();
+  fs.writeFileSync(miniModelPath, JSON.stringify({ model: 'HuggingFaceTB/SmolLM2-135M-Instruct', dtype: 'q4', installedAt: Date.now() }), 'utf8');
+  return getMiniModelStatus();
 }
 
 function deleteMiniModel() {
+  localLlmPipe = null;
+  localLlmPipePromise = null;
   if (miniModelPath && fs.existsSync(miniModelPath)) {
     try { fs.unlinkSync(miniModelPath); } catch {}
+  }
+  if (hfCacheDir && fs.existsSync(hfCacheDir)) {
+    try { fs.rmSync(hfCacheDir, { recursive: true, force: true }); } catch {}
   }
   return getMiniModelStatus();
 }

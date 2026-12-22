@@ -1265,7 +1265,7 @@
     const btn = document.getElementById('ai-mini-model-btn');
     if (!statusEl || !btn || !window.api?.aiMiniModelStatus) return;
     const st = await window.api.aiMiniModelStatus().catch(() => ({ installed: false }));
-    statusEl.textContent = st.installed ? `OpenTune Mini v2 installed (${st.sizeKb || 216} KB • <100MB)` : 'Not downloaded yet (0.2 MB • <100MB)';
+    statusEl.textContent = st.installed ? 'SmolLM2-135M Neural LLM (~90 MB) installed offline' : 'Not downloaded yet (~90 MB • Under 100 MB)';
     btn.textContent = st.installed ? 'Delete Model' : 'Download Model';
     btn.className = st.installed ? 'ai-secondary-btn' : 'ai-primary-btn';
     btn.onclick = async () => {

@@ -1,4 +1,5 @@
 import { PROVIDERS } from './constants';
+import { generateLocalLlmReply } from './localLlm';
 
 export function extractJson(raw) {
   const s = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
@@ -31,7 +32,13 @@ export async function callAi(aiConfig, messages, temp = 0.7) {
         ],
       });
     }
-    return "I'm OpenTune Mini (inbuilt offline AI). Ask me to play songs, control volume/speed, switch to video, or pick a mood!";
+    if (localStorage.getItem('opentune_web_mini_model_v2') === '1') {
+      try {
+        const reply = await generateLocalLlmReply(userMsg);
+        if (reply) return reply;
+      } catch {}
+    }
+    return "I'm OpenTune Mini. Download the ~90 MB Neural LLM in Settings → OpenTune AI & Voice for full offline ChatGPT-style talking!";
   }
   const p = PROVIDERS[aiConfig.provider] || PROVIDERS.pollinations;
   const endpoint = aiConfig.provider === 'custom' ? aiConfig.customEndpoint : p.endpoint;

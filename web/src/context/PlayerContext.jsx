@@ -15,6 +15,7 @@ import {
   searchSongs,
 } from '../lib/media';
 import { callAi, extractJson } from '../lib/ai';
+import { deleteLocalLlm, downloadLocalLlm, generateLocalLlmReply } from '../lib/localLlm';
 import { extractAfterWakePhrase, matchOfflineCommand, runOpenTuneMiniTalk } from '../lib/offlineCommands';
 
 const PlayerContext = createContext(null);
@@ -1242,20 +1243,18 @@ export function PlayerProvider({ children }) {
   const duckTimerRef = useRef(null);
 
   const downloadMiniModel = useCallback(async () => {
-    setMiniModelProgress(5);
+    setMiniModelProgress(2);
     try {
-      const res = await fetch('/models/opentune-mini-v2.json', { signal: AbortSignal.timeout(30000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      setMiniModelProgress(80);
-      if (typeof caches !== 'undefined') {
-        const cache = await caches.open('opentune-mini-model-v2');
-        await cache.put('/models/opentune-mini-v2.json', new Response(text, { headers: { 'Content-Type': 'application/json' } }));
-      }
-      localStorage.setItem('opentune_web_mini_model_v2', '1');
+      await fetch('/models/opentune-mini-v2.json').then(async (r) => {
+        if (r.ok && typeof caches !== 'undefined') {
+          const cache = await caches.open('opentune-mini-model-v2');
+          await cache.put('/models/opentune-mini-model-v2.json', r);
+        }
+      }).catch(() => {});
+      await downloadLocalLlm((pct) => setMiniModelProgress(pct));
       setMiniModelInstalled(true);
       setMiniModelProgress(100);
-      toast('OpenTune Mini v2 (<100MB) downloaded for offline AI!');
+      toast('OpenTune Mini Neural LLM (~90MB) downloaded for offline AI!');
       setTimeout(() => setMiniModelProgress(0), 1000);
     } catch (e) {
       setMiniModelProgress(0);
@@ -1264,12 +1263,7 @@ export function PlayerProvider({ children }) {
   }, [toast]);
 
   const deleteMiniModel = useCallback(async () => {
-    try {
-      if (typeof caches !== 'undefined') {
-        await caches.delete('opentune-mini-model-v2');
-      }
-    } catch {}
-    localStorage.removeItem('opentune_web_mini_model_v2');
+    await deleteLocalLlm();
     setMiniModelInstalled(false);
     toast('OpenTune Mini model removed');
   }, [toast]);
@@ -1588,9 +1582,29 @@ export function PlayerProvider({ children }) {
           return;
         }
       }
+      if (miniModelInstalled) {
+        try {
+          let webCtx = '';
+          if (online && !offlineMode) {
+            const wr = await fetch(`/api/search?web=1&q=${encodeURIComponent(text)}`).catch(() => null);
+            const wd = wr?.ok ? await wr.json().catch(() => null) : null;
+            if (wd?.answer) webCtx = wd.answer;
+          }
+          const llmReply = await generateLocalLlmReply(text, {
+            webContext: webCtx,
+            currentTrack: stateRef.current.currentTrack,
+          });
+          if (llmReply) {
+            setVoiceState({ open: true, title: webCtx ? 'OpenTune Mini • Web + AI' : 'OpenTune Mini (Offline LLM)', text: llmReply });
+            speakReply(llmReply);
+            setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 5000);
+            return;
+          }
+        } catch {}
+      }
       const msg = local?.playQuery
         ? `"${local.playQuery}" is not downloaded offline. Try playing a downloaded song or playlist.`
-        : (local?.reply || 'Try: pause, next, volume 60, shuffle on, speed 1.2x, sleep 15 minutes, or play downloaded songs.');
+        : (local?.reply || 'Download the ~90MB Neural LLM in Settings for full offline ChatGPT-style talking!');
       setVoiceState({ open: true, title: 'OpenTune Mini (Offline)', text: msg });
       speakReply(msg);
       setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 3000);

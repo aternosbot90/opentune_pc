@@ -907,14 +907,14 @@ export default function SettingsModal() {
                       >
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>
-                            OpenTune Mini v2 <span className="muted">(0.2 MB • Offline + Search)</span>
+                            OpenTune Mini Neural LLM <span className="muted">(~90 MB • Under 100 MB)</span>
                           </div>
                           <div className="muted small">
                             {miniModelProgress > 0
-                              ? `Downloading (${miniModelProgress}%)...`
+                              ? `Downloading neural weights (${miniModelProgress}%)...`
                               : miniModelInstalled
-                              ? 'Downloaded & cached offline'
-                              : 'Download to run extreme Hinglish/Hindi/English AI offline'}
+                              ? 'SmolLM2-135M (4-bit) cached offline'
+                              : 'Download real ~90 MB LLM for ChatGPT-style talking offline'}
                           </div>
                         </div>
                         <button
