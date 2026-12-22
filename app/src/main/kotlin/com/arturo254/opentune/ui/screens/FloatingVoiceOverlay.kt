@@ -63,7 +63,10 @@ import com.arturo254.opentune.R
 import com.arturo254.opentune.ai.GlobalWakeWordController
 
 @Composable
-fun FloatingVoiceOverlay(navController: androidx.navigation.NavController? = null) {
+fun FloatingVoiceOverlay(
+    navController: androidx.navigation.NavController? = null,
+    isPlayerExpanded: Boolean = false,
+) {
     val context = LocalContext.current
     val visible by GlobalWakeWordController.isOverlayVisible.collectAsState()
     val transcript by GlobalWakeWordController.liveTranscript.collectAsState()
@@ -111,7 +114,7 @@ fun FloatingVoiceOverlay(navController: androidx.navigation.NavController? = nul
     // Compact floating sparkle button for 1-tap OpenTune AI access when overlay is hidden
     val backStackEntry = navController?.let { it.currentBackStackEntryAsState().value }
     val currentRoute = backStackEntry?.destination?.route
-    val showFab = !visible && currentRoute != "ai_assistant" && currentRoute != "music_video"
+    val showFab = !visible && !isPlayerExpanded && currentRoute != "ai_assistant" && currentRoute != "music_video"
     val hasMiniPlayer = playerConnection?.player?.currentMediaItem != null
     val fabBottomPadding = if (hasMiniPlayer) 182.dp else 104.dp
     AnimatedVisibility(
@@ -136,11 +139,9 @@ fun FloatingVoiceOverlay(navController: androidx.navigation.NavController? = nul
                 shadowElevation = 8.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(R.drawable.auto_awesome),
-                        contentDescription = "OpenTune AI",
+                    com.arturo254.opentune.ui.component.AnimatedAiBotIcon(
+                        size = 22.dp,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
                     )
                 }
             }

@@ -25,7 +25,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -1612,15 +1614,86 @@ fun BottomSheetPlayer(
                                 )
                                 .padding(bottom = queueSheetState.collapsedBound),
                     ) {
+                        var inlineVideoMode by remember(mediaMetadata?.id) { mutableStateOf(false) }
+                        var videoStartSec by remember(mediaMetadata?.id) { mutableStateOf(0L) }
+                        var videoOpenedAtMs by remember(mediaMetadata?.id) { mutableStateOf(0L) }
+
+                        // Song / Video switch pill directly above cover (synced playback)
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 6.dp, bottom = 4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf(false to "Song", true to "Video").forEach { (isVid, label) ->
+                                val selected = inlineVideoMode == isVid
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    modifier = Modifier.clickable {
+                                        if (isVid && !inlineVideoMode) {
+                                            videoStartSec = (playerConnection.player.currentPosition / 1000L).coerceAtLeast(0L)
+                                            videoOpenedAtMs = System.currentTimeMillis()
+                                            playerConnection.player.pause()
+                                            inlineVideoMode = true
+                                        } else if (!isVid && inlineVideoMode) {
+                                            val elapsedMs = (System.currentTimeMillis() - videoOpenedAtMs).coerceAtLeast(0L)
+                                            playerConnection.player.seekTo(videoStartSec * 1000L + elapsedMs)
+                                            playerConnection.player.play()
+                                            inlineVideoMode = false
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Thumbnail(
-                                sliderPositionProvider = { sliderPosition },
-                                modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
-                                isPlayerExpanded = state.isExpanded
-                            )
+                            val vidId = mediaMetadata?.id
+                            if (inlineVideoMode && !vidId.isNullOrBlank()) {
+                                val embedUrl = "https://www.youtube-nocookie.com/embed/$vidId?autoplay=1&start=$videoStartSec&rel=0&modestbranding=1&playsinline=1&fs=1&enablejsapi=1"
+                                val headers = remember { mapOf("Referer" to "https://www.youtube.com/") }
+                                androidx.compose.ui.viewinterop.AndroidView(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp)
+                                        .aspectRatio(16f / 9f)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color.Black),
+                                    factory = { ctx ->
+                                        android.webkit.WebView(ctx).apply {
+                                            setBackgroundColor(android.graphics.Color.BLACK)
+                                            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+                                            settings.javaScriptEnabled = true
+                                            settings.domStorageEnabled = true
+                                            settings.mediaPlaybackRequiresUserGesture = false
+                                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                            webChromeClient = android.webkit.WebChromeClient()
+                                            webViewClient = android.webkit.WebViewClient()
+                                            loadUrl(embedUrl, headers)
+                                        }
+                                    },
+                                )
+                            } else {
+                                Thumbnail(
+                                    sliderPositionProvider = { sliderPosition },
+                                    modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
+                                    isPlayerExpanded = state.isExpanded
+                                )
+                            }
                         }
 
                         enrichedMetadata?.let {

@@ -2031,7 +2031,10 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        com.arturo254.opentune.ui.screens.FloatingVoiceOverlay(navController = navController)
+                        com.arturo254.opentune.ui.screens.FloatingVoiceOverlay(
+                            navController = navController,
+                            isPlayerExpanded = playerBottomSheetState.isExpanded,
+                        )
 
                         sharedSong?.let { song ->
                             playerConnection?.let {

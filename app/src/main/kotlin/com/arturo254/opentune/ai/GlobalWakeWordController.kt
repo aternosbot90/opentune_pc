@@ -8,8 +8,15 @@ package com.arturo254.opentune.ai
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -56,6 +63,11 @@ object GlobalWakeWordController {
     private var recognizer: SpeechRecognizer? = null
     private var voskModel: Model? = null
     private var voskService: SpeechService? = null
+    private var voskAudioThread: Thread? = null
+    @Volatile private var voskLoopActive = false
+    private var voskNoiseSuppressor: NoiseSuppressor? = null
+    private var voskAgc: AutomaticGainControl? = null
+    private var voskAec: AcousticEchoCanceler? = null
     private var loadedVoskPackId: String? = null
     private var tts: TextToSpeech? = null
     private var awaitCommandUntil = 0L
@@ -157,11 +169,17 @@ object GlobalWakeWordController {
                 "hey opentoon",
                 "hey open toon",
                 "hey opentunes",
+                "open tune",
+                "opentune",
                 "hi opentune",
                 "hi open tune",
                 "ok opentune",
                 "okay opentune",
+                "ok open tune",
+                "okay open tune",
                 "a opentune",
+                "a open tune",
+                "hey tune",
                 "हे ओपनट्यून",
                 "हे ओपन ट्यून",
                 "ओके ओपनट्यून",
@@ -228,32 +246,67 @@ object GlobalWakeWordController {
                 }
             }
             val rec = Recognizer(model, 16000.0f)
-            val service = SpeechService(rec, 16000.0f)
-            voskService = service
+            voskLoopActive = true
             activeEngine.value = "offline:$packId"
-            statusText.value = "Offline AI ready ($packId) — say \"${OpenTuneAiService.loadConfig(appContext).wakePhrase}\""
-            service.startListening(object : org.vosk.android.RecognitionListener {
-                override fun onPartialResult(hypothesis: String?) {
-                    if (!running || overlayPhase.value == "thinking" || overlayPhase.value == "reply") return
-                    val partial = runCatching { JSONObject(hypothesis.orEmpty()).optString("partial") }.getOrNull().orEmpty().trim()
-                    if (partial.isEmpty()) return
-                    val phrase = OpenTuneAiService.loadConfig(appContext).wakePhrase
-                    if (System.currentTimeMillis() < awaitCommandUntil) {
-                        handler.post { showOverlay("listening", partial) }
-                    } else {
-                        val after = extractWake(partial.lowercase(), phrase)
-                        if (after != null) {
-                            handler.post {
-                                duck(playerProvider())
-                                showOverlay("listening", after.ifBlank { "I'm listening..." })
-                            }
-                        }
-                    }
-                }
+            statusText.value = "Offline AI ready ($packId, Noise-Filter) — say \"${OpenTuneAiService.loadConfig(appContext).wakePhrase}\""
 
-                override fun onResult(hypothesis: String?) {
-                    if (!running) return
-                    val spoken = runCatching { JSONObject(hypothesis.orEmpty()).optString("text") }.getOrNull().orEmpty().trim()
+            val sampleRate = 16000
+            val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val bufBytes = maxOf(minBuf * 2, 4096)
+
+            // Prefer VOICE_COMMUNICATION for hardware helmet/earbud noise suppression & Bluetooth mic routing
+            var ar: AudioRecord? = null
+            for (src in intArrayOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)) {
+                val cand = runCatching {
+                    AudioRecord(src, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes)
+                }.getOrNull()
+                if (cand?.state == AudioRecord.STATE_INITIALIZED) {
+                    ar = cand
+                    break
+                }
+                runCatching { cand?.release() }
+            }
+            val audioRecord = ar ?: run {
+                rec.close()
+                return false
+            }
+
+            // Prefer Bluetooth / wired headset mic when connected (e.g. helmet earbuds)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    val headset = am?.availableCommunicationDevices?.firstOrNull {
+                        it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                            it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
+                    }
+                    if (headset != null) audioRecord.setPreferredDevice(headset)
+                }
+            }
+
+            val sessionId = audioRecord.audioSessionId
+            runCatching {
+                if (NoiseSuppressor.isAvailable()) voskNoiseSuppressor = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+            }
+            runCatching {
+                if (AutomaticGainControl.isAvailable()) voskAgc = AutomaticGainControl.create(sessionId)?.apply { enabled = true }
+            }
+            runCatching {
+                if (AcousticEchoCanceler.isAvailable()) voskAec = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
+            }
+
+            val loopThread = Thread({
+                val frameBytes = 2048 // 64ms @ 16kHz 16-bit mono
+                val raw = ByteArray(frameBytes)
+                val filtered = ByteArray(frameBytes)
+                var prevIn = 0f
+                var prevOut = 0f
+                val hpAlpha = 0.935f // ~165 Hz high-pass to cut helmet wind & road rumble
+                var adaptiveGain = 2.2f
+                var lastWakePartialMs = 0L
+
+                fun handleFinalUtterance(spokenRaw: String) {
+                    val spoken = spokenRaw.trim()
                     if (spoken.isEmpty()) return
                     val phrase = OpenTuneAiService.loadConfig(appContext).wakePhrase
                     handler.post {
@@ -283,14 +336,73 @@ object GlobalWakeWordController {
                     }
                 }
 
-                override fun onFinalResult(hypothesis: String?) = onResult(hypothesis)
+                try {
+                    audioRecord.startRecording()
+                    while (running && voskLoopActive) {
+                        val n = audioRecord.read(raw, 0, frameBytes)
+                        if (n <= 1) continue
+                        val samples = n / 2
 
-                override fun onError(exception: Exception?) {
-                    statusText.value = "Offline speech error: ${exception?.message ?: "unknown"}"
+                        // 1st-pass high-pass wind filter + RMS measurement
+                        var sumSq = 0.0
+                        val tmp = FloatArray(samples)
+                        for (i in 0 until samples) {
+                            val lo = raw[i * 2].toInt() and 0xFF
+                            val hi = raw[i * 2 + 1].toInt()
+                            val x = ((hi shl 8) or lo).toShort().toFloat()
+                            val y = hpAlpha * (prevOut + x - prevIn)
+                            prevIn = x
+                            prevOut = y
+                            tmp[i] = y
+                            sumSq += (y * y).toDouble()
+                        }
+                        val rms = kotlin.math.sqrt(sumSq / samples.coerceAtLeast(1)).toFloat()
+                        // Adaptive AGC boost for quiet helmet/earbud mics (target RMS ~3200, gain 1.2x..3.4x)
+                        val targetGain = if (rms > 80f) (3200f / rms).coerceIn(1.2f, 3.4f) else 2.8f
+                        adaptiveGain = adaptiveGain * 0.85f + targetGain * 0.15f
+                        rmsLevel.value = (rms * adaptiveGain / 6000f).coerceIn(0f, 1f)
+
+                        for (i in 0 until samples) {
+                            val boosted = (tmp[i] * adaptiveGain).toInt().coerceIn(-32768, 32767)
+                            filtered[i * 2] = (boosted and 0xFF).toByte()
+                            filtered[i * 2 + 1] = ((boosted shr 8) and 0xFF).toByte()
+                        }
+
+                        if (rec.acceptWaveForm(filtered, samples * 2)) {
+                            val spoken = runCatching { JSONObject(rec.result).optString("text") }.getOrNull().orEmpty()
+                            handleFinalUtterance(spoken)
+                        } else if (overlayPhase.value != "thinking" && overlayPhase.value != "reply") {
+                            val partial = runCatching { JSONObject(rec.partialResult).optString("partial") }.getOrNull().orEmpty().trim()
+                            if (partial.isNotEmpty()) {
+                                val phrase = OpenTuneAiService.loadConfig(appContext).wakePhrase
+                                val now = System.currentTimeMillis()
+                                if (now < awaitCommandUntil) {
+                                    handler.post { showOverlay("listening", partial) }
+                                } else {
+                                    val after = extractWake(partial.lowercase(), phrase)
+                                    if (after != null && now - lastWakePartialMs > 1800L) {
+                                        lastWakePartialMs = now
+                                        awaitCommandUntil = now + 9000L
+                                        handler.post {
+                                            duck(playerProvider())
+                                            showOverlay("listening", after.ifBlank { "Yes? I'm listening..." })
+                                            scheduleOverlayHide(9500L, playerProvider())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    statusText.value = "Offline speech error: ${e.message ?: "unknown"}"
+                } finally {
+                    runCatching { audioRecord.stop() }
+                    runCatching { audioRecord.release() }
+                    runCatching { rec.close() }
                 }
-
-                override fun onTimeout() {}
-            })
+            }, "OpenTune-Vosk-DSP")
+            voskAudioThread = loopThread
+            loopThread.start()
             true
         } catch (e: Exception) {
             statusText.value = "Vosk load error: ${e.message ?: "falling back"}"
@@ -440,6 +552,15 @@ object GlobalWakeWordController {
     }
 
     private fun stopVoskOnly() {
+        voskLoopActive = false
+        runCatching { voskAudioThread?.interrupt() }
+        voskAudioThread = null
+        runCatching { voskNoiseSuppressor?.release() }
+        voskNoiseSuppressor = null
+        runCatching { voskAgc?.release() }
+        voskAgc = null
+        runCatching { voskAec?.release() }
+        voskAec = null
         runCatching {
             voskService?.stop()
             voskService?.shutdown()
