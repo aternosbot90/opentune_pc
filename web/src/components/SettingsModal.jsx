@@ -832,7 +832,7 @@ export default function SettingsModal() {
                         />
                       </label>
                     )}
-                    {aiDraft.provider !== 'pollinations' && (
+                    {aiDraft.provider !== 'pollinations' && aiDraft.provider !== 'opentune_mini' && (
                       <label className="field-group">
                         <span>API Key</span>
                         <input type="password" value={aiDraft.apiKey || ''} onChange={(e) => setAiDraft((d) => ({ ...d, apiKey: e.target.value }))} placeholder="Paste your free API key" />

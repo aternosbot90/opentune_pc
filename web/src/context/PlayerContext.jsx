@@ -15,7 +15,7 @@ import {
   searchSongs,
 } from '../lib/media';
 import { callAi, extractJson } from '../lib/ai';
-import { extractAfterWakePhrase, matchOfflineCommand } from '../lib/offlineCommands';
+import { extractAfterWakePhrase, matchOfflineCommand, runOpenTuneMiniTalk } from '../lib/offlineCommands';
 
 const PlayerContext = createContext(null);
 
@@ -1416,7 +1416,7 @@ export function PlayerProvider({ children }) {
   }, [updatePref]);
 
   const runOfflineCommand = useCallback((text) => {
-    return matchOfflineCommand(text, {
+    return runOpenTuneMiniTalk(text, {
       isPlaying,
       currentTrack,
       currentTime,
@@ -1465,15 +1465,26 @@ export function PlayerProvider({ children }) {
     if (local?.handled) {
       setVoiceState({ open: true, title: 'OpenTune AI', text: local.reply });
       speakReply(local.reply);
-      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), local.dismiss ? 1600 : 2400);
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), local.dismiss ? 1600 : 2600);
       return;
     }
 
-    if (offlineMode || !online) {
+    if (offlineMode || !online || stateRef.current.aiConfig.provider === 'opentune_mini') {
+      if (local?.playQuery && online && !offlineMode) {
+        const hits = await searchSongs(local.playQuery, 'song').catch(() => []);
+        if (hits[0]) {
+          playTrack(hits[0], hits, 0);
+          const msg = `Playing ${hits[0].title}`;
+          setVoiceState({ open: true, title: 'OpenTune AI', text: msg });
+          speakReply(msg);
+          setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 1800);
+          return;
+        }
+      }
       const msg = local?.playQuery
         ? `"${local.playQuery}" is not downloaded offline. Try playing a downloaded song or playlist.`
-        : 'Offline mode — try: pause, next, volume 60, shuffle on, speed 1.2x, sleep 15 minutes, or play downloaded songs.';
-      setVoiceState({ open: true, title: 'OpenTune AI (Offline)', text: msg });
+        : (local?.reply || 'Try: pause, next, volume 60, shuffle on, speed 1.2x, sleep 15 minutes, or play downloaded songs.');
+      setVoiceState({ open: true, title: 'OpenTune Mini (Offline)', text: msg });
       speakReply(msg);
       setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 3000);
       return;

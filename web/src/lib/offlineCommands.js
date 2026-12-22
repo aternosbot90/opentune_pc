@@ -448,3 +448,107 @@ export function matchOfflineCommand(rawText, ctx) {
 
   return null;
 }
+
+const MOOD_BUCKETS = [
+  {
+    keys: ['sad', 'lonely', 'heartbreak', 'breakup', 'cry', 'udaas', 'dukh', 'mood kharab', 'dard', 'alone'],
+    reply: 'Sending good vibes your way. Playing something soothing from your library.',
+    query: 'sad emotional acoustic',
+  },
+  {
+    keys: ['happy', 'good', 'great', 'awesome', 'excited', 'khush', 'mast', 'badiya', 'party', 'dance', 'nach'],
+    reply: 'Love that energy! Let’s keep the vibe upbeat.',
+    query: 'upbeat dance party hits',
+  },
+  {
+    keys: ['chill', 'relax', 'calm', 'sleep', 'night', 'lofi', 'peace', 'shaant', 'neend', 'raat', 'aaram'],
+    reply: 'Time to unwind. Putting on a chill vibe for you.',
+    query: 'chill lofi relax',
+  },
+  {
+    keys: ['drive', 'driving', 'car', 'bike', 'ride', 'helmet', 'road', 'gaadi', 'safar', 'highway'],
+    reply: 'Eyes on the road! Queuing up a smooth driving mix.',
+    query: 'road trip driving hits',
+  },
+  {
+    keys: ['gym', 'workout', 'run', 'running', 'exercise', 'fitness', 'hype', 'pump', 'energy'],
+    reply: 'Let’s push hard! Starting high-energy tracks.',
+    query: 'workout gym motivation',
+  },
+  {
+    keys: ['love', 'romantic', 'romance', 'pyaar', 'ishq', 'mohabbat', 'date'],
+    reply: 'Setting a romantic mood for you.',
+    query: 'romantic love songs',
+  },
+  {
+    keys: ['study', 'focus', 'work', 'coding', 'read', 'padhai', 'kaam'],
+    reply: 'Locking in focus mode with smooth background tracks.',
+    query: 'focus study instrumental',
+  },
+];
+
+export function runOpenTuneMiniTalk(rawText, ctx = {}) {
+  const cmd = matchOfflineCommand(rawText, ctx);
+  if (cmd?.handled) return cmd;
+
+  const c = stripFillerWords(rawText);
+  if (!c) {
+    return { handled: true, reply: "I'm listening! Tell me a song, mood, or command.", keepListening: true };
+  }
+
+  // Conversational Hinglish / Hindi / English small talk
+  if (/^(?:kya haal|kya hal|kaise ho|kaisa hai|how are you|how r u|whats up|what's up|sab badiya|aur batao)$/.test(c)) {
+    const cur = ctx.currentTrack?.title ? ` Currently jamming to ${ctx.currentTrack.title}.` : '';
+    return { handled: true, reply: `I'm doing great and ready to DJ for you!${cur} What should we play?`, keepListening: true };
+  }
+  if (/^(?:thank you|thanks|thx|shukriya|dhanyavaad|dhanyawad|tysm)$/.test(c)) {
+    return { handled: true, reply: 'Anytime! Just call me whenever you want to switch tracks or vibe.', keepListening: false };
+  }
+  if (/^(?:love you|i love you|you are awesome|good job|nice|cool|mast hai|badhiya)$/.test(c)) {
+    return { handled: true, reply: 'Right back at you! Enjoy the music.', keepListening: false };
+  }
+  if (/^(?:who made you|who created you|tum kaun ho|aap kaun ho|what is your name|tumhara naam)$/.test(c)) {
+    return { handled: true, reply: "I'm OpenTune Mini, your inbuilt offline AI music buddy. I can control playback, switch songs, and chat even without internet!", keepListening: true };
+  }
+  if (/^(?:what time is it|time|abhi kya time hai|samay)$/.test(c)) {
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return { handled: true, reply: `It's ${now}.`, keepListening: true };
+  }
+  if (/^(?:tell me a joke|joke|chutkula|make me laugh)$/.test(c)) {
+    const jokes = [
+      'Why did the musician get locked out? Because he forgot his keys — C major and A minor!',
+      'What is a DJ’s favorite vegetable? Turnip the beat!',
+      'Why did the headphone break up with the phone? Too many mixed signals!',
+    ];
+    return { handled: true, reply: jokes[Math.floor(Math.random() * jokes.length)], keepListening: true };
+  }
+  if (/^(?:suggest|recommend|what should i listen|kuch achha sunao|koi gaana sunao|bored|bore ho raha)/.test(c)) {
+    const pool = [...(ctx.offlineTracks || []), ...(ctx.liked || []), ...(ctx.recent || [])];
+    if (pool.length) {
+      const pick = pool[Math.floor(Math.random() * Math.min(pool.length, 15))];
+      ctx.playTrack?.(pick, pool, pool.indexOf(pick));
+      return { handled: true, reply: `How about "${pick.title}"${pick.artist ? ` by ${pick.artist}` : ''}? Playing it now!`, keepListening: false };
+    }
+    return { handled: true, reply: 'Tell me a song name or mood like chill, workout, romantic, or party!', keepListening: true };
+  }
+
+  // Mood / Vibe detection -> plays from local/offline library or returns vibe reply
+  for (const bucket of MOOD_BUCKETS) {
+    if (bucket.keys.some((k) => c.includes(k))) {
+      const pool = [...(ctx.offlineTracks || []), ...(ctx.liked || []), ...(ctx.recent || [])];
+      if (pool.length) {
+        const idx = Math.floor(Math.random() * Math.min(pool.length, 12));
+        ctx.playTrack?.(pool[idx], pool, idx);
+        return { handled: true, reply: `${bucket.reply} Starting with ${pool[idx].title}.`, keepListening: false };
+      }
+      return { handled: true, reply: bucket.reply, playQuery: bucket.query };
+    }
+  }
+
+  if (cmd?.playQuery) return cmd;
+
+  return {
+    handled: false,
+    reply: "I didn't quite catch that offline. Try saying pause, next, volume 70, shuffle on, or play a song!",
+  };
+}

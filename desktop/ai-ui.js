@@ -667,6 +667,43 @@
       return await executeAppAction({ type: 'play_song', query: songMatch[1].trim() });
     }
 
+    // OpenTune Mini inbuilt conversational & mood talking skills (100% offline)
+    if (/^(?:kya haal|kya hal|kaise ho|kaisa hai|how are you|whats up|what's up|sab badiya)$/.test(t)) {
+      return "I'm doing great and ready to DJ for you! What should we play?";
+    }
+    if (/^(?:thank you|thanks|thx|shukriya|dhanyavaad|dhanyawad)$/.test(t)) {
+      return 'Anytime! Just call me whenever you want to switch tracks or vibe.';
+    }
+    if (/^(?:who made you|tum kaun ho|aap kaun ho|what is your name|tumhara naam)$/.test(t)) {
+      return "I'm OpenTune Mini, your inbuilt offline AI music buddy.";
+    }
+    if (/^(?:what time is it|time|abhi kya time hai)$/.test(t)) {
+      return `It's ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+    }
+    if (/^(?:tell me a joke|joke|chutkula)$/.test(t)) {
+      return 'Why did the musician get locked out? Because he forgot his keys — C major and A minor!';
+    }
+    const moodList = [
+      { keys: ['sad', 'lonely', 'udaas', 'dukh', 'mood kharab'], msg: 'Sending good vibes your way. Playing something soothing from your library.' },
+      { keys: ['happy', 'khush', 'mast', 'party', 'dance'], msg: 'Love that energy! Keeping the vibe upbeat.' },
+      { keys: ['chill', 'relax', 'lofi', 'sleep', 'neend'], msg: 'Time to unwind with a chill vibe.' },
+      { keys: ['drive', 'car', 'bike', 'ride', 'gaadi', 'safar'], msg: 'Eyes on the road! Queuing up a smooth driving mix.' },
+      { keys: ['gym', 'workout', 'run', 'hype', 'energy'], msg: 'Let’s push hard! Starting high-energy tracks.' },
+      { keys: ['love', 'romantic', 'pyaar', 'ishq'], msg: 'Setting a romantic mood for you.' },
+    ];
+    for (const m of moodList) {
+      if (m.keys.some((k) => t.includes(k))) {
+        const pls = getSavedLocalPlaylists();
+        const tracks = pls.flatMap((p) => Array.isArray(p.tracks) ? p.tracks : []);
+        if (tracks.length && typeof playTrack === 'function') {
+          const idx = Math.floor(Math.random() * Math.min(tracks.length, 15));
+          playTrack(tracks[idx], tracks, idx);
+          return `${m.msg} Starting with "${tracks[idx].title}".`;
+        }
+        return m.msg;
+      }
+    }
+
     return null;
   }
 
@@ -1182,9 +1219,11 @@
 
     const pMeta = (cfg.providers || []).find(p => p.id === cfg.provider);
     if (endpointRow) endpointRow.style.display = cfg.provider === 'custom' ? 'flex' : 'none';
-    if (keyRow) keyRow.style.display = cfg.provider === 'pollinations' ? 'none' : 'flex';
+    if (keyRow) keyRow.style.display = (cfg.provider === 'pollinations' || cfg.provider === 'opentune_mini') ? 'none' : 'flex';
     if (statusEl) {
-      if (cfg.provider === 'pollinations') {
+      if (cfg.provider === 'opentune_mini') {
+        statusEl.textContent = 'Inbuilt 100% offline AI model — instant app control, mood matching & talking skills with zero internet or API key.';
+      } else if (cfg.provider === 'pollinations') {
         statusEl.textContent = 'Free cloud AI — works immediately with no API key and does not require your PC to stay on.';
       } else if (pMeta?.requiresKey) {
         statusEl.textContent = `Optional free-tier key for ${pMeta.label}. Automatically falls back to Pollinations AI if unavailable.`;

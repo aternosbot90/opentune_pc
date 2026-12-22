@@ -41,6 +41,7 @@ export const STORAGE_KEYS = {
 };
 
 export const PROVIDERS = {
+  opentune_mini: { label: 'OpenTune Mini (Inbuilt Offline)', endpoint: 'local://opentune-mini', defaultModel: 'opentune-mini-v1' },
   pollinations: { label: 'Pollinations AI', endpoint: 'https://text.pollinations.ai/openai', defaultModel: 'openai-fast' },
   gemini: { label: 'Google Gemini', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', defaultModel: 'gemini-3.1-flash-lite-preview' },
   groq: { label: 'Groq', endpoint: 'https://api.groq.com/openai/v1/chat/completions', defaultModel: 'llama-3.3-70b-versatile' },

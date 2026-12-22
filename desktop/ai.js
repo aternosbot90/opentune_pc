@@ -6,6 +6,14 @@ const fs = require('fs');
 const path = require('path');
 
 const PROVIDERS = {
+  opentune_mini: {
+    id: 'opentune_mini',
+    label: 'OpenTune Mini (Inbuilt Offline • Zero Key)',
+    endpoint: 'local://opentune-mini',
+    defaultModel: 'opentune-mini-v1',
+    requiresKey: false,
+    models: ['opentune-mini-v1']
+  },
   pollinations: {
     id: 'pollinations',
     label: 'Pollinations AI (Free Cloud • No Key)',
@@ -275,6 +283,36 @@ async function discoverGeminiModels(apiKey) {
 
 async function callAi(messages, opts = {}) {
   const cfg = opts.configOverride ? { ...getConfig(), ...opts.configOverride } : getConfig();
+  if (cfg.provider === 'opentune_mini') {
+    const userMsg = String([...(messages || [])].reverse().find(m => m.role === 'user')?.content || '');
+    const sysMsg = String(messages?.find(m => m.role === 'system')?.content || '');
+    if (sysMsg.includes('"tracks"') && sysMsg.includes('JSON')) {
+      return {
+        text: JSON.stringify({
+          reply: 'OpenTune Mini built a local mix for you.',
+          djIntro: `OpenTune Mini built a local mix for "${userMsg.slice(0, 32)}".`,
+          action: null,
+          playlistTitle: `${userMsg.slice(0, 28) || 'OpenTune'} Mix`,
+          tracks: [
+            { title: 'Chaleya', artist: 'Arijit Singh', reason: 'Smooth upbeat vibe' },
+            { title: '295', artist: 'Sidhu Moose Wala', reason: 'High-energy anthem' },
+            { title: 'Blinding Lights', artist: 'The Weeknd', reason: 'Synth drive hit' },
+            { title: 'Brown Rang', artist: 'Yo Yo Honey Singh', reason: 'Classic party track' }
+          ]
+        }),
+        provider: 'opentune_mini',
+        model: 'opentune-mini-v1'
+      };
+    }
+    return {
+      text: JSON.stringify({
+        reply: "I'm OpenTune Mini (inbuilt offline AI). Ask me to play songs, adjust volume/speed, or pick a mood!",
+        action: null
+      }),
+      provider: 'opentune_mini',
+      model: 'opentune-mini-v1'
+    };
+  }
   const providerMeta = PROVIDERS[cfg.provider] || PROVIDERS.pollinations;
   const temperature = typeof opts.temperature === 'number' ? opts.temperature : cfg.temperature;
   const timeoutMs = opts.timeoutMs || 28000;
@@ -609,6 +647,10 @@ async function listModels(configOverride = null) {
   const cfg = configOverride ? { ...getConfig(), ...configOverride } : getConfig();
   const provider = cfg.provider || 'pollinations';
   const apiKey = (cfg.apiKey && !cfg.apiKey.includes('••••')) ? cfg.apiKey.trim() : getConfig().apiKey;
+
+  if (provider === 'opentune_mini') {
+    return { ok: true, provider, models: [{ id: 'opentune-mini-v1', label: 'OpenTune Mini v1 (Inbuilt Offline)' }] };
+  }
 
   if (provider === 'pollinations') {
     const res = await fetch('https://text.pollinations.ai/models');
