@@ -1,0 +1,116 @@
+{"intent": "play_song", "user": "Blue Eyes chalao", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Blue Eyes Yo Yo Honey Singh\"}, \"reply\": \"Playing Blue Eyes by Yo Yo Honey Singh.\"}"}
+{"intent": "pause", "user": "ok ruko for me", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Music paused.\"}"}
+{"intent": "mood_sad", "user": "hey heartbreak songs yaar", "assistant": "{\"intent\": \"mood_sad\", \"action\": {\"type\": \"mood\", \"mood\": \"sad\"}, \"reply\": \"Sending good vibes your way. Playing something soothing.\"}"}
+{"intent": "play_song", "user": "Blinding Lights chalao", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Blinding Lights The Weeknd\"}, \"reply\": \"Playing Blinding Lights by The Weeknd.\"}"}
+{"intent": "play_song", "user": "Pehli Dafa lagao", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Pehli Dafa Atif Aslam\"}, \"reply\": \"Playing Pehli Dafa by Atif Aslam.\"}"}
+{"intent": "mute", "user": "zara mute audio yaar", "assistant": "{\"intent\": \"mute\", \"action\": {\"type\": \"mute\"}, \"reply\": \"Muted.\"}"}
+{"intent": "next", "user": "zara next for me", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Skipped.\"}"}
+{"intent": "repeat_off", "user": "just stop repeat", "assistant": "{\"intent\": \"repeat_off\", \"action\": {\"type\": \"repeat\", \"value\": \"none\"}, \"reply\": \"Repeat turned off.\"}"}
+{"intent": "volume_up", "user": "please thoda tez karo yaar", "assistant": "{\"intent\": \"volume_up\", \"action\": {\"type\": \"volume_up\"}, \"reply\": \"Turned volume up.\"}"}
+{"intent": "pause", "user": "yaar stop playing", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Paused playback.\"}"}
+{"intent": "download_song", "user": "yaar download this song right now", "assistant": "{\"intent\": \"download_song\", \"action\": {\"type\": \"download_current\"}, \"reply\": \"Added to offline downloads.\"}"}
+{"intent": "smalltalk_greeting", "user": "hey hello opentune right now", "assistant": "{\"intent\": \"smalltalk_greeting\", \"action\": null, \"reply\": \"I'm doing great and ready to DJ for you! What should we play?\"}"}
+{"intent": "mood_chill", "user": "ok i want to relax please", "assistant": "{\"intent\": \"mood_chill\", \"action\": {\"type\": \"mood\", \"mood\": \"chill\"}, \"reply\": \"Time to unwind. Putting on a chill vibe for you.\"}"}
+{"intent": "download_song", "user": "please offline save karo for me", "assistant": "{\"intent\": \"download_song\", \"action\": {\"type\": \"download_current\"}, \"reply\": \"Added to offline downloads.\"}"}
+{"intent": "open_library", "user": "please library kholo yaar", "assistant": "{\"intent\": \"open_library\", \"action\": {\"type\": \"navigate\", \"view\": \"library\"}, \"reply\": \"Opened Library.\"}"}
+{"intent": "smalltalk_identity", "user": "okay aap kaun ho please", "assistant": "{\"intent\": \"smalltalk_identity\", \"action\": null, \"reply\": \"I'm OpenTune Mini, your inbuilt offline AI music buddy!\"}"}
+{"intent": "video_mode", "user": "switch to video yaar", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "repeat_off", "user": "no repeat please", "assistant": "{\"intent\": \"repeat_off\", \"action\": {\"type\": \"repeat\", \"value\": \"none\"}, \"reply\": \"Repeat turned off.\"}"}
+{"intent": "mood_workout", "user": "can you gym time bhai", "assistant": "{\"intent\": \"mood_workout\", \"action\": {\"type\": \"mood\", \"mood\": \"workout\"}, \"reply\": \"Let's push hard! Starting high-energy tracks.\"}"}
+{"intent": "repeat_one", "user": "just ek hi gaana repeat karo yaar", "assistant": "{\"intent\": \"repeat_one\", \"action\": {\"type\": \"repeat\", \"value\": \"one\"}, \"reply\": \"Repeating current song.\"}"}
+{"intent": "mood_sad", "user": "just i feel sad now", "assistant": "{\"intent\": \"mood_sad\", \"action\": {\"type\": \"mood\", \"mood\": \"sad\"}, \"reply\": \"Sending good vibes your way. Playing something soothing.\"}"}
+{"intent": "play_song", "user": "Kesariya lagao", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Kesariya Arijit Singh\"}, \"reply\": \"Playing Kesariya by Arijit Singh.\"}"}
+{"intent": "previous", "user": "can you previous please", "assistant": "{\"intent\": \"previous\", \"action\": {\"type\": \"previous\"}, \"reply\": \"Playing previous song.\"}"}
+{"intent": "repeat_all", "user": "okay loop everything bhai", "assistant": "{\"intent\": \"repeat_all\", \"action\": {\"type\": \"repeat\", \"value\": \"all\"}, \"reply\": \"Repeating all songs.\"}"}
+{"intent": "mood_workout", "user": "bhai energy chahiye right now", "assistant": "{\"intent\": \"mood_workout\", \"action\": {\"type\": \"mood\", \"mood\": \"workout\"}, \"reply\": \"Let's push hard! Starting high-energy tracks.\"}"}
+{"intent": "play_song", "user": "Apna Bana Le chalao", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Apna Bana Le Arijit Singh\"}, \"reply\": \"Playing Apna Bana Le by Arijit Singh.\"}"}
+{"intent": "next", "user": "okay agla bhai", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Next track coming up.\"}"}
+{"intent": "play_song", "user": "play So High", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"So High Sidhu Moose Wala\"}, \"reply\": \"Playing So High by Sidhu Moose Wala.\"}"}
+{"intent": "mood_workout", "user": "ok workout ke liye gaana bhai", "assistant": "{\"intent\": \"mood_workout\", \"action\": {\"type\": \"mood\", \"mood\": \"workout\"}, \"reply\": \"Let's push hard! Starting high-energy tracks.\"}"}
+{"intent": "next", "user": "hey skip kardo yaar bhai", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Skipping to next song.\"}"}
+{"intent": "like_song", "user": "can you love this track for me", "assistant": "{\"intent\": \"like_song\", \"action\": {\"type\": \"like_current\"}, \"reply\": \"Added to your Liked Songs.\"}"}
+{"intent": "open_library", "user": "please open library please", "assistant": "{\"intent\": \"open_library\", \"action\": {\"type\": \"navigate\", \"view\": \"library\"}, \"reply\": \"Opened Library.\"}"}
+{"intent": "download_song", "user": "please download this song yaar", "assistant": "{\"intent\": \"download_song\", \"action\": {\"type\": \"download_current\"}, \"reply\": \"Added to offline downloads.\"}"}
+{"intent": "repeat_off", "user": "bhai turn off loop", "assistant": "{\"intent\": \"repeat_off\", \"action\": {\"type\": \"repeat\", \"value\": \"none\"}, \"reply\": \"Repeat turned off.\"}"}
+{"intent": "next", "user": "just agla please", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Next track coming up.\"}"}
+{"intent": "pause", "user": "can you pause karo please", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Music paused.\"}"}
+{"intent": "play_song", "user": "Chaleya lagao", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Chaleya Arijit Singh\"}, \"reply\": \"Playing Chaleya by Arijit Singh.\"}"}
+{"intent": "pause", "user": "just zara ruko bhai bhai", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Music paused.\"}"}
+{"intent": "video_mode", "user": "yaar video mode", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "volume_down", "user": "please dheere karo for me", "assistant": "{\"intent\": \"volume_down\", \"action\": {\"type\": \"volume_down\"}, \"reply\": \"Turned volume down.\"}"}
+{"intent": "video_mode", "user": "just video chalao for me", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "mood_workout", "user": "zara pump me up bhai", "assistant": "{\"intent\": \"mood_workout\", \"action\": {\"type\": \"mood\", \"mood\": \"workout\"}, \"reply\": \"Let's push hard! Starting high-energy tracks.\"}"}
+{"intent": "previous", "user": "please पिछला गाना right now", "assistant": "{\"intent\": \"previous\", \"action\": {\"type\": \"previous\"}, \"reply\": \"Back to the previous track.\"}"}
+{"intent": "next", "user": "bhai gaana badlo right now", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Skipping to next song.\"}"}
+{"intent": "play_song", "user": "listen to Chaleya", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Chaleya Arijit Singh\"}, \"reply\": \"Playing Chaleya by Arijit Singh.\"}"}
+{"intent": "mood_drive", "user": "bhai highway drive vibe right now", "assistant": "{\"intent\": \"mood_drive\", \"action\": {\"type\": \"mood\", \"mood\": \"drive\"}, \"reply\": \"Eyes on the road! Queuing up a smooth driving mix.\"}"}
+{"intent": "repeat_off", "user": "ok no repeat now", "assistant": "{\"intent\": \"repeat_off\", \"action\": {\"type\": \"repeat\", \"value\": \"none\"}, \"reply\": \"Repeat turned off.\"}"}
+{"intent": "volume_up", "user": "zara आवाज बढ़ाओ", "assistant": "{\"intent\": \"volume_up\", \"action\": {\"type\": \"volume_up\"}, \"reply\": \"Turned volume up.\"}"}
+{"intent": "volume_down", "user": "zara lower volume now", "assistant": "{\"intent\": \"volume_down\", \"action\": {\"type\": \"volume_down\"}, \"reply\": \"Turned volume down.\"}"}
+{"intent": "resume", "user": "can you wapas chalao please", "assistant": "{\"intent\": \"resume\", \"action\": {\"type\": \"resume\"}, \"reply\": \"Resumed playback.\"}"}
+{"intent": "next", "user": "just change song now", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Skipping to next song.\"}"}
+{"intent": "next", "user": "zara skip", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Skipped.\"}"}
+{"intent": "mood_workout", "user": "energy chahiye for me", "assistant": "{\"intent\": \"mood_workout\", \"action\": {\"type\": \"mood\", \"mood\": \"workout\"}, \"reply\": \"Let's push hard! Starting high-energy tracks.\"}"}
+{"intent": "smalltalk_identity", "user": "bhai who made you bhai", "assistant": "{\"intent\": \"smalltalk_identity\", \"action\": null, \"reply\": \"I'm OpenTune Mini, your inbuilt offline AI music buddy!\"}"}
+{"intent": "mood_sad", "user": "just mood kharab hai yaar", "assistant": "{\"intent\": \"mood_sad\", \"action\": {\"type\": \"mood\", \"mood\": \"sad\"}, \"reply\": \"Sending good vibes your way. Playing something soothing.\"}"}
+{"intent": "repeat_one", "user": "bhai repeat", "assistant": "{\"intent\": \"repeat_one\", \"action\": {\"type\": \"repeat\", \"value\": \"one\"}, \"reply\": \"Repeating current song.\"}"}
+{"intent": "mood_drive", "user": "zara helmet on play something", "assistant": "{\"intent\": \"mood_drive\", \"action\": {\"type\": \"mood\", \"mood\": \"drive\"}, \"reply\": \"Eyes on the road! Queuing up a smooth driving mix.\"}"}
+{"intent": "like_song", "user": "just like this song bhai", "assistant": "{\"intent\": \"like_song\", \"action\": {\"type\": \"like_current\"}, \"reply\": \"Added to your Liked Songs.\"}"}
+{"intent": "video_mode", "user": "ok switch to video now", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "volume_down", "user": "ok quieter yaar", "assistant": "{\"intent\": \"volume_down\", \"action\": {\"type\": \"volume_down\"}, \"reply\": \"Turned volume down.\"}"}
+{"intent": "resume", "user": "yaar unpause for me", "assistant": "{\"intent\": \"resume\", \"action\": {\"type\": \"resume\"}, \"reply\": \"Resumed.\"}"}
+{"intent": "repeat_one", "user": "please loop this song right now", "assistant": "{\"intent\": \"repeat_one\", \"action\": {\"type\": \"repeat\", \"value\": \"one\"}, \"reply\": \"Repeating current song.\"}"}
+{"intent": "mood_drive", "user": "okay gaadi chala raha hu now", "assistant": "{\"intent\": \"mood_drive\", \"action\": {\"type\": \"mood\", \"mood\": \"drive\"}, \"reply\": \"Eyes on the road! Queuing up a smooth driving mix.\"}"}
+{"intent": "volume_up", "user": "can you awaaz badhao", "assistant": "{\"intent\": \"volume_up\", \"action\": {\"type\": \"volume_up\"}, \"reply\": \"Turned volume up.\"}"}
+{"intent": "previous", "user": "ok pichla wala lagao yaar", "assistant": "{\"intent\": \"previous\", \"action\": {\"type\": \"previous\"}, \"reply\": \"Playing previous song.\"}"}
+{"intent": "mood_drive", "user": "ok road trip music now", "assistant": "{\"intent\": \"mood_drive\", \"action\": {\"type\": \"mood\", \"mood\": \"drive\"}, \"reply\": \"Eyes on the road! Queuing up a smooth driving mix.\"}"}
+{"intent": "mood_chill", "user": "bhai chill vibes for me", "assistant": "{\"intent\": \"mood_chill\", \"action\": {\"type\": \"mood\", \"mood\": \"chill\"}, \"reply\": \"Time to unwind. Putting on a chill vibe for you.\"}"}
+{"intent": "pause", "user": "please गाना रोको for me", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Paused playback.\"}"}
+{"intent": "volume_down", "user": "zara dheere karo now", "assistant": "{\"intent\": \"volume_down\", \"action\": {\"type\": \"volume_down\"}, \"reply\": \"Turned volume down.\"}"}
+{"intent": "pause", "user": "please music band kar do please", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Paused playback.\"}"}
+{"intent": "play_song", "user": "play 295 by Sidhu Moose Wala", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"295 Sidhu Moose Wala\"}, \"reply\": \"Playing 295 by Sidhu Moose Wala.\"}"}
+{"intent": "volume_down", "user": "okay thoda kam karo right now", "assistant": "{\"intent\": \"volume_down\", \"action\": {\"type\": \"volume_down\"}, \"reply\": \"Turned volume down.\"}"}
+{"intent": "volume_up", "user": "please tez karo bhai", "assistant": "{\"intent\": \"volume_up\", \"action\": {\"type\": \"volume_up\"}, \"reply\": \"Turned volume up.\"}"}
+{"intent": "shuffle_off", "user": "bhai turn off shuffle please", "assistant": "{\"intent\": \"shuffle_off\", \"action\": {\"type\": \"shuffle\", \"value\": false}, \"reply\": \"Shuffle turned off.\"}"}
+{"intent": "next", "user": "just agla gaana now", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Skipped.\"}"}
+{"intent": "unmute", "user": "ok unmute right now", "assistant": "{\"intent\": \"unmute\", \"action\": {\"type\": \"unmute\"}, \"reply\": \"Unmuted.\"}"}
+{"intent": "resume", "user": "can you गाना चलाओ please", "assistant": "{\"intent\": \"resume\", \"action\": {\"type\": \"resume\"}, \"reply\": \"Resumed playback.\"}"}
+{"intent": "pause", "user": "just pause the song yaar", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Paused.\"}"}
+{"intent": "open_library", "user": "can you mere playlists dikhao yaar", "assistant": "{\"intent\": \"open_library\", \"action\": {\"type\": \"navigate\", \"view\": \"library\"}, \"reply\": \"Opened Library.\"}"}
+{"intent": "repeat_one", "user": "just loop this song please", "assistant": "{\"intent\": \"repeat_one\", \"action\": {\"type\": \"repeat\", \"value\": \"one\"}, \"reply\": \"Repeating current song.\"}"}
+{"intent": "download_song", "user": "please download", "assistant": "{\"intent\": \"download_song\", \"action\": {\"type\": \"download_current\"}, \"reply\": \"Added to offline downloads.\"}"}
+{"intent": "smalltalk_identity", "user": "zara tum kaun ho", "assistant": "{\"intent\": \"smalltalk_identity\", \"action\": null, \"reply\": \"I'm OpenTune Mini, your inbuilt offline AI music buddy!\"}"}
+{"intent": "smalltalk_greeting", "user": "just sab badiya", "assistant": "{\"intent\": \"smalltalk_greeting\", \"action\": null, \"reply\": \"I'm doing great and ready to DJ for you! What should we play?\"}"}
+{"intent": "mood_workout", "user": "please workout hype right now", "assistant": "{\"intent\": \"mood_workout\", \"action\": {\"type\": \"mood\", \"mood\": \"workout\"}, \"reply\": \"Let's push hard! Starting high-energy tracks.\"}"}
+{"intent": "video_mode", "user": "open video please", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "repeat_one", "user": "okay repeat one for me", "assistant": "{\"intent\": \"repeat_one\", \"action\": {\"type\": \"repeat\", \"value\": \"one\"}, \"reply\": \"Repeating current song.\"}"}
+{"intent": "play_song", "user": "listen to Kabootar", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Kabootar Renuka Panwar\"}, \"reply\": \"Playing Kabootar by Renuka Panwar.\"}"}
+{"intent": "pause", "user": "yaar रुको yaar", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Paused playback.\"}"}
+{"intent": "volume_up", "user": "bhai louder right now", "assistant": "{\"intent\": \"volume_up\", \"action\": {\"type\": \"volume_up\"}, \"reply\": \"Turned volume up.\"}"}
+{"intent": "mood_chill", "user": "yaar neend aa rahi hai", "assistant": "{\"intent\": \"mood_chill\", \"action\": {\"type\": \"mood\", \"mood\": \"chill\"}, \"reply\": \"Time to unwind. Putting on a chill vibe for you.\"}"}
+{"intent": "restart", "user": "yaar play from start", "assistant": "{\"intent\": \"restart\", \"action\": {\"type\": \"restart\"}, \"reply\": \"Restarted the song.\"}"}
+{"intent": "shuffle_on", "user": "okay turn on shuffle right now", "assistant": "{\"intent\": \"shuffle_on\", \"action\": {\"type\": \"shuffle\", \"value\": true}, \"reply\": \"Mixing up your queue.\"}"}
+{"intent": "like_song", "user": "please add to favorites", "assistant": "{\"intent\": \"like_song\", \"action\": {\"type\": \"like_current\"}, \"reply\": \"Added to your Liked Songs.\"}"}
+{"intent": "video_mode", "user": "hey switch to video right now", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "volume_down", "user": "please lower volume please", "assistant": "{\"intent\": \"volume_down\", \"action\": {\"type\": \"volume_down\"}, \"reply\": \"Turned volume down.\"}"}
+{"intent": "resume", "user": "can you gaana chalao right now", "assistant": "{\"intent\": \"resume\", \"action\": {\"type\": \"resume\"}, \"reply\": \"Resumed.\"}"}
+{"intent": "pause", "user": "please hold on right now", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Paused.\"}"}
+{"intent": "video_mode", "user": "can you watch video bhai", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "repeat_all", "user": "zara repeat all yaar", "assistant": "{\"intent\": \"repeat_all\", \"action\": {\"type\": \"repeat\", \"value\": \"all\"}, \"reply\": \"Repeating all songs.\"}"}
+{"intent": "play_song", "user": "play So High by Sidhu Moose Wala", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"So High Sidhu Moose Wala\"}, \"reply\": \"Playing So High by Sidhu Moose Wala.\"}"}
+{"intent": "like_song", "user": "bhai pasand aaya yaar", "assistant": "{\"intent\": \"like_song\", \"action\": {\"type\": \"like_current\"}, \"reply\": \"Added to your Liked Songs.\"}"}
+{"intent": "video_mode", "user": "yaar show music video now", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "video_mode", "user": "yaar watch video now", "assistant": "{\"intent\": \"video_mode\", \"action\": {\"type\": \"navigate\", \"view\": \"video\"}, \"reply\": \"Switching to video mode.\"}"}
+{"intent": "play_song", "user": "Apna Bana Le lagao", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Apna Bana Le Arijit Singh\"}, \"reply\": \"Playing Apna Bana Le by Arijit Singh.\"}"}
+{"intent": "previous", "user": "hey peeche jao for me", "assistant": "{\"intent\": \"previous\", \"action\": {\"type\": \"previous\"}, \"reply\": \"Playing previous song.\"}"}
+{"intent": "repeat_all", "user": "yaar repeat queue", "assistant": "{\"intent\": \"repeat_all\", \"action\": {\"type\": \"repeat\", \"value\": \"all\"}, \"reply\": \"Repeating all songs.\"}"}
+{"intent": "play_song", "user": "Blue Eyes lagao", "assistant": "{\"intent\": \"play_song\", \"action\": {\"type\": \"play_song\", \"query\": \"Blue Eyes Yo Yo Honey Singh\"}, \"reply\": \"Playing Blue Eyes by Yo Yo Honey Singh.\"}"}
+{"intent": "mood_chill", "user": "zara late night lofi please", "assistant": "{\"intent\": \"mood_chill\", \"action\": {\"type\": \"mood\", \"mood\": \"chill\"}, \"reply\": \"Time to unwind. Putting on a chill vibe for you.\"}"}
+{"intent": "repeat_off", "user": "bhai repeat off yaar", "assistant": "{\"intent\": \"repeat_off\", \"action\": {\"type\": \"repeat\", \"value\": \"none\"}, \"reply\": \"Repeat turned off.\"}"}
+{"intent": "next", "user": "yaar गाना बदलो right now", "assistant": "{\"intent\": \"next\", \"action\": {\"type\": \"next\"}, \"reply\": \"Skipped.\"}"}
+{"intent": "shuffle_on", "user": "zara shuffle playlist right now", "assistant": "{\"intent\": \"shuffle_on\", \"action\": {\"type\": \"shuffle\", \"value\": true}, \"reply\": \"Shuffle turned on.\"}"}
+{"intent": "mute", "user": "can you silence", "assistant": "{\"intent\": \"mute\", \"action\": {\"type\": \"mute\"}, \"reply\": \"Muted.\"}"}
+{"intent": "mood_sad", "user": "hey i feel sad", "assistant": "{\"intent\": \"mood_sad\", \"action\": {\"type\": \"mood\", \"mood\": \"sad\"}, \"reply\": \"Sending good vibes your way. Playing something soothing.\"}"}
+{"intent": "volume_down", "user": "zara quieter for me", "assistant": "{\"intent\": \"volume_down\", \"action\": {\"type\": \"volume_down\"}, \"reply\": \"Turned volume down.\"}"}
+{"intent": "repeat_one", "user": "can you repeat this yaar", "assistant": "{\"intent\": \"repeat_one\", \"action\": {\"type\": \"repeat\", \"value\": \"one\"}, \"reply\": \"Repeating current song.\"}"}
+{"intent": "pause", "user": "just रुको right now", "assistant": "{\"intent\": \"pause\", \"action\": {\"type\": \"pause\"}, \"reply\": \"Paused.\"}"}

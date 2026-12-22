@@ -107,6 +107,14 @@ object OpenTuneAiService {
 
     val PROVIDERS: List<AiProviderMeta> = listOf(
         AiProviderMeta(
+            id = "opentune_mini",
+            label = "OpenTune Mini (Inbuilt Offline • Zero Key)",
+            endpoint = "local://opentune-mini",
+            defaultModel = "opentune-mini-v1",
+            requiresKey = false,
+            models = listOf("opentune-mini-v1"),
+        ),
+        AiProviderMeta(
             id = "pollinations",
             label = "Pollinations AI (Free • No Key)",
             endpoint = "https://text.pollinations.ai/openai",
@@ -315,6 +323,9 @@ object OpenTuneAiService {
     suspend fun listModels(config: AiConfig): Result<List<AiModelOption>> = withContext(Dispatchers.IO) {
         runCatching {
             when (config.provider) {
+                "opentune_mini" -> listOf(
+                    AiModelOption("opentune-mini-v1", "OpenTune Mini v1 (Inbuilt Offline)"),
+                )
                 "pollinations" -> {
                     val raw = httpGet("https://text.pollinations.ai/models")
                     val arr = if (raw.trim().startsWith("[")) JSONArray(raw) else JSONArray().put(JSONObject(raw))
@@ -405,6 +416,37 @@ object OpenTuneAiService {
                     }
                 }
             }
+        }
+
+        if (config.provider == "opentune_mini") {
+            val lastUser = (messages.length() - 1 downTo 0)
+                .mapNotNull { messages.optJSONObject(it) }
+                .firstOrNull { it.optString("role") == "user" }
+                ?.optString("content")
+                .orEmpty()
+            val sysText = (0 until messages.length())
+                .mapNotNull { messages.optJSONObject(it) }
+                .firstOrNull { it.optString("role") == "system" }
+                ?.optString("content")
+                .orEmpty()
+            val jsonReply = if (sysText.contains("\"tracks\"") && sysText.contains("JSON")) {
+                JSONObject().apply {
+                    put("reply", "OpenTune Mini built a local mix for you.")
+                    put("djIntro", "OpenTune Mini built a local mix for \"${lastUser.take(32)}\".")
+                    put("playlistTitle", "${lastUser.take(26).ifBlank { "OpenTune" }} Mix")
+                    put("tracks", JSONArray().apply {
+                        put(JSONObject().put("title", "Chaleya").put("artist", "Arijit Singh").put("reason", "Smooth upbeat vibe"))
+                        put(JSONObject().put("title", "295").put("artist", "Sidhu Moose Wala").put("reason", "High-energy anthem"))
+                        put(JSONObject().put("title", "Blinding Lights").put("artist", "The Weeknd").put("reason", "Synth drive hit"))
+                        put(JSONObject().put("title", "Brown Rang").put("artist", "Yo Yo Honey Singh").put("reason", "Classic party track"))
+                    })
+                }.toString()
+            } else {
+                JSONObject().apply {
+                    put("reply", "I'm OpenTune Mini (inbuilt offline AI). Say or type any command like pause, next, volume 60, or a mood like chill/drive!")
+                }.toString()
+            }
+            return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-v1")
         }
 
         if (config.provider == "pollinations" || (!isTest && config.apiKey.isBlank())) {
