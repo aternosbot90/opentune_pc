@@ -100,11 +100,13 @@ const SPEECH_PACKS = [
 
 let configPath = null;
 let speechRootDir = null;
+let miniModelPath = null;
 let cachedConfig = null;
 
 function initAi(userDataDir) {
   configPath = path.join(userDataDir, 'ai-config.json');
   speechRootDir = path.join(userDataDir, 'vosk-models');
+  miniModelPath = path.join(userDataDir, 'opentune-mini-v2.json');
   cachedConfig = loadConfig();
 }
 
@@ -828,6 +830,73 @@ function deleteSpeechPack(packId) {
   return listSpeechPacks();
 }
 
+function getMiniModelStatus() {
+  const installed = Boolean(miniModelPath && fs.existsSync(miniModelPath));
+  let sizeKb = 0;
+  if (installed) {
+    try { sizeKb = Math.round(fs.statSync(miniModelPath).size / 1024); } catch {}
+  }
+  return { installed, sizeKb, name: 'OpenTune Mini v2 (<100MB)' };
+}
+
+async function downloadMiniModel() {
+  if (!miniModelPath) throw new Error('AI storage not initialized');
+  const urls = [
+    'https://opentunepc-web.vercel.app/models/opentune-mini-v2.json',
+    'https://raw.githubusercontent.com/aternosbot90/opentune_pc/main/web/public/models/opentune-mini-v2.json',
+  ];
+  let lastErr = null;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const txt = await res.text();
+      fs.writeFileSync(miniModelPath, txt, 'utf8');
+      return getMiniModelStatus();
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Could not download OpenTune Mini model');
+}
+
+function deleteMiniModel() {
+  if (miniModelPath && fs.existsSync(miniModelPath)) {
+    try { fs.unlinkSync(miniModelPath); } catch {}
+  }
+  return getMiniModelStatus();
+}
+
+async function webSearch(query) {
+  const q = String(query || '').trim();
+  if (!q) return { ok: false, answer: '' };
+  let answer = '';
+  try {
+    const r = await fetch(
+      `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (r.ok) {
+      const d = await r.json();
+      answer = d?.AbstractText || d?.Answer || d?.Definition || '';
+    }
+  } catch {}
+  if (!answer) {
+    try {
+      const topic = q.replace(/^(?:who is|what is|tell me about|define|about)\s+/i, '').trim();
+      const wr = await fetch(
+        `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topic)}`,
+        { signal: AbortSignal.timeout(5000) }
+      );
+      if (wr.ok) {
+        const w = await wr.json();
+        if (w?.extract) answer = w.extract;
+      }
+    } catch {}
+  }
+  return { ok: Boolean(answer), answer: String(answer || '').slice(0, 420) };
+}
+
 module.exports = {
   PROVIDERS,
   initAi,
@@ -842,5 +911,9 @@ module.exports = {
   testConnection,
   listSpeechPacks,
   downloadSpeechPack,
-  deleteSpeechPack
+  deleteSpeechPack,
+  getMiniModelStatus,
+  downloadMiniModel,
+  deleteMiniModel,
+  webSearch
 };

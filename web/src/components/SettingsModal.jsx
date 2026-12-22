@@ -104,6 +104,10 @@ export default function SettingsModal() {
     speechDownload,
     downloadSpeechPack,
     deleteSpeechPack,
+    miniModelInstalled,
+    miniModelProgress,
+    downloadMiniModel,
+    deleteMiniModel,
     wakeWordActive,
     toggleWakeWord,
     aiConfig,
@@ -886,6 +890,43 @@ export default function SettingsModal() {
                         onChange={(val) => setAiDraft((d) => ({ ...d, speechLanguage: val }))}
                       />
                     </label>
+                    <div className="field-group">
+                      <span>OpenTune Mini Model (Under 100 MB)</span>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          padding: '10px 12px',
+                          borderRadius: 12,
+                          background: 'rgba(255,255,255,0.05)',
+                          border: '1px solid var(--border)',
+                          marginTop: 4,
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>
+                            OpenTune Mini v2 <span className="muted">(0.2 MB • Offline + Search)</span>
+                          </div>
+                          <div className="muted small">
+                            {miniModelProgress > 0
+                              ? `Downloading (${miniModelProgress}%)...`
+                              : miniModelInstalled
+                              ? 'Downloaded & cached offline'
+                              : 'Download to run extreme Hinglish/Hindi/English AI offline'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className={miniModelInstalled ? 'secondary-btn compact' : 'primary-btn compact'}
+                          disabled={miniModelProgress > 0}
+                          onClick={() => (miniModelInstalled ? deleteMiniModel() : downloadMiniModel())}
+                        >
+                          {miniModelProgress > 0 ? `${miniModelProgress}%` : miniModelInstalled ? 'Delete' : 'Download'}
+                        </button>
+                      </div>
+                    </div>
                     <div className="field-group">
                       <span>Offline Speech Packs (Vosk)</span>
                       <div className="stack" style={{ gap: 8, marginTop: 4 }}>

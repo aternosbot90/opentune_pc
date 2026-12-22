@@ -463,6 +463,19 @@ export function matchOfflineCommand(rawText, ctx) {
     };
   }
 
+  // 18b. Song Search & Internet Web Search
+  const songSearchMatch = c.match(/^(?:search|find|lookup|look up|khojo|dhundo)\s+(?:the\s+)?(?:song|track|music|video|artist)\s+(.+)$/)
+    || c.match(/^(.+?)\s+(?:gaana|song)\s+(?:dhundo|search karo|khojo)$/);
+  if (songSearchMatch && songSearchMatch[1]) {
+    return { handled: false, songSearchQuery: songSearchMatch[1].trim() };
+  }
+
+  const webSearchMatch = c.match(/^(?:search\s+(?:the\s+)?(?:internet|web|google|online)\s+(?:for|about)?\s*|google\s+|internet\s+pe\s+(?:search|dhundo)\s+)(.+)$/)
+    || c.match(/^(?:who is|what is|tell me about|define|kaun hai|kya hai)\s+(.+)$/);
+  if (webSearchMatch && webSearchMatch[1]) {
+    return { handled: false, webSearchQuery: webSearchMatch[1].trim() };
+  }
+
   // 18. Play downloaded / offline / local playlist or song (works with ZERO internet!)
   if (/^(?:play|start)\s+(?:my\s+)?(?:downloaded|offline|cached)\s*(?:songs?|tracks?|music|playlist)?$/.test(c)) {
     const off = ctx.offlineTracks || [];

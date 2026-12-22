@@ -650,4 +650,60 @@ object OpenTuneAiService {
             model = res.model,
         )
     }
+
+    private fun miniModelFile(context: Context): java.io.File =
+        java.io.File(context.filesDir, "opentune-mini-v2.json")
+
+    fun isMiniModelInstalled(context: Context): Boolean =
+        miniModelFile(context).let { it.exists() && it.length() > 1024 }
+
+    suspend fun downloadMiniModel(context: Context): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val urls = listOf(
+                "https://opentunepc-web.vercel.app/models/opentune-mini-v2.json",
+                "https://raw.githubusercontent.com/aternosbot90/opentune_pc/main/web/public/models/opentune-mini-v2.json",
+            )
+            var body = ""
+            var lastErr: Exception? = null
+            for (u in urls) {
+                try {
+                    body = httpGet(u, timeoutMs = 30000)
+                    if (body.length > 1024) break
+                } catch (e: Exception) {
+                    lastErr = e
+                }
+            }
+            if (body.length <= 1024) throw lastErr ?: IllegalStateException("Download failed")
+            miniModelFile(context).writeText(body, Charsets.UTF_8)
+            (body.length / 1024).coerceAtLeast(1)
+        }
+    }
+
+    fun deleteMiniModel(context: Context) {
+        runCatching { miniModelFile(context).delete() }
+    }
+
+    suspend fun webSearch(query: String): String = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.isEmpty()) return@withContext ""
+        val ddgRaw = runCatching {
+            httpGet("https://api.duckduckgo.com/?q=${URLEncoder.encode(q, "UTF-8")}&format=json&no_html=1&skip_disambig=1", timeoutMs = 5000)
+        }.getOrNull()
+        if (!ddgRaw.isNullOrBlank()) {
+            val obj = runCatching { JSONObject(ddgRaw) }.getOrNull()
+            val ans = obj?.optString("AbstractText").orEmpty()
+                .ifBlank { obj?.optString("Answer").orEmpty() }
+                .ifBlank { obj?.optString("Definition").orEmpty() }
+            if (ans.isNotBlank()) return@withContext ans.take(420)
+        }
+        val cleanTopic = q.replace(Regex("^(?:who is|what is|tell me about|define|about)\\s+", RegexOption.IGNORE_CASE), "").trim()
+        val wkRaw = runCatching {
+            httpGet("https://en.wikipedia.org/api/rest_v1/page/summary/${URLEncoder.encode(cleanTopic, "UTF-8").replace("+", "%20")}", timeoutMs = 5000)
+        }.getOrNull()
+        if (!wkRaw.isNullOrBlank()) {
+            val extract = runCatching { JSONObject(wkRaw).optString("extract") }.getOrNull().orEmpty()
+            if (extract.isNotBlank()) return@withContext extract.take(420)
+        }
+        ""
+    }
 }

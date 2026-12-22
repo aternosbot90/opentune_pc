@@ -1175,6 +1175,8 @@ private fun AiSettingsDialog(
                     }
                 }
                 val ctx = androidx.compose.ui.platform.LocalContext.current
+                var miniInstalled by remember { mutableStateOf(OpenTuneAiService.isMiniModelInstalled(ctx)) }
+                var miniBusy by remember { mutableStateOf(false) }
                 val dlState by com.arturo254.opentune.ai.OfflineSpeechModelManager.downloadState.collectAsState()
                 val installedPacks by com.arturo254.opentune.ai.OfflineSpeechModelManager.installedIds.collectAsState()
                 val micOptions by com.arturo254.opentune.ai.MicDeviceManager.availableMics.collectAsState()
@@ -1182,6 +1184,40 @@ private fun AiSettingsDialog(
                 androidx.compose.runtime.LaunchedEffect(preferredMicId) {
                     com.arturo254.opentune.ai.OfflineSpeechModelManager.refreshInstalled(ctx)
                     com.arturo254.opentune.ai.MicDeviceManager.refreshMics(ctx, preferredMicId)
+                }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("OpenTune Mini v2 (<100 MB)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (miniInstalled) "Downloaded offline (0.2 MB)" else "Download for offline AI + search",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            enabled = !miniBusy,
+                            onClick = {
+                                if (miniInstalled) {
+                                    OpenTuneAiService.deleteMiniModel(ctx)
+                                    miniInstalled = false
+                                } else {
+                                    miniBusy = true
+                                    scope.launch {
+                                        OpenTuneAiService.downloadMiniModel(ctx)
+                                        miniInstalled = OpenTuneAiService.isMiniModelInstalled(ctx)
+                                        miniBusy = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(if (miniBusy) "..." else if (miniInstalled) "Delete" else "Download")
+                        }
+                    }
                 }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

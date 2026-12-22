@@ -245,6 +245,39 @@ module.exports = async (req, res) => {
   const gl = String(req.query?.gl || 'IN').slice(0, 2).toUpperCase();
   if (!q) return res.status(400).json({ ok: false, items: [], error: 'Missing query' });
 
+  if (req.query?.web === '1') {
+    try {
+      let answer = '';
+      let sourceUrl = '';
+      const ddgRes = await fetch(
+        `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
+        { signal: AbortSignal.timeout(5000) }
+      ).catch(() => null);
+      if (ddgRes?.ok) {
+        const ddg = await ddgRes.json().catch(() => ({}));
+        answer = ddg?.AbstractText || ddg?.Answer || ddg?.Definition || '';
+        sourceUrl = ddg?.AbstractURL || '';
+      }
+      if (!answer) {
+        const cleanTopic = q.replace(/^(?:who is|what is|tell me about|search|define|about)\s+/i, '').trim();
+        const wkRes = await fetch(
+          `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanTopic)}`,
+          { signal: AbortSignal.timeout(5000) }
+        ).catch(() => null);
+        if (wkRes?.ok) {
+          const wk = await wkRes.json().catch(() => ({}));
+          if (wk?.extract) {
+            answer = wk.extract;
+            sourceUrl = wk?.content_urls?.desktop?.page || '';
+          }
+        }
+      }
+      return res.status(200).json({ ok: Boolean(answer), query: q, answer: answer.slice(0, 420), sourceUrl });
+    } catch (e) {
+      return res.status(200).json({ ok: false, query: q, answer: '', error: e.message });
+    }
+  }
+
   if (req.query?.suggest === '1') {
     try {
       const r = await fetch(

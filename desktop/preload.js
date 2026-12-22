@@ -114,6 +114,10 @@ contextBridge.exposeInMainWorld('api', {
   aiSpeechPacks: () => ipcRenderer.invoke('ai-speech-packs'),
   aiDownloadSpeechPack: (packId) => ipcRenderer.invoke('ai-download-speech-pack', packId),
   aiDeleteSpeechPack: (packId) => ipcRenderer.invoke('ai-delete-speech-pack', packId),
+  aiMiniModelStatus: () => ipcRenderer.invoke('ai-mini-model-status'),
+  aiDownloadMiniModel: () => ipcRenderer.invoke('ai-download-mini-model'),
+  aiDeleteMiniModel: () => ipcRenderer.invoke('ai-delete-mini-model'),
+  aiWebSearch: (query) => ipcRenderer.invoke('ai-web-search', query),
   onAiSpeechProgress: (callback) => {
     const listener = (_event, data) => callback(data);
     ipcRenderer.on('ai-speech-progress', listener);

@@ -2838,6 +2838,26 @@ ipcMain.handle('ai-delete-speech-pack', (_event, packId) => {
   return { ok: true, packs: ai.deleteSpeechPack(packId) };
 });
 
+ipcMain.handle('ai-mini-model-status', () => ai.getMiniModelStatus());
+
+ipcMain.handle('ai-download-mini-model', async () => {
+  try {
+    return { ok: true, status: await ai.downloadMiniModel() };
+  } catch (err) {
+    return { ok: false, error: err.message, status: ai.getMiniModelStatus() };
+  }
+});
+
+ipcMain.handle('ai-delete-mini-model', () => ({ ok: true, status: ai.deleteMiniModel() }));
+
+ipcMain.handle('ai-web-search', async (_event, query) => {
+  try {
+    return await ai.webSearch(query);
+  } catch (err) {
+    return { ok: false, error: err.message, answer: '' };
+  }
+});
+
 ipcMain.handle('ai-test-connection', async (_event, override) => {
   try {
     return await ai.testConnection(override || null);

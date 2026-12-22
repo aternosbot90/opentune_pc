@@ -24,6 +24,9 @@ export default function AiView() {
     savePlaylist,
     triggerVoiceMic,
     runOfflineCommand,
+    online,
+    offlineMode,
+    offlineTracks,
     toast,
   } = usePlayer();
 
@@ -66,6 +69,38 @@ export default function AiView() {
         try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(local.reply.slice(0, 220))); } catch {}
       }
       return;
+    }
+    if (local?.songSearchQuery) {
+      if (offlineMode || !online) {
+        const offHits = (offlineTracks || []).filter((t) =>
+          `${t.title} ${t.artist || ''}`.toLowerCase().includes(local.songSearchQuery.toLowerCase())
+        );
+        const msg = offHits.length
+          ? `Found offline: playing "${offHits[0].title}".`
+          : `Offline mode — "${local.songSearchQuery}" is not cached locally.`;
+        if (offHits[0]) playTrack(offHits[0], offHits, 0);
+        setMessages((m) => [...m, { role: 'assistant', content: msg }]);
+        return;
+      }
+      const hits = await searchSongs(local.songSearchQuery, 'song').catch(() => []);
+      if (hits[0]) {
+        playTrack(hits[0], hits, 0);
+        setMessages((m) => [...m, { role: 'assistant', content: `Found ${hits.length} results. Playing "${hits[0].title}" by ${hits[0].artist}.` }]);
+        return;
+      }
+    }
+    if (local?.webSearchQuery) {
+      if (offlineMode || !online) {
+        setMessages((m) => [...m, { role: 'assistant', content: `Offline mode — cannot search the internet for "${local.webSearchQuery}".` }]);
+        return;
+      }
+      try {
+        const r = await fetch(`/api/search?web=1&q=${encodeURIComponent(local.webSearchQuery)}`);
+        const d = await r.json();
+        const ans = d?.answer || `No instant web summary found for "${local.webSearchQuery}".`;
+        setMessages((m) => [...m, { role: 'assistant', content: ans }]);
+        return;
+      } catch {}
     }
     const playMatch = clean.match(/^play\s+(.+)/i);
     if (playMatch) {

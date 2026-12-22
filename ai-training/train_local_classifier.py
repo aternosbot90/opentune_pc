@@ -88,8 +88,25 @@ if __name__ == "__main__":
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(model, f, ensure_ascii=False)
 
-    size_kb = os.path.getsize(out_path) / 1024.0
-    print(f"Trained OpenTune Mini Intent Model -> {out_path} ({size_kb:.1f} KB)")
+    # Also publish the <100MB model pack into web/public/models/ for 1-click download across Web, Desktop & Android
+    web_model_dir = os.path.abspath(os.path.join(base, "..", "web", "public", "models"))
+    os.makedirs(web_model_dir, exist_ok=True)
+    web_model_path = os.path.join(web_model_dir, "opentune-mini-v2.json")
+    pack = {
+        "version": "2.0.0",
+        "name": "OpenTune Mini v2 (Extreme Offline + Search)",
+        "sizeLimitMb": 100,
+        "accuracyPct": round(acc, 2),
+        "trainExamples": len(train_rows),
+        "evalExamples": len(eval_rows),
+        **model,
+    }
+    with open(web_model_path, "w", encoding="utf-8") as f:
+        json.dump(pack, f, ensure_ascii=False)
+
+    size_kb = os.path.getsize(web_model_path) / 1024.0
+    print(f"Trained OpenTune Mini Intent Model -> {out_path} ({size_kb:.1f} KB, <100MB)")
+    print(f"Published downloadable model pack -> {web_model_path}")
     print(f"Eval Accuracy: {correct}/{len(eval_rows)} ({acc:.2f}%)")
 
     samples = [
@@ -99,6 +116,8 @@ if __name__ == "__main__":
         "kya haal hai",
         "awaaz kam karo please",
         "play Chaleya by Arijit Singh",
+        "search internet for weather today",
+        "search song 295",
         "tell me a joke",
     ]
     print("\nLive Inference Samples:")

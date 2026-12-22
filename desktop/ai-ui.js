@@ -673,6 +673,20 @@
       return await executeAppAction({ type: 'play_playlist', name: plMatch[1].trim() });
     }
 
+    const songSearch = t.match(/^(?:search|find|lookup|look up|khojo|dhundo)\s+(?:the\s+)?(?:song|track|music|video|artist)\s+(.+)$/)
+      || t.match(/^(.+?)\s+(?:gaana|song)\s+(?:dhundo|search karo|khojo)$/);
+    if (songSearch && songSearch[1]) {
+      return await executeAppAction({ type: 'play_song', query: songSearch[1].trim() });
+    }
+
+    const webSearch = t.match(/^(?:search\s+(?:the\s+)?(?:internet|web|google|online)\s+(?:for|about)?\s*|google\s+|internet\s+pe\s+(?:search|dhundo)\s+)(.+)$/)
+      || t.match(/^(?:who is|what is|tell me about|define|kaun hai|kya hai)\s+(.+)$/);
+    if (webSearch && webSearch[1] && window.api?.aiWebSearch) {
+      const ws = await window.api.aiWebSearch(webSearch[1].trim()).catch(() => null);
+      if (ws?.answer) return ws.answer;
+      return `Couldn't reach internet for "${webSearch[1].trim()}".`;
+    }
+
     const songMatch = t.match(/^play (.+)$/);
     if (songMatch && songMatch[1] && !/^(something|music|songs|ai dj)$/i.test(songMatch[1])) {
       return await executeAppAction({ type: 'play_song', query: songMatch[1].trim() });
@@ -1226,6 +1240,7 @@
       startWakeWordListener();
     }
     updateVoiceToggleButtons();
+    renderMiniModelCard();
     renderSpeechPacks();
 
     const pMeta = (cfg.providers || []).find(p => p.id === cfg.provider);
@@ -1243,6 +1258,28 @@
       }
     }
     updateProviderBadge();
+  }
+
+  async function renderMiniModelCard() {
+    const statusEl = document.getElementById('ai-mini-model-status');
+    const btn = document.getElementById('ai-mini-model-btn');
+    if (!statusEl || !btn || !window.api?.aiMiniModelStatus) return;
+    const st = await window.api.aiMiniModelStatus().catch(() => ({ installed: false }));
+    statusEl.textContent = st.installed ? `OpenTune Mini v2 installed (${st.sizeKb || 216} KB • <100MB)` : 'Not downloaded yet (0.2 MB • <100MB)';
+    btn.textContent = st.installed ? 'Delete Model' : 'Download Model';
+    btn.className = st.installed ? 'ai-secondary-btn' : 'ai-primary-btn';
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = st.installed ? 'Removing...' : 'Downloading...';
+      if (st.installed) {
+        await window.api.aiDeleteMiniModel();
+      } else {
+        const r = await window.api.aiDownloadMiniModel();
+        if (typeof showToast === 'function') showToast(r?.ok ? 'OpenTune Mini v2 downloaded!' : `Failed: ${r?.error || 'Error'}`, r?.ok ? 'success' : 'error');
+      }
+      btn.disabled = false;
+      renderMiniModelCard();
+    };
   }
 
   async function initSettings() {

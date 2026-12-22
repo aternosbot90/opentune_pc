@@ -707,6 +707,59 @@ object GlobalWakeWordController {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         val activeCaps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
         val online = activeCaps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+
+        // Song search & Live Internet Web Search
+        val songSearch = Regex("^(?:search|find|lookup|look up|khojo|dhundo)\\s+(?:the\\s+)?(?:song|track|music|video|artist)\\s+(.+)$").find(clean)
+            ?: Regex("^(.+?)\\s+(?:gaana|song)\\s+(?:dhundo|search karo|khojo)$").find(clean)
+        if (songSearch != null) {
+            val q = songSearch.groupValues[1].trim()
+            if (q.isNotBlank()) {
+                val conn = connectionProvider()
+                if (online && conn != null) {
+                    showOverlay("thinking", "Searching song \"$q\"...")
+                    scope.launch {
+                        val played = playDirect(q, wantsPlaylist = false, preferLibrary = false, conn, player, databaseProvider())
+                        val msg = played ?: "Opened search for $q."
+                        if (played == null) navController?.navigate("search/${Uri.encode(q)}")
+                        statusText.value = msg
+                        showOverlay("reply", msg)
+                        speak(msg, player)
+                    }
+                } else {
+                    navController?.navigate("search/${Uri.encode(q)}")
+                    val msg = if (online) "Searching for $q." else "Offline mode — opened local search for $q."
+                    statusText.value = msg
+                    showOverlay("reply", msg)
+                    speak(msg, player)
+                }
+                return
+            }
+        }
+
+        val webSearch = Regex("^(?:search\\s+(?:the\\s+)?(?:internet|web|google|online)\\s+(?:for|about)?\\s*|google\\s+|internet\\s+pe\\s+(?:search|dhundo)\\s+)(.+)$").find(clean)
+            ?: Regex("^(?:who is|what is|tell me about|define|kaun hai|kya hai)\\s+(.+)$").find(clean)
+        if (webSearch != null) {
+            val q = webSearch.groupValues[1].trim()
+            if (q.isNotBlank()) {
+                if (!online) {
+                    val msg = "Offline mode — cannot search internet for $q without connection."
+                    statusText.value = msg
+                    showOverlay("reply", msg)
+                    speak(msg, player)
+                    return
+                }
+                showOverlay("thinking", "Searching internet for \"$q\"...")
+                scope.launch {
+                    val ans = OpenTuneAiService.webSearch(q)
+                    val msg = ans.ifBlank { "No instant web answer found for $q." }
+                    statusText.value = msg.take(80)
+                    showOverlay("reply", msg)
+                    speak(msg, player)
+                }
+                return
+            }
+        }
+
         if (!online) {
             val offlineMsg = "Offline mode — try: pause, resume, next, volume 50, shuffle, or play my playlist."
             statusText.value = offlineMsg

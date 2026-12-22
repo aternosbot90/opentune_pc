@@ -9,33 +9,33 @@ INTENT_TEMPLATES = {
         "inputs": [
             "pause", "pause music", "pause the song", "stop music", "stop playing",
             "hold on", "ruko", "gaana roko", "band karo", "pause karo", "zara ruko bhai",
-            "music band kar do", "रुको", "गाना रोको", "बंद करो",
+            "music band kar do", "gaana band karo", "रुको", "गाना रोको", "बंद करो",
         ],
         "action": {"type": "pause"},
-        "replies": ["Paused.", "Music paused.", "Paused playback."],
+        "replies": ["Paused.", "Music paused."],
     },
     "resume": {
         "inputs": [
             "resume", "play", "continue", "unpause", "resume music", "play the song",
             "chalao", "chalu karo", "gaana chalao", "wapas chalao", "resume karo bhai",
-            "चालू करो", "गाना चलाओ",
+            "gaana shuru karo", "चालू करो", "गाना चलाओ",
         ],
         "action": {"type": "resume"},
-        "replies": ["Resumed playback.", "Playing again.", "Resumed."],
+        "replies": ["Resumed playback.", "Playing again."],
     },
     "next": {
         "inputs": [
             "next", "next song", "skip", "skip track", "change song", "next one",
             "agla gaana", "agla", "gaana badlo", "next lagao", "skip kardo yaar",
-            "अगला गाना", "गाना बदलो",
+            "dusra gaana lagao", "अगला गाना", "गाना बदलो",
         ],
         "action": {"type": "next"},
-        "replies": ["Skipping to next song.", "Next track coming up.", "Skipped."],
+        "replies": ["Skipping to next song.", "Next track coming up."],
     },
     "previous": {
         "inputs": [
             "previous", "prev", "previous song", "last song", "go back", "pichla gaana",
-            "pichla", "peeche jao", "pichla wala lagao", "पिछला गाना",
+            "pichla", "peeche jao", "pichla wala lagao", "wapas pichla gaana", "पिछला गाना",
         ],
         "action": {"type": "previous"},
         "replies": ["Playing previous song.", "Back to the previous track."],
@@ -46,7 +46,7 @@ INTENT_TEMPLATES = {
             "shuru se chalao", "dubara chalao", "phir se bajao",
         ],
         "action": {"type": "restart"},
-        "replies": ["Restarted the song.", "Playing from the beginning."],
+        "replies": ["Restarted the song."],
     },
     "shuffle_on": {
         "inputs": [
@@ -54,7 +54,7 @@ INTENT_TEMPLATES = {
             "shuffle playlist", "mix it up", "shuffle kar do",
         ],
         "action": {"type": "shuffle", "value": True},
-        "replies": ["Shuffle turned on.", "Mixing up your queue."],
+        "replies": ["Shuffle turned on."],
     },
     "shuffle_off": {
         "inputs": [
@@ -137,7 +137,7 @@ INTENT_TEMPLATES = {
     "video_mode": {
         "inputs": [
             "open video", "watch video", "video mode", "switch to video",
-            "video chalao", "show music video",
+            "video chalao", "show music video", "video dikhao",
         ],
         "action": {"type": "navigate", "view": "video"},
         "replies": ["Switching to video mode."],
@@ -145,15 +145,37 @@ INTENT_TEMPLATES = {
     "open_library": {
         "inputs": [
             "open library", "show playlists", "go to library", "my downloads",
-            "library kholo", "mere playlists dikhao",
+            "library kholo", "mere playlists dikhao", "downloaded songs dikhao",
         ],
         "action": {"type": "navigate", "view": "library"},
         "replies": ["Opened Library."],
     },
+    "song_search": {
+        "inputs": [
+            "search song arijit singh", "search for kesariya", "find song 295",
+            "search track brown rang", "find music by badshah", "search video pehli dafa",
+            "gaana dhundo honey singh", "search karo sidhu moose wala", "find songs of diljit",
+            "youtube pe song search karo", "gaana khojo", "search artist kishore kumar",
+        ],
+        "action": {"type": "song_search"},
+        "replies": ["Searching songs for you."],
+    },
+    "web_search": {
+        "inputs": [
+            "search internet for artificial intelligence", "search google for weather today",
+            "search online who is elon musk", "internet pe search karo india capital",
+            "google pe dhundo bitcoin price", "who is arijit singh", "what is quantum computing",
+            "tell me about taj mahal", "search web for space news", "find info about cricket world cup",
+            "internet search python programming", "online search latest tech",
+            "kya hai machine learning", "kaun hai virat kohli",
+        ],
+        "action": {"type": "web_search"},
+        "replies": ["Searching the internet for you."],
+    },
     "mood_drive": {
         "inputs": [
             "i am driving", "on a bike ride", "helmet on play something",
-            "gaadi chala raha hu", "highway drive vibe", "road trip music",
+            "gaadi chala raha hu", "highway drive vibe", "road trip music", "bike ride songs",
         ],
         "action": {"type": "mood", "mood": "drive"},
         "replies": ["Eyes on the road! Queuing up a smooth driving mix."],
@@ -161,7 +183,7 @@ INTENT_TEMPLATES = {
     "mood_chill": {
         "inputs": [
             "i want to relax", "chill vibes", "sleepy mood", "late night lofi",
-            "thoda shaant gaana", "neend aa rahi hai", "aaram karna hai",
+            "thoda shaant gaana", "neend aa rahi hai", "aaram karna hai", "lofi chalao",
         ],
         "action": {"type": "mood", "mood": "chill"},
         "replies": ["Time to unwind. Putting on a chill vibe for you."],
@@ -169,7 +191,7 @@ INTENT_TEMPLATES = {
     "mood_workout": {
         "inputs": [
             "gym time", "workout hype", "running music", "pump me up",
-            "workout ke liye gaana", "energy chahiye",
+            "workout ke liye gaana", "energy chahiye", "gym songs lagao",
         ],
         "action": {"type": "mood", "mood": "workout"},
         "replies": ["Let's push hard! Starting high-energy tracks."],
@@ -177,22 +199,35 @@ INTENT_TEMPLATES = {
     "mood_sad": {
         "inputs": [
             "i feel sad", "lonely today", "mood kharab hai", "udaas hu",
-            "heartbreak songs", "emotional vibe",
+            "heartbreak songs", "emotional vibe", "dukh bhare gaane",
         ],
         "action": {"type": "mood", "mood": "sad"},
         "replies": ["Sending good vibes your way. Playing something soothing."],
     },
     "smalltalk_greeting": {
         "inputs": [
-            "hi", "hello", "hey", "namaste", "namaskar", "good morning", "good afternoon",
-            "good evening", "good night", "salam", "ram ram", "how are you", "kya haal hai",
-            "kaise ho", "what's up", "sab badiya", "hello opentune", "hi buddy", "hey bro",
+            "hi", "hello", "hey", "heyy", "namaste", "namaskar", "good morning", "good afternoon",
+            "good evening", "good night", "salam", "ram ram", "sat sri akal",
+            "how are you", "kya haal hai", "kaise ho", "what's up", "sab badiya",
+            "hello opentune", "hi buddy", "hey bro",
         ],
         "action": None,
-        "replies": [
-            "Hey! I'm OpenTune Mini, doing great and ready to DJ. Say a song, mood, or command!",
-            "Hello! What vibe are we playing today?",
+        "replies": ["Hey! I'm OpenTune Mini, doing great and ready to DJ. Say a song, mood, or search!"],
+    },
+    "smalltalk_identity": {
+        "inputs": [
+            "who are you", "what is your name", "tum kaun ho", "aap kaun ho",
+            "who made you", "tumhara naam kya hai",
         ],
+        "action": None,
+        "replies": ["I'm OpenTune Mini, your compact <100MB AI buddy with offline control and live internet search!"],
+    },
+    "smalltalk_joke": {
+        "inputs": [
+            "tell me a joke", "make me laugh", "joke sunao", "koi chutkula",
+        ],
+        "action": None,
+        "replies": ["Why did the musician get locked out? Because he forgot his keys — C major and A minor!"],
     },
     "app_knowledge": {
         "inputs": [
@@ -203,7 +238,7 @@ INTENT_TEMPLATES = {
         ],
         "action": None,
         "replies": [
-            "I know all of OpenTune: tap Download on any song/playlist to cache offline, use Song/Video above cover to switch synced video, enable Monet Dynamic Theme in Appearance, or say 'Hey OpenTune' hands-free!",
+            "I know all of OpenTune: tap Download to cache songs offline, use Song|Video above cover, enable Monet Dynamic Theme in Appearance, or ask me to search songs or the internet!",
         ],
     },
     "auto_fix": {
@@ -213,24 +248,7 @@ INTENT_TEMPLATES = {
             "fix lyrics", "reload home", "home not loading", "fix mic", "fix wake word",
         ],
         "action": {"type": "auto_fix"},
-        "replies": [
-            "Running OpenTune Auto-Fix: resetting player stream, retrying failed downloads, and refreshing feeds!",
-        ],
-    },
-    "smalltalk_identity": {
-        "inputs": [
-            "who are you", "what is your name", "tum kaun ho", "aap kaun ho",
-            "who made you", "tumhara naam kya hai",
-        ],
-        "action": None,
-        "replies": ["I'm OpenTune Mini, your inbuilt offline AI music buddy!"],
-    },
-    "smalltalk_joke": {
-        "inputs": [
-            "tell me a joke", "make me laugh", "joke sunao", "koi chutkula",
-        ],
-        "action": None,
-        "replies": ["Why did the musician get locked out? Because he forgot his keys — C major and A minor!"],
+        "replies": ["Running OpenTune Auto-Fix: resetting stream, retrying downloads, and refreshing feeds!"],
     },
 }
 
@@ -248,31 +266,45 @@ SONGS = [
     ("So High", "Sidhu Moose Wala"),
     ("Apna Bana Le", "Arijit Singh"),
     ("Kabootar", "Renuka Panwar"),
+    ("Hulara", "J Star"),
+    ("2 Many Girls", "Fazilpuria"),
 ]
 
 def build_examples():
     rows = []
     for intent, spec in INTENT_TEMPLATES.items():
         for base in spec["inputs"]:
-            for _ in range(4):
+            for _ in range(5):
                 p = random.choice(FILLERS_PREFIX)
                 s = random.choice(FILLERS_SUFFIX)
                 text = f"{p}{base}{s}".strip()
                 reply = random.choice(spec["replies"])
                 assistant_json = json.dumps({"intent": intent, "action": spec["action"], "reply": reply}, ensure_ascii=False)
-                rows.append({
-                    "intent": intent,
-                    "user": text,
-                    "assistant": assistant_json,
-                })
+                rows.append({"intent": intent, "user": text, "assistant": assistant_json})
+
     for title, artist in SONGS:
-        for tpl in [f"play {title}", f"play {title} by {artist}", f"{title} chalao", f"{title} lagao", f"listen to {title}"]:
-            assistant_json = json.dumps({
+        for tpl in [
+            f"play {title}", f"play {title} by {artist}", f"{title} chalao", f"{title} lagao", f"listen to {title}",
+        ]:
+            rows.append({
                 "intent": "play_song",
-                "action": {"type": "play_song", "query": f"{title} {artist}"},
-                "reply": f"Playing {title} by {artist}.",
-            }, ensure_ascii=False)
-            rows.append({"intent": "play_song", "user": tpl, "assistant": assistant_json})
+                "user": tpl,
+                "assistant": json.dumps({
+                    "intent": "play_song",
+                    "action": {"type": "play_song", "query": f"{title} {artist}"},
+                    "reply": f"Playing {title} by {artist}.",
+                }, ensure_ascii=False),
+            })
+        for stpl in [f"search song {title}", f"find song {title} {artist}", f"{title} dhundo"]:
+            rows.append({
+                "intent": "song_search",
+                "user": stpl,
+                "assistant": json.dumps({
+                    "intent": "song_search",
+                    "action": {"type": "song_search", "query": f"{title} {artist}"},
+                    "reply": f"Searching for {title}.",
+                }, ensure_ascii=False),
+            })
 
     random.shuffle(rows)
     return rows
@@ -288,7 +320,7 @@ if __name__ == "__main__":
         for r in train_rows:
             f.write(json.dumps({
                 "messages": [
-                    {"role": "system", "content": "You are OpenTune Mini, a fast offline music assistant. Reply in JSON with intent, action, and reply."},
+                    {"role": "system", "content": "You are OpenTune Mini (<100MB), a fast offline/online music assistant. Reply in JSON with intent, action, and reply."},
                     {"role": "user", "content": r["user"]},
                     {"role": "assistant", "content": r["assistant"]},
                 ],

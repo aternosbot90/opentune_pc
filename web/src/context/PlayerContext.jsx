@@ -1234,10 +1234,45 @@ export function PlayerProvider({ children }) {
 
   const [installedSpeechPacks, setInstalledSpeechPacks] = useState(() => loadJson('opentune_web_speech_packs', []));
   const [speechDownload, setSpeechDownload] = useState({ packId: '', progress: 0, status: '' });
+  const [miniModelInstalled, setMiniModelInstalled] = useState(() => localStorage.getItem('opentune_web_mini_model_v2') === '1');
+  const [miniModelProgress, setMiniModelProgress] = useState(0);
   const [wakeWordActive, setWakeWordActive] = useState(false);
   const wakeRecRef = useRef(null);
   const savedDuckVolRef = useRef(null);
   const duckTimerRef = useRef(null);
+
+  const downloadMiniModel = useCallback(async () => {
+    setMiniModelProgress(5);
+    try {
+      const res = await fetch('/models/opentune-mini-v2.json', { signal: AbortSignal.timeout(30000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      setMiniModelProgress(80);
+      if (typeof caches !== 'undefined') {
+        const cache = await caches.open('opentune-mini-model-v2');
+        await cache.put('/models/opentune-mini-v2.json', new Response(text, { headers: { 'Content-Type': 'application/json' } }));
+      }
+      localStorage.setItem('opentune_web_mini_model_v2', '1');
+      setMiniModelInstalled(true);
+      setMiniModelProgress(100);
+      toast('OpenTune Mini v2 (<100MB) downloaded for offline AI!');
+      setTimeout(() => setMiniModelProgress(0), 1000);
+    } catch (e) {
+      setMiniModelProgress(0);
+      toast(`Model download failed: ${e.message}`);
+    }
+  }, [toast]);
+
+  const deleteMiniModel = useCallback(async () => {
+    try {
+      if (typeof caches !== 'undefined') {
+        await caches.delete('opentune-mini-model-v2');
+      }
+    } catch {}
+    localStorage.removeItem('opentune_web_mini_model_v2');
+    setMiniModelInstalled(false);
+    toast('OpenTune Mini model removed');
+  }, [toast]);
 
   const downloadSpeechPack = useCallback(async (pack) => {
     if (!pack?.id) return;
@@ -1495,6 +1530,52 @@ export function PlayerProvider({ children }) {
       return;
     }
 
+    if (local?.songSearchQuery) {
+      if (offlineMode || !online) {
+        const offHits = (offlineTracks || []).filter((t) =>
+          `${t.title} ${t.artist || ''}`.toLowerCase().includes(local.songSearchQuery.toLowerCase())
+        );
+        const msg = offHits.length
+          ? `Found ${offHits.length} offline match: playing ${offHits[0].title}.`
+          : `Offline mode — "${local.songSearchQuery}" is not cached locally.`;
+        if (offHits[0]) playTrack(offHits[0], offHits, 0);
+        setVoiceState({ open: true, title: 'OpenTune Mini (Offline)', text: msg });
+        speakReply(msg);
+        setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 2800);
+        return;
+      }
+      const hits = await searchSongs(local.songSearchQuery, 'song').catch(() => []);
+      if (hits[0]) {
+        playTrack(hits[0], hits, 0);
+        const msg = `Found ${hits.length} songs. Playing ${hits[0].title}.`;
+        setVoiceState({ open: true, title: 'OpenTune Mini', text: msg });
+        speakReply(msg);
+      } else {
+        setVoiceState({ open: true, title: 'OpenTune Mini', text: `No songs found for ${local.songSearchQuery}` });
+      }
+      setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 2400);
+      return;
+    }
+
+    if (local?.webSearchQuery) {
+      if (offlineMode || !online) {
+        const msg = `Offline mode — cannot search the internet for "${local.webSearchQuery}" without connection.`;
+        setVoiceState({ open: true, title: 'OpenTune Mini (Offline)', text: msg });
+        speakReply(msg);
+        setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 3000);
+        return;
+      }
+      try {
+        const r = await fetch(`/api/search?web=1&q=${encodeURIComponent(local.webSearchQuery)}`);
+        const d = await r.json();
+        const ans = d?.answer || `No instant web summary found for "${local.webSearchQuery}".`;
+        setVoiceState({ open: true, title: 'OpenTune Mini • Web Search', text: ans });
+        speakReply(ans);
+        setTimeout(() => setVoiceState((v) => ({ ...v, open: false })), 5000);
+        return;
+      } catch {}
+    }
+
     if (offlineMode || !online || stateRef.current.aiConfig.provider === 'opentune_mini') {
       if (local?.playQuery && online && !offlineMode) {
         const hits = await searchSongs(local.playQuery, 'song').catch(() => []);
@@ -1678,6 +1759,7 @@ export function PlayerProvider({ children }) {
     homeFeed, homeLoading, homeChip, loadHomeFeed,
     voiceState, setVoiceState, triggerVoiceMic, runOfflineCommand,
     wakeWordActive, toggleWakeWord,
+    miniModelInstalled, miniModelProgress, downloadMiniModel, deleteMiniModel,
     SPEECH_PACKS, installedSpeechPacks, speechDownload, downloadSpeechPack, deleteSpeechPack,
     prefs, updatePref,
     aiConfig, saveAiConfig,
