@@ -32,6 +32,7 @@ const DEFAULT_AI = {
   customEndpoint: '',
   translateLanguage: 'English',
   wakePhrase: 'hey opentune',
+  wakeAliases: [],
   wakeEnabled: false,
   voiceReplies: true,
   speechLanguage: 'auto',
@@ -1658,11 +1659,12 @@ export function PlayerProvider({ children }) {
 
     rec.onresult = (ev) => {
       const phrase = String(stateRef.current.aiConfig.wakePhrase || 'hey opentune').toLowerCase().trim();
+      const aliases = stateRef.current.aiConfig.wakeAliases || [];
       const res = ev.results[ev.results.length - 1];
       const spoken = String(res?.[0]?.transcript || '').trim();
       const lower = spoken.toLowerCase();
       if (!res.isFinal) {
-        const afterInterim = extractAfterWakePhrase(lower, phrase);
+        const afterInterim = extractAfterWakePhrase(lower, phrase, aliases);
         if (afterInterim !== null) {
           duckMusicVolume(9000);
           setVoiceState({ open: true, title: 'OpenTune AI • Listening...', text: afterInterim || "Yes? I'm listening..." });
@@ -1671,7 +1673,7 @@ export function PlayerProvider({ children }) {
         }
         return;
       }
-      const after = extractAfterWakePhrase(lower, phrase);
+      const after = extractAfterWakePhrase(lower, phrase, aliases);
       if (after !== null) {
         if (after.length >= 2) {
           awaitUntil = 0;
@@ -1720,6 +1722,52 @@ export function PlayerProvider({ children }) {
     }
   }, [saveAiConfig, startWakeWord, stopWakeWord, toast, wakeWordActive]);
 
+  const enrollWakeSample = useCallback(() => new Promise((resolve) => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      resolve({ ok: false, error: 'Speech recognition is not supported in this browser.' });
+      return;
+    }
+    const wasActive = Boolean(wakeRecRef.current);
+    if (wasActive) {
+      try { wakeRecRef.current.onend = null; wakeRecRef.current.stop(); } catch {}
+      wakeRecRef.current = null;
+    }
+    const rec = new SR();
+    rec.lang = stateRef.current.aiConfig.speechLanguage === 'hi' ? 'hi-IN' : 'en-IN';
+    rec.interimResults = true;
+    rec.continuous = false;
+    let best = '';
+    let settled = false;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      try { rec.stop(); } catch {}
+      if (wasActive) setTimeout(() => { try { startWakeWord(); } catch {} }, 250);
+      resolve(res);
+    };
+    const timer = setTimeout(() => {
+      if (best) finish({ ok: true, heard: best });
+      else finish({ ok: false, error: 'No speech heard. Speak closer to mic.' });
+    }, 3800);
+    rec.onresult = (ev) => {
+      let txt = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        txt += ' ' + (ev.results[i][0]?.transcript || '');
+      }
+      best = txt.trim().toLowerCase();
+      if (ev.results[ev.results.length - 1]?.isFinal && best) {
+        clearTimeout(timer);
+        finish({ ok: true, heard: best });
+      }
+    };
+    rec.onerror = (e) => {
+      clearTimeout(timer);
+      finish({ ok: false, error: e?.error || 'Mic capture failed' });
+    };
+    try { rec.start(); } catch (e) { clearTimeout(timer); finish({ ok: false, error: e.message }); }
+  }), [startWakeWord]);
+
   const triggerVoiceMic = useCallback((onTranscript) => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) return toast('Speech recognition not available');
@@ -1765,7 +1813,7 @@ export function PlayerProvider({ children }) {
     liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie, googleToken, syncing, syncError, setSyncError,
     homeFeed, homeLoading, homeChip, loadHomeFeed,
     voiceState, setVoiceState, triggerVoiceMic, runOfflineCommand,
-    wakeWordActive, toggleWakeWord,
+    wakeWordActive, toggleWakeWord, enrollWakeSample,
     miniModelInstalled, miniModelProgress, downloadMiniModel, deleteMiniModel,
     SPEECH_PACKS, installedSpeechPacks, speechDownload, downloadSpeechPack, deleteSpeechPack,
     prefs, updatePref,

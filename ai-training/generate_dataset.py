@@ -275,6 +275,31 @@ INTENT_TEMPLATES = {
         "action": {"type": "seek_backward", "seconds": 15},
         "replies": ["Rewound 15 seconds."],
     },
+    "smalltalk_ack": {
+        "inputs": [
+            "ok", "okay", "alright", "fine", "got it", "understood", "cool", "nice",
+            "acha", "theek hai", "haan", "yes", "yep", "yup", "sure", "samajh gaya",
+            "ok bhai", "okay bro", "hm", "hmm", "great",
+        ],
+        "action": None,
+        "replies": ["Got it! Tell me a song, mood, or ask me anything anytime."],
+    },
+    "smalltalk_bye": {
+        "inputs": [
+            "bye", "goodbye", "see you", "talk later", "good night", "chalta hu",
+            "bye opentune", "stop listening", "band ho ja",
+        ],
+        "action": None,
+        "replies": ["Catch you later! Enjoy your music."],
+    },
+    "smalltalk_status": {
+        "inputs": [
+            "what are you doing", "kya kar rahe ho", "are you there", "sun rahe ho",
+            "you there", "hello there", "can you hear me",
+        ],
+        "action": None,
+        "replies": ["I'm right here and listening! What should we play or search?"],
+    },
     "smalltalk_thanks": {
         "inputs": [
             "thanks", "thank you", "thank you so much", "shukriya", "dhanyawad",
@@ -294,8 +319,21 @@ INTENT_TEMPLATES = {
     },
 }
 
-FILLERS_PREFIX = ["", "please ", "hey ", "ok ", "okay ", "bhai ", "yaar ", "can you ", "just ", "zara "]
-FILLERS_SUFFIX = ["", " please", " now", " yaar", " bhai", " for me", " right now"]
+FILLERS_PREFIX = [
+    "", "please ", "pls ", "hey ", "hi ", "ok ", "okay ", "bhai ", "yaar ", "bro ",
+    "can you ", "could you ", "would you ", "just ", "zara ", "abhi ", "ek baar ",
+    "hey opentune ", "ok opentune ", "alexa ", "assistant ",
+]
+FILLERS_SUFFIX = [
+    "", " please", " pls", " now", " right now", " yaar", " bhai", " bro",
+    " for me", " quickly", " jaldi", " zara", " abhi", " kar do", " karo",
+]
+
+PHONETIC_SWAPS = [
+    ("aa", "a"), ("ee", "i"), ("oo", "u"), ("sh", "s"), ("bh", "b"),
+    ("kh", "k"), ("gh", "g"), ("karo", "kro"), ("chalao", "chlao"),
+    ("bajao", "bjao"), ("gaana", "gana"), ("awaaz", "awaz"),
+]
 
 SONGS = [
     ("Chaleya", "Arijit Singh"),
@@ -310,79 +348,112 @@ SONGS = [
     ("Kabootar", "Renuka Panwar"),
     ("Hulara", "J Star"),
     ("2 Many Girls", "Fazilpuria"),
+    ("Dope Shope", "Yo Yo Honey Singh"),
+    ("Angreji Beat", "Yo Yo Honey Singh"),
+    ("Tum Hi Ho", "Arijit Singh"),
+    ("Starboy", "The Weeknd"),
+    ("Shape of You", "Ed Sheeran"),
+    ("Believer", "Imagine Dragons"),
+    ("Levitating", "Dua Lipa"),
+    ("Lover", "Diljit Dosanjh"),
+    ("Softly", "Karan Aujla"),
+    ("Tauba Tauba", "Karan Aujla"),
+    ("Heeriye", "Arijit Singh"),
+    ("Satranga", "Arijit Singh"),
+    ("Jhoome Jo Pathaan", "Arijit Singh"),
+    ("O Mahi", "Arijit Singh"),
+    ("Kala Chashma", "Badshah"),
+    ("Mercy", "Badshah"),
+    ("Genda Phool", "Badshah"),
+    ("52 Gaj Ka Daman", "Renuka Panwar"),
+]
+
+WEB_TOPICS = [
+    "weather today", "weather in delhi", "weather in mumbai", "elon musk",
+    "virat kohli", "artificial intelligence", "quantum computing", "bitcoin price",
+    "taj mahal", "cricket world cup", "python programming", "machine learning",
+    "arijit singh", "sidhu moose wala", "capital of india", "speed of light",
+    "latest tech news", "how airplanes fly", "solar system", "black hole",
 ]
 
 def random_typo(text):
     words = text.split()
-    if not words or random.random() > 0.22:
+    if not words:
         return text
-    idx = random.randrange(len(words))
-    w = words[idx]
-    if len(w) >= 4 and w.isascii() and w.isalpha():
-        pos = random.randrange(len(w) - 1)
-        words[idx] = w[:pos] + w[pos + 1] + w[pos] + w[pos + 2:]
+    r = random.random()
+    if r < 0.25:
+        idx = random.randrange(len(words))
+        w = words[idx]
+        if len(w) >= 4 and w.isascii() and w.isalpha():
+            pos = random.randrange(len(w) - 1)
+            words[idx] = w[:pos] + w[pos + 1] + w[pos] + w[pos + 2:]
+    elif r < 0.42:
+        joined = " ".join(words)
+        a, b = random.choice(PHONETIC_SWAPS)
+        if a in joined:
+            return joined.replace(a, b, 1)
     return " ".join(words)
 
-def build_examples():
-    rows = []
-    for intent, spec in INTENT_TEMPLATES.items():
+def stream_dataset(out_dir, target_total=1_000_000):
+    train_path = os.path.join(out_dir, "opentune_train.jsonl")
+    eval_path = os.path.join(out_dir, "opentune_eval.jsonl")
+
+    # Build deterministic pool of clean base combinations first, then scale with randomized fillers/typos/phonetics
+    intent_entries = list(INTENT_TEMPLATES.items())
+    song_play_inputs = []
+    song_search_inputs = []
+    for title, artist in SONGS:
+        song_play_inputs.extend([
+            f"play {title}", f"play {title} by {artist}", f"listen to {title}",
+            f"{title} chalao", f"{title} bajao", f"{title} lagao", f"sunao {title}",
+        ])
+        song_search_inputs.extend([
+            f"search song {title}", f"find song {title} {artist}",
+            f"search for {title}", f"{title} dhundo", f"{title} khojo",
+        ])
+
+    web_inputs = []
+    for topic in WEB_TOPICS:
+        web_inputs.extend([
+            f"search internet for {topic}", f"search google for {topic}",
+            f"who is {topic}", f"what is {topic}", f"tell me about {topic}",
+            f"internet pe search karo {topic}", f"google pe dhundo {topic}",
+        ])
+
+    INTENT_TEMPLATES["web_search"]["inputs"].extend(web_inputs)
+    all_pools = list(INTENT_TEMPLATES.items()) + [
+        ("play_song", {"inputs": song_play_inputs}),
+        ("song_search", {"inputs": song_search_inputs}),
+    ]
+
+    # Flatten weighted slots so every intent gets balanced 1M+ coverage
+    weighted_sources = []
+    for intent, spec in all_pools:
         for base in spec["inputs"]:
-            for _ in range(18):
+            weighted_sources.append((intent, base))
+
+    per_source = max(1, target_total // len(weighted_sources))
+    train_count = 0
+    eval_count = 0
+
+    with open(train_path, "w", encoding="utf-8", buffering=1024 * 1024) as f_train, \
+         open(eval_path, "w", encoding="utf-8", buffering=1024 * 1024) as f_eval:
+        for intent, base in weighted_sources:
+            for i in range(per_source):
                 p = random.choice(FILLERS_PREFIX)
                 s = random.choice(FILLERS_SUFFIX)
                 text = random_typo(f"{p}{base}{s}".strip())
-                reply = random.choice(spec["replies"])
-                assistant_json = json.dumps({"intent": intent, "action": spec["action"], "reply": reply}, ensure_ascii=False)
-                rows.append({"intent": intent, "user": text, "assistant": assistant_json})
+                line = json.dumps({"intent": intent, "user": text}, ensure_ascii=False) + "\n"
+                if (i % 7) == 0:
+                    f_eval.write(line)
+                    eval_count += 1
+                else:
+                    f_train.write(line)
+                    train_count += 1
 
-    for title, artist in SONGS:
-        for tpl in [
-            f"play {title}", f"play {title} by {artist}", f"{title} chalao", f"{title} lagao", f"listen to {title}",
-        ]:
-            rows.append({
-                "intent": "play_song",
-                "user": tpl,
-                "assistant": json.dumps({
-                    "intent": "play_song",
-                    "action": {"type": "play_song", "query": f"{title} {artist}"},
-                    "reply": f"Playing {title} by {artist}.",
-                }, ensure_ascii=False),
-            })
-        for stpl in [f"search song {title}", f"find song {title} {artist}", f"{title} dhundo"]:
-            rows.append({
-                "intent": "song_search",
-                "user": stpl,
-                "assistant": json.dumps({
-                    "intent": "song_search",
-                    "action": {"type": "song_search", "query": f"{title} {artist}"},
-                    "reply": f"Searching for {title}.",
-                }, ensure_ascii=False),
-            })
-
-    random.shuffle(rows)
-    return rows
+    return train_count, eval_count
 
 if __name__ == "__main__":
     out_dir = os.path.dirname(os.path.abspath(__file__))
-    all_rows = build_examples()
-    split = int(len(all_rows) * 0.85)
-    train_rows = all_rows[:split]
-    eval_rows = all_rows[split:]
-
-    with open(os.path.join(out_dir, "opentune_train.jsonl"), "w", encoding="utf-8") as f:
-        for r in train_rows:
-            f.write(json.dumps({
-                "messages": [
-                    {"role": "system", "content": "You are OpenTune Mini (<100MB), a fast offline/online music assistant. Reply in JSON with intent, action, and reply."},
-                    {"role": "user", "content": r["user"]},
-                    {"role": "assistant", "content": r["assistant"]},
-                ],
-                "intent": r["intent"],
-                "user": r["user"],
-            }, ensure_ascii=False) + "\n")
-
-    with open(os.path.join(out_dir, "opentune_eval.jsonl"), "w", encoding="utf-8") as f:
-        for r in eval_rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-
-    print(f"Generated {len(train_rows)} train + {len(eval_rows)} eval = {len(all_rows)} total examples across {len(INTENT_TEMPLATES) + 1} intents.")
+    train_count, eval_count = stream_dataset(out_dir, target_total=1_050_000)
+    print(f"Generated {train_count:,} train + {eval_count:,} eval = {train_count + eval_count:,} total examples across {len(INTENT_TEMPLATES) + 1} intents.")

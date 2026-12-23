@@ -343,7 +343,7 @@ function predictTrainedIntent(text) {
       bestIntent = intent;
     }
   }
-  if (!bestIntent || bestScore < 0.31) return null;
+  if (!bestIntent || bestScore < 0.22) return null;
   const meta = model.intentMeta?.[bestIntent] || {};
   return { intent: bestIntent, score: Number(bestScore.toFixed(3)), action: meta.action || null, reply: meta.reply || '' };
 }
@@ -353,7 +353,7 @@ async function callAi(messages, opts = {}) {
   if (cfg.provider === 'opentune_mini') {
     const userMsg = String([...(messages || [])].reverse().find(m => m.role === 'user')?.content || '');
     const sysMsg = String(messages?.find(m => m.role === 'system')?.content || '');
-    if (sysMsg.includes('"tracks"') && sysMsg.includes('JSON')) {
+    if ((sysMsg.includes('Playlist Curator') || sysMsg.includes('AI DJ')) && sysMsg.includes('"tracks"')) {
       return {
         text: JSON.stringify({
           reply: 'OpenTune Mini built a local mix for you.',

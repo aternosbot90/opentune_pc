@@ -27,9 +27,12 @@ function normText(s) {
     .trim();
 }
 
-export function extractAfterWakePhrase(lowerText, configuredPhrase = 'hey opentune') {
+export function extractAfterWakePhrase(lowerText, configuredPhrase = 'hey opentune', aliases = []) {
+  const cleanLower = String(lowerText || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ').replace(/\s+/g, ' ').trim();
   const cfg = String(configuredPhrase || 'hey opentune').trim().toLowerCase();
+  const aliasList = Array.isArray(aliases) ? aliases.map((a) => String(a || '').trim().toLowerCase()).filter(Boolean) : [];
   const candidates = [
+    ...aliasList,
     cfg,
     cfg.replace(/opentune/g, 'open tune'),
     'hey opentune',
@@ -37,6 +40,16 @@ export function extractAfterWakePhrase(lowerText, configuredPhrase = 'hey opentu
     'hey opentoon',
     'hey open toon',
     'hey opentunes',
+    'hey open tunes',
+    'hey open to',
+    'hey open two',
+    'hey open tube',
+    'hey open soon',
+    'hey open june',
+    'hey open room',
+    'hey open moon',
+    'hey open you',
+    'hey up on tune',
     'hi opentune',
     'hi open tune',
     'ok opentune',
@@ -50,6 +63,8 @@ export function extractAfterWakePhrase(lowerText, configuredPhrase = 'hey opentu
     'hey tune',
     'opentune',
     'open tune',
+    'open toon',
+    'open tube',
     'हे ओपनट्यून',
     'हे ओपन ट्यून',
     'ओके ओपनट्यून',
@@ -57,10 +72,14 @@ export function extractAfterWakePhrase(lowerText, configuredPhrase = 'hey opentu
   ].filter(Boolean);
 
   for (const c of candidates) {
-    const idx = lowerText.indexOf(c);
+    const idx = cleanLower.indexOf(c);
     if (idx !== -1) {
-      return lowerText.slice(idx + c.length).replace(/^[\s,.:;!?-]+/, '').trim();
+      return cleanLower.slice(idx + c.length).replace(/^[\s,.:;!?-]+/, '').trim();
     }
+  }
+  const phonetic = cleanLower.match(/(?:^|\s)(?:hey|hi|ok|okay|a)\s+open\s+(?:t[a-z]{1,4}|j[a-z]{2,4}|s[a-z]{2,4})(?=\s|$)/);
+  if (phonetic && typeof phonetic.index === 'number') {
+    return cleanLower.slice(phonetic.index + phonetic[0].length).replace(/^[\s,.:;!?-]+/, '').trim();
   }
   return null;
 }
@@ -90,13 +109,16 @@ function scoreMatch(query, target) {
 }
 
 export function findLocalTrackMatch(query, ctx) {
-  const pool = [
-    ...(ctx.offlineTracks || []),
-    ...(ctx.liked || []),
-    ...(ctx.recent || []),
-    ...(ctx.queue || []),
-    ...(ctx.playlists || []).flatMap((p) => p.tracks || []),
-  ];
+  const isOffline = !ctx.online || ctx.offlineMode;
+  const pool = isOffline
+    ? [...(ctx.offlineTracks || [])]
+    : [
+        ...(ctx.offlineTracks || []),
+        ...(ctx.liked || []),
+        ...(ctx.recent || []),
+        ...(ctx.queue || []),
+        ...(ctx.playlists || []).flatMap((p) => p.tracks || []),
+      ];
   const seen = new Set();
   const unique = [];
   for (const t of pool) {
@@ -635,7 +657,7 @@ export function predictTrainedIntent(text) {
       bestIntent = intent;
     }
   }
-  if (!bestIntent || bestScore < 0.31) return null;
+  if (!bestIntent || bestScore < 0.22) return null;
   const meta = model.intentMeta?.[bestIntent] || {};
   return { intent: bestIntent, score: Number(bestScore.toFixed(3)), action: meta.action || null, reply: meta.reply || '' };
 }
@@ -748,6 +770,18 @@ export function runOpenTuneMiniTalk(rawText, ctx = {}) {
   }
 
   if (cmd?.playQuery) return cmd;
+
+  // Direct downloaded/cached song name match even without saying "play"
+  const directHit = findLocalTrackMatch(c, ctx);
+  if (directHit && directHit.score >= 72) {
+    const idx = Math.max(0, directHit.pool.findIndex((t) => t.id === directHit.track.id));
+    ctx.playTrack?.(directHit.track, directHit.pool, idx);
+    return {
+      handled: true,
+      reply: `Playing ${directHit.track.title}${directHit.track.artist ? ` by ${directHit.track.artist}` : ''} from offline cache.`,
+      keepListening: false,
+    };
+  }
 
   return {
     handled: false,

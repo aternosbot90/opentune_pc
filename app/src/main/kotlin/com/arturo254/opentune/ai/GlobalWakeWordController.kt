@@ -76,6 +76,14 @@ object GlobalWakeWordController {
     private var hideOverlayRunnable: Runnable? = null
     private var connectionProvider: () -> PlayerConnection? = { null }
     private var databaseProvider: () -> MusicDatabase? = { null }
+    private var lastPlayerProvider: (() -> Player?)? = null
+    private var lastNavProvider: (() -> NavController?)? = null
+    @Volatile
+    private var cachedWakeAliases: Set<String> = emptySet()
+
+    fun refreshWakeAliases(context: Context) {
+        cachedWakeAliases = OpenTuneAiService.loadConfig(context).wakeAliases
+    }
 
     fun bindConnection(provider: () -> PlayerConnection?) {
         connectionProvider = provider
@@ -160,8 +168,11 @@ object GlobalWakeWordController {
             }
         }
 
+        lastPlayerProvider = playerProvider
+        lastNavProvider = navControllerProvider
         fun extractAfterWakePhrase(lowerText: String, configuredPhrase: String): String? {
-            val candidates = listOf(
+            val cleanLower = lowerText.replace(Regex("[^a-z0-9\\u0900-\\u097F\\s]"), " ").replace(Regex("\\s+"), " ").trim()
+            val candidates = (cachedWakeAliases.toList() + listOf(
                 configuredPhrase.trim().lowercase(),
                 configuredPhrase.replace("opentune", "open tune").trim().lowercase(),
                 "hey opentune",
@@ -169,8 +180,20 @@ object GlobalWakeWordController {
                 "hey opentoon",
                 "hey open toon",
                 "hey opentunes",
+                "hey open tunes",
+                "hey open to",
+                "hey open two",
+                "hey open tube",
+                "hey open soon",
+                "hey open june",
+                "hey open room",
+                "hey open moon",
+                "hey open you",
+                "hey up on tune",
                 "open tune",
                 "opentune",
+                "open toon",
+                "open tube",
                 "hi opentune",
                 "hi open tune",
                 "ok opentune",
@@ -184,17 +207,23 @@ object GlobalWakeWordController {
                 "हे ओपन ट्यून",
                 "ओके ओपनट्यून",
                 "हाय ओपनट्यून",
-            ).filter { it.isNotBlank() }.distinct()
+            )).filter { it.isNotBlank() }.distinct()
             for (c in candidates) {
-                val idx = lowerText.indexOf(c)
+                val idx = cleanLower.indexOf(c)
                 if (idx != -1) {
-                    return lowerText.substring(idx + c.length).trim(',', '.', '!', '?', ' ')
+                    return cleanLower.substring(idx + c.length).trim(',', '.', '!', '?', ' ')
                 }
+            }
+            // Phonetic Vosk fallback: "hey/hi/ok/okay open <t*/j*/s*>"
+            val phonetic = Regex("(?:^|\\s)(?:hey|hi|ok|okay|a)\\s+open\\s+(?:t[a-z]{1,4}|j[a-z]{2,4}|s[a-z]{2,4})(?=\\s|$)").find(cleanLower)
+            if (phonetic != null) {
+                return cleanLower.substring(phonetic.range.last + 1).trim(',', '.', '!', '?', ' ')
             }
             return null
         }
 
         // 1. Prefer in-app 100% offline Vosk engine whenever a model is downloaded!
+        cachedWakeAliases = curCfg.wakeAliases
         val chosenPack = OfflineSpeechModelManager.getBestInstalledPackId(appContext, curCfg.speechLanguage)
         if (chosenPack != null) {
             scope.launch(Dispatchers.IO) {
@@ -304,34 +333,33 @@ object GlobalWakeWordController {
                 val hpAlpha = 0.935f // ~165 Hz high-pass to cut helmet wind & road rumble
                 var adaptiveGain = 2.4f
                 var lastWakePartialMs = 0L
+                val cachedWakePhrase = OpenTuneAiService.loadConfig(appContext).wakePhrase
 
                 fun handleFinalUtterance(spokenRaw: String) {
                     val spoken = spokenRaw.trim()
                     if (spoken.isEmpty()) return
-                    val phrase = OpenTuneAiService.loadConfig(appContext).wakePhrase
+                    val phrase = cachedWakePhrase
                     handler.post {
-                        if (System.currentTimeMillis() < awaitCommandUntil) {
+                        val stripped = extractWake(spoken.lowercase(), phrase)
+                        if (stripped != null) {
+                            if (stripped.isNotBlank()) {
+                                awaitCommandUntil = 0L
+                                duck(playerProvider())
+                                showOverlay("thinking", stripped)
+                                handleSpokenCommand(appContext, stripped, playerProvider(), navControllerProvider())
+                            } else {
+                                awaitCommandUntil = System.currentTimeMillis() + 9000L
+                                duck(playerProvider())
+                                showOverlay("listening", "Yes? I'm listening...")
+                                scheduleOverlayHide(9500L, playerProvider())
+                                speak("Yes?", playerProvider(), autoHide = false)
+                            }
+                        } else if (System.currentTimeMillis() < awaitCommandUntil) {
                             awaitCommandUntil = 0L
                             showOverlay("thinking", spoken)
                             handleSpokenCommand(appContext, spoken, playerProvider(), navControllerProvider())
                         } else {
-                            val after = extractWake(spoken.lowercase(), phrase)
-                            if (after != null) {
-                                if (after.isNotBlank()) {
-                                    awaitCommandUntil = 0L
-                                    duck(playerProvider())
-                                    showOverlay("thinking", after)
-                                    handleSpokenCommand(appContext, after, playerProvider(), navControllerProvider())
-                                } else {
-                                    awaitCommandUntil = System.currentTimeMillis() + 9000L
-                                    duck(playerProvider())
-                                    showOverlay("listening", "Yes? I'm listening...")
-                                    scheduleOverlayHide(9500L, playerProvider())
-                                    speak("Yes?", playerProvider(), autoHide = false)
-                                }
-                            } else {
-                                statusText.value = "Offline ($packId) heard: \"$spoken\""
-                            }
+                            statusText.value = "Offline ($packId) heard: \"$spoken\""
                         }
                     }
                 }
@@ -357,13 +385,20 @@ object GlobalWakeWordController {
                             sumSq += (y * y).toDouble()
                         }
                         val rms = kotlin.math.sqrt(sumSq / samples.coerceAtLeast(1)).toFloat()
-                        // Adaptive AGC boost for quiet helmet/earbud mics (target RMS ~3200, gain 1.2x..3.4x)
-                        val targetGain = if (rms > 80f) (3200f / rms).coerceIn(1.2f, 3.4f) else 2.8f
-                        adaptiveGain = adaptiveGain * 0.85f + targetGain * 0.15f
+                        // High-sensitivity AGC for low/whisper & helmet/earbud mics (target RMS ~4200, gain 1.2x..6.5x)
+                        val targetGain = if (rms > 25f) (4200f / rms).coerceIn(1.2f, 6.5f) else 4.5f
+                        adaptiveGain = adaptiveGain * 0.78f + targetGain * 0.22f
                         rmsLevel.value = (rms * adaptiveGain / 6000f).coerceIn(0f, 1f)
 
+                        // 3-tap de-shatter smoothing + soft-knee limiter for noisy/choppy mics
                         for (i in 0 until samples) {
-                            val boosted = (tmp[i] * adaptiveGain).toInt().coerceIn(-32768, 32767)
+                            val sPrev = if (i > 0) tmp[i - 1] else tmp[0]
+                            val sNext = if (i + 1 < samples) tmp[i + 1] else tmp[samples - 1]
+                            val smoothed = 0.18f * sPrev + 0.64f * tmp[i] + 0.18f * sNext
+                            var v = smoothed * adaptiveGain
+                            if (v > 24000f) v = 24000f + (v - 24000f) * 0.25f
+                            else if (v < -24000f) v = -24000f + (v + 24000f) * 0.25f
+                            val boosted = v.toInt().coerceIn(-32768, 32767)
                             filtered[i * 2] = (boosted and 0xFF).toByte()
                             filtered[i * 2 + 1] = ((boosted shr 8) and 0xFF).toByte()
                         }
@@ -374,12 +409,12 @@ object GlobalWakeWordController {
                         } else if (overlayPhase.value != "thinking" && overlayPhase.value != "reply") {
                             val partial = runCatching { JSONObject(rec.partialResult).optString("partial") }.getOrNull().orEmpty().trim()
                             if (partial.isNotEmpty()) {
-                                val phrase = OpenTuneAiService.loadConfig(appContext).wakePhrase
                                 val now = System.currentTimeMillis()
                                 if (now < awaitCommandUntil) {
-                                    handler.post { showOverlay("listening", partial) }
+                                    val cleanPartial = extractWake(partial.lowercase(), cachedWakePhrase) ?: partial
+                                    handler.post { showOverlay("listening", cleanPartial.ifBlank { "Yes? I'm listening..." }) }
                                 } else {
-                                    val after = extractWake(partial.lowercase(), phrase)
+                                    val after = extractWake(partial.lowercase(), cachedWakePhrase)
                                     if (after != null && now - lastWakePartialMs > 900L) {
                                         lastWakePartialMs = now
                                         awaitCommandUntil = now + 9000L
@@ -627,6 +662,96 @@ object GlobalWakeWordController {
         } else if (autoHide) {
             awaitCommandUntil = 0L
             scheduleOverlayHide(2400L, player)
+        }
+    }
+
+    suspend fun enrollWakeSample(context: Context, durationMs: Long = 3500L): Result<String> = withContext(Dispatchers.IO) {
+        val cfg = OpenTuneAiService.loadConfig(context)
+        val packId = OfflineSpeechModelManager.getBestInstalledPackId(context, cfg.speechLanguage)
+            ?: return@withContext Result.failure(IllegalStateException("Download an In-App Offline Voice Model below first."))
+        val wasRunning = running
+        if (wasRunning) {
+            withContext(Dispatchers.Main) { stop(context = context) }
+            kotlinx.coroutines.delay(220L)
+        }
+        try {
+            val dir = OfflineSpeechModelManager.modelDir(context, packId)
+            val model = if (loadedVoskPackId == packId && voskModel != null) voskModel!! else Model(dir.absolutePath).also {
+                voskModel = it
+                loadedVoskPackId = packId
+            }
+            val rec = Recognizer(model, 16000.0f)
+            val sampleRate = 16000
+            val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val bufBytes = maxOf(minBuf * 2, 4096)
+            var ar: AudioRecord? = null
+            for (src in intArrayOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)) {
+                val cand = runCatching { AudioRecord(src, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes) }.getOrNull()
+                if (cand?.state == AudioRecord.STATE_INITIALIZED) { ar = cand; break }
+                runCatching { cand?.release() }
+            }
+            val audioRecord = ar ?: run {
+                rec.close()
+                return@withContext Result.failure(IllegalStateException("Microphone permission or audio device unavailable."))
+            }
+            val raw = ByteArray(1024)
+            val filtered = ByteArray(1024)
+            var prevIn = 0f
+            var prevOut = 0f
+            var adaptiveGain = 3.2f
+            var heard = ""
+            try {
+                audioRecord.startRecording()
+                val endAt = System.currentTimeMillis() + durationMs
+                while (System.currentTimeMillis() < endAt) {
+                    val n = audioRecord.read(raw, 0, raw.size)
+                    if (n <= 1) continue
+                    val samples = n / 2
+                    var sumSq = 0.0
+                    val tmp = FloatArray(samples)
+                    for (i in 0 until samples) {
+                        val x = (((raw[i * 2 + 1].toInt()) shl 8) or (raw[i * 2].toInt() and 0xFF)).toShort().toFloat()
+                        val y = 0.935f * (prevOut + x - prevIn)
+                        prevIn = x; prevOut = y; tmp[i] = y
+                        sumSq += (y * y).toDouble()
+                    }
+                    val rms = kotlin.math.sqrt(sumSq / samples.coerceAtLeast(1)).toFloat()
+                    val targetGain = if (rms > 25f) (4200f / rms).coerceIn(1.2f, 6.5f) else 4.5f
+                    adaptiveGain = adaptiveGain * 0.78f + targetGain * 0.22f
+                    for (i in 0 until samples) {
+                        val sPrev = if (i > 0) tmp[i - 1] else tmp[0]
+                        val sNext = if (i + 1 < samples) tmp[i + 1] else tmp[samples - 1]
+                        val v = (0.18f * sPrev + 0.64f * tmp[i] + 0.18f * sNext) * adaptiveGain
+                        val b = v.toInt().coerceIn(-32768, 32767)
+                        filtered[i * 2] = (b and 0xFF).toByte()
+                        filtered[i * 2 + 1] = ((b shr 8) and 0xFF).toByte()
+                    }
+                    if (rec.acceptWaveForm(filtered, samples * 2)) {
+                        val txt = runCatching { JSONObject(rec.result).optString("text") }.getOrNull().orEmpty().trim()
+                        if (txt.isNotBlank()) { heard = txt; break }
+                    } else {
+                        val part = runCatching { JSONObject(rec.partialResult).optString("partial") }.getOrNull().orEmpty().trim()
+                        if (part.isNotBlank()) heard = part
+                    }
+                }
+                if (heard.isBlank()) {
+                    heard = runCatching { JSONObject(rec.finalResult).optString("text") }.getOrNull().orEmpty().trim()
+                }
+            } finally {
+                runCatching { audioRecord.stop() }
+                runCatching { audioRecord.release() }
+                runCatching { rec.close() }
+            }
+            if (heard.isBlank()) Result.failure(IllegalStateException("Didn't hear clear speech. Speak your wake phrase closer to mic."))
+            else Result.success(heard.lowercase())
+        } finally {
+            if (wasRunning) {
+                withContext(Dispatchers.Main) {
+                    val pp = lastPlayerProvider
+                    val np = lastNavProvider
+                    if (pp != null && np != null) start(context, pp, np)
+                }
+            }
         }
     }
 
@@ -1104,6 +1229,51 @@ object GlobalWakeWordController {
                         return@withContext "Playing playlist ${pl.title}."
                     }
                 }
+            }
+
+            // 2b. Check downloaded / offline songs in MusicDatabase BEFORE going online!
+            if (db != null && normQuery.isNotBlank()) {
+                val downloaded = runCatching {
+                    db.allSongs().first().filter { it.song.dateDownload != null }
+                }.getOrDefault(emptyList())
+                if (downloaded.isNotEmpty()) {
+                    val qWords = normQuery.split(" ").filter { it.length >= 2 }
+                    val scored = downloaded.map { s ->
+                        val nt = normalizeMatch(s.song.title)
+                        val na = normalizeMatch(s.artists.joinToString(" ") { it.name })
+                        val full = "$nt $na".trim()
+                        val score = when {
+                            nt == normQuery -> 100
+                            nt.startsWith(normQuery) -> 92
+                            full.contains(normQuery) -> 84
+                            qWords.isNotEmpty() -> {
+                                val hits = qWords.count { w -> full.contains(w) }
+                                (hits * 76) / qWords.size
+                            }
+                            else -> 0
+                        }
+                        s to score
+                    }
+                    val best = scored.maxByOrNull { it.second }
+                    val onlineNow = isDeviceOnline(conn.service)
+                    if (best != null && best.second >= if (onlineNow) 76 else 48) {
+                        val songItem = best.first
+                        withContext(Dispatchers.Main) {
+                            restoreDuck(player)
+                            conn.playQueue(ListQueue(title = "Offline Music", items = listOf(songItem.toMediaItem())))
+                        }
+                        val artistName = songItem.artists.firstOrNull()?.name.orEmpty()
+                        return@withContext if (artistName.isNotBlank()) {
+                            "Playing ${songItem.song.title} by $artistName from downloaded songs."
+                        } else {
+                            "Playing ${songItem.song.title} from downloaded songs."
+                        }
+                    }
+                }
+            }
+
+            if (!isDeviceOnline(conn.service)) {
+                return@withContext "\"$query\" is not downloaded offline. Please download it first or connect to the internet."
             }
 
             // 3. Direct song playback from YouTube Music

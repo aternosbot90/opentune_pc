@@ -1063,6 +1063,9 @@ private fun AiSettingsDialog(
     var endpoint by remember { mutableStateOf(initial.customEndpoint) }
     var lang by remember { mutableStateOf(initial.translateLanguage) }
     var wakePhrase by remember { mutableStateOf(initial.wakePhrase) }
+    var wakeAliases by remember { mutableStateOf(initial.wakeAliases) }
+    var isEnrollingWake by remember { mutableStateOf(false) }
+    var enrollStatus by remember { mutableStateOf("") }
     var speechLang by remember { mutableStateOf(initial.speechLanguage) }
     var preferredMicId by remember { mutableStateOf(initial.preferredMicId) }
     var testStatus by remember { mutableStateOf("") }
@@ -1165,6 +1168,67 @@ private fun AiSettingsDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val enrollCtx = androidx.compose.ui.platform.LocalContext.current
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Train My Voice Wake Word", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Record your own voice (even low/helmet voice) so wake-up recognizes you faster.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedButton(
+                                enabled = !isEnrollingWake,
+                                onClick = {
+                                    isEnrollingWake = true
+                                    enrollStatus = "Listening for 3.5s — say \"$wakePhrase\"..."
+                                    scope.launch {
+                                        GlobalWakeWordController.enrollWakeSample(enrollCtx)
+                                            .onSuccess { heard ->
+                                                val clean = heard.trim().lowercase()
+                                                if (clean.length >= 3) {
+                                                    wakeAliases = wakeAliases + clean
+                                                    val updated = OpenTuneAiService.loadConfig(enrollCtx).copy(wakeAliases = wakeAliases)
+                                                    OpenTuneAiService.saveConfig(enrollCtx, updated)
+                                                    GlobalWakeWordController.refreshWakeAliases(enrollCtx)
+                                                    enrollStatus = "Added \"$clean\" to your voice wake aliases!"
+                                                } else {
+                                                    enrollStatus = "Too short (\"$clean\"). Try again."
+                                                }
+                                            }
+                                            .onFailure { err ->
+                                                enrollStatus = err.message ?: "Voice capture failed"
+                                            }
+                                        isEnrollingWake = false
+                                    }
+                                },
+                            ) {
+                                Text(if (isEnrollingWake) "Listening..." else "Record Voice")
+                            }
+                        }
+                        if (enrollStatus.isNotBlank()) {
+                            Text(enrollStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (wakeAliases.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                wakeAliases.forEach { alias ->
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = { wakeAliases = wakeAliases - alias },
+                                        label = { Text("$alias ×") },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
@@ -1352,7 +1416,10 @@ private fun AiSettingsDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(AiConfig(provider, model, apiKey, endpoint, lang, initial.voiceReplies, wakePhrase, initial.wakeWordEnabled, speechLang, preferredMicId)) }) {
+            Button(onClick = {
+                val nextCfg = AiConfig(provider, model, apiKey, endpoint, lang, initial.voiceReplies, wakePhrase, initial.wakeWordEnabled, speechLang, preferredMicId, wakeAliases)
+                onSave(nextCfg)
+            }) {
                 Text("Save")
             }
         },

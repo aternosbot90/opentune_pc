@@ -44,6 +44,7 @@ data class AiConfig(
     val wakeWordEnabled: Boolean = true,
     val speechLanguage: String = "auto", // "auto" | "en-in" | "en" | "hi"
     val preferredMicId: Int = -1, // -1 = Auto / System Default
+    val wakeAliases: Set<String> = emptySet(),
 )
 
 data class AiTrackSuggestion(
@@ -104,6 +105,7 @@ object OpenTuneAiService {
     private const val KEY_WAKE_ENABLED = "wake_word_enabled"
     private const val KEY_SPEECH_LANG = "speech_language"
     private const val KEY_PREFERRED_MIC_ID = "preferred_mic_id"
+    private const val KEY_WAKE_ALIASES = "wake_aliases"
 
     val PROVIDERS: List<AiProviderMeta> = listOf(
         AiProviderMeta(
@@ -174,6 +176,8 @@ object OpenTuneAiService {
         if (provider == "gemini" && (model.isBlank() || model == "gemini-1.5-flash" || model == "gemini-2.0-flash" || model == "gemini-2.5-flash" || model == "gemini-2.5-flash-lite")) {
             model = "gemini-3.1-flash-lite-preview"
         }
+        val aliasesRaw = prefs.getString(KEY_WAKE_ALIASES, "") ?: ""
+        val aliases = aliasesRaw.split('\n').map { it.trim().lowercase() }.filter { it.length >= 3 }.toSet()
         return AiConfig(
             provider = provider,
             model = model,
@@ -185,6 +189,7 @@ object OpenTuneAiService {
             wakeWordEnabled = prefs.getBoolean(KEY_WAKE_ENABLED, true),
             speechLanguage = prefs.getString(KEY_SPEECH_LANG, "auto") ?: "auto",
             preferredMicId = prefs.getInt(KEY_PREFERRED_MIC_ID, -1),
+            wakeAliases = aliases,
         )
     }
 
@@ -202,6 +207,7 @@ object OpenTuneAiService {
             .putBoolean(KEY_WAKE_ENABLED, config.wakeWordEnabled)
             .putString(KEY_SPEECH_LANG, config.speechLanguage.ifBlank { "auto" })
             .putInt(KEY_PREFERRED_MIC_ID, config.preferredMicId)
+            .putString(KEY_WAKE_ALIASES, config.wakeAliases.map { it.trim().lowercase() }.filter { it.length >= 3 }.distinct().joinToString("\n"))
             .apply()
     }
 
@@ -434,7 +440,7 @@ object OpenTuneAiService {
                 .firstOrNull { it.optString("role") == "system" }
                 ?.optString("content")
                 .orEmpty()
-            if (sysText.contains("\"tracks\"") && sysText.contains("JSON")) {
+            if ((sysText.contains("Playlist Curator") || sysText.contains("AI DJ")) && sysText.contains("\"tracks\"")) {
                 val jsonReply = JSONObject().apply {
                     put("reply", "OpenTune Mini built a local mix for you.")
                     put("djIntro", "OpenTune Mini built a local mix for \"${lastUser.take(32)}\".")

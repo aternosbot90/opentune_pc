@@ -59,7 +59,7 @@ export async function callAi(aiConfig, messages, temp = 0.7) {
   if (aiConfig?.provider === 'opentune_mini') {
     const sys = String(messages?.find((m) => m.role === 'system')?.content || '');
     const userMsg = String([...(messages || [])].reverse().find((m) => m.role === 'user')?.content || '');
-    if (sys.includes('"tracks"') && sys.includes('JSON')) {
+    if ((sys.includes('Playlist Curator') || sys.includes('AI DJ')) && sys.includes('"tracks"')) {
       const cleanPrompt = userMsg.replace(/Now playing:.*?Vibe:/i, '').trim() || 'OpenTune Mix';
       return JSON.stringify({
         title: `${cleanPrompt.slice(0, 26)} Mix`,

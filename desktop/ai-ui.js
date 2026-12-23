@@ -519,6 +519,40 @@
       return `Couldn't find a playlist named "${action.name}".`;
     }
     if (type === 'play_song' && action.query) {
+      const nq = String(action.query).toLowerCase().replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ').replace(/\s+/g, ' ').trim();
+      let cached = [];
+      try {
+        if (typeof window.api?.getCachedTracks === 'function') {
+          cached = (await window.api.getCachedTracks()) || [];
+        }
+      } catch {}
+      if (cached.length > 0 && nq) {
+        const qWords = nq.split(' ').filter(w => w.length >= 2);
+        let best = null;
+        let bestScore = 0;
+        for (const t of cached) {
+          const nt = String(t.title || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ').replace(/\s+/g, ' ').trim();
+          const na = String(t.artist || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ').replace(/\s+/g, ' ').trim();
+          const full = `${nt} ${na}`.trim();
+          let s = 0;
+          if (nt === nq) s = 100;
+          else if (nt.startsWith(nq)) s = 92;
+          else if (full.includes(nq)) s = 84;
+          else if (qWords.length) {
+            const hits = qWords.filter(w => full.includes(w)).length;
+            s = Math.round((hits / qWords.length) * 76);
+          }
+          if (s > bestScore) { bestScore = s; best = t; }
+        }
+        if (best && (navigator.onLine === false ? bestScore >= 48 : bestScore >= 76)) {
+          const idx = Math.max(0, cached.findIndex(t => t.id === best.id));
+          if (typeof playTrack === 'function') playTrack(best, cached, idx);
+          return `Playing "${best.title}"${best.artist ? ` by ${best.artist}` : ''} from offline cache.`;
+        }
+      }
+      if (navigator.onLine === false) {
+        return `"${action.query}" is not downloaded offline. Download it first or connect to the internet.`;
+      }
       const hit = await resolveTrackOnYtMusic({ title: action.query, artist: '' });
       if (hit && typeof playTrack === 'function') {
         playTrack(hit, [hit], 0);
@@ -777,20 +811,37 @@
     rec.lang = 'en-US';
     wakeRecognition = rec;
 
+    function getSavedWakeAliases() {
+      try {
+        const raw = JSON.parse(localStorage.getItem('opentune_wake_aliases') || '[]');
+        return Array.isArray(raw) ? raw.map(s => String(s || '').trim().toLowerCase()).filter(Boolean) : [];
+      } catch { return []; }
+    }
+
     function extractAfterWakePhraseDesktop(lowerText, configured) {
+      const cleanLower = String(lowerText || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097F\s]/g, ' ').replace(/\s+/g, ' ').trim();
       const candidates = [
+        ...getSavedWakeAliases(),
         configured,
         configured.replace(/opentune/g, 'open tune'),
         'hey opentune', 'hey open tune', 'hey opentoon', 'hey open toon',
-        'hey opentunes', 'hi opentune', 'hi open tune', 'ok opentune', 'okay opentune',
-        'ok open tune', 'okay open tune', 'hello opentune', 'hello open tune', 'hey tune',
+        'hey opentunes', 'hey open tunes', 'hey open to', 'hey open two',
+        'hey open tube', 'hey open soon', 'hey open june', 'hey open room',
+        'hey open moon', 'hey open you', 'hey up on tune',
+        'hi opentune', 'hi open tune', 'ok opentune', 'okay opentune',
+        'ok open tune', 'okay open tune', 'hello opentune', 'hello open tune',
+        'hey tune', 'open toon', 'open tube',
         'हे ओपनट्यून', 'हे ओपन ट्यून', 'ओके ओपनट्यून'
       ].filter(Boolean);
       for (const c of candidates) {
-        const idx = lowerText.indexOf(c);
+        const idx = cleanLower.indexOf(c);
         if (idx !== -1) {
-          return lowerText.slice(idx + c.length).replace(/^[,.\s!?]+/, '').trim();
+          return cleanLower.slice(idx + c.length).replace(/^[,.\s!?]+/, '').trim();
         }
+      }
+      const phonetic = cleanLower.match(/(?:^|\s)(?:hey|hi|ok|okay|a)\s+open\s+(?:t[a-z]{1,4}|j[a-z]{2,4}|s[a-z]{2,4})(?=\s|$)/);
+      if (phonetic && typeof phonetic.index === 'number') {
+        return cleanLower.slice(phonetic.index + phonetic[0].length).replace(/^[,.\s!?]+/, '').trim();
       }
       return null;
     }
@@ -1256,6 +1307,7 @@
       startWakeWordListener();
     }
     updateVoiceToggleButtons();
+    renderWakeEnrollCard();
     renderMiniModelCard();
     renderSpeechPacks();
 
@@ -1276,6 +1328,90 @@
     updateProviderBadge();
   }
 
+  function renderWakeEnrollCard() {
+    const btn = document.getElementById('ai-wake-enroll-btn');
+    const statusEl = document.getElementById('ai-wake-enroll-status');
+    const listEl = document.getElementById('ai-wake-aliases-list');
+    if (!btn || !listEl) return;
+
+    function loadAliases() {
+      try {
+        const arr = JSON.parse(localStorage.getItem('opentune_wake_aliases') || '[]');
+        return Array.isArray(arr) ? arr.filter(Boolean) : [];
+      } catch { return []; }
+    }
+    function drawChips() {
+      const aliases = loadAliases();
+      listEl.innerHTML = aliases.map((a) =>
+        `<button type="button" class="ai-secondary-btn" data-remove-alias="${esc(a)}" style="padding:4px 10px;font-size:11.5px;">${esc(a)} ×</button>`
+      ).join('');
+      listEl.querySelectorAll('[data-remove-alias]').forEach((el) => {
+        el.onclick = () => {
+          const val = el.getAttribute('data-remove-alias');
+          const next = loadAliases().filter((x) => x !== val);
+          localStorage.setItem('opentune_wake_aliases', JSON.stringify(next));
+          drawChips();
+        };
+      });
+    }
+    drawChips();
+
+    btn.onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        if (statusEl) statusEl.textContent = 'Speech recognition unavailable in this environment.';
+        return;
+      }
+      const wasActive = Boolean(wakeRecognition);
+      if (wasActive) {
+        try { wakeRecognition.onend = null; wakeRecognition.stop(); } catch {}
+        wakeRecognition = null;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Listening...';
+      const phrase = document.getElementById('ai-setting-wake-phrase')?.value || aiState.config?.wakePhrase || 'hey opentune';
+      if (statusEl) statusEl.textContent = `Listening (3.5s) — say "${phrase}"...`;
+
+      const rec = new SR();
+      rec.lang = 'en-IN';
+      rec.interimResults = true;
+      let best = '';
+      let done = false;
+      const finish = (msg, ok) => {
+        if (done) return;
+        done = true;
+        try { rec.stop(); } catch {}
+        btn.disabled = false;
+        btn.textContent = 'Record Voice';
+        if (statusEl) statusEl.textContent = msg;
+        if (ok) drawChips();
+        if (wasActive) setTimeout(() => { try { startWakeListener(); } catch {} }, 250);
+      };
+      const timer = setTimeout(() => {
+        if (best.length >= 3) {
+          const next = Array.from(new Set([...loadAliases(), best]));
+          localStorage.setItem('opentune_wake_aliases', JSON.stringify(next));
+          finish(`Added "${best}" to your voice aliases!`, true);
+        } else {
+          finish('No clear speech heard. Speak closer to mic.', false);
+        }
+      }, 3600);
+      rec.onresult = (ev) => {
+        let txt = '';
+        for (let i = 0; i < ev.results.length; i++) txt += ' ' + (ev.results[i][0]?.transcript || '');
+        best = txt.trim().toLowerCase();
+        if (ev.results[ev.results.length - 1]?.isFinal && best.length >= 3) {
+          clearTimeout(timer);
+          const next = Array.from(new Set([...loadAliases(), best]));
+          localStorage.setItem('opentune_wake_aliases', JSON.stringify(next));
+          finish(`Added "${best}" to your voice aliases!`, true);
+        }
+      };
+      rec.onerror = (e) => { clearTimeout(timer); finish(`Mic error: ${e?.error || 'failed'}`, false); };
+      try { rec.start(); } catch (e) { clearTimeout(timer); finish(`Mic error: ${e.message}`, false); }
+    };
+  }
+
   async function renderMiniModelCard() {
     const statusEl = document.getElementById('ai-mini-model-status');
     const btn = document.getElementById('ai-mini-model-btn');
@@ -1293,7 +1429,8 @@
         if (typeof showToast === 'function') showToast(r?.ok ? 'OpenTune Mini Instant Engine enabled!' : `Failed: ${r?.error || 'Error'}`, r?.ok ? 'success' : 'error');
       }
       btn.disabled = false;
-      renderMiniModelCard();
+      renderWakeEnrollCard();
+    renderMiniModelCard();
     };
   }
 

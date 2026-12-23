@@ -110,6 +110,7 @@ export default function SettingsModal() {
     deleteMiniModel,
     wakeWordActive,
     toggleWakeWord,
+    enrollWakeSample,
     aiConfig,
     saveAiConfig,
     accountName,
@@ -143,6 +144,8 @@ export default function SettingsModal() {
   const [spUrl, setSpUrl] = useState('');
 
   const [aiDraft, setAiDraft] = useState(aiConfig);
+  const [enrollStatus, setEnrollStatus] = useState('');
+  const [enrollingWake, setEnrollingWake] = useState(false);
   const [models, setModels] = useState([]);
   const [aiStatus, setAiStatus] = useState('');
   const [mics, setMics] = useState([]);
@@ -860,6 +863,55 @@ export default function SettingsModal() {
                       <span>Voice Wake Phrase</span>
                       <input type="text" value={aiDraft.wakePhrase || ''} onChange={(e) => setAiDraft((d) => ({ ...d, wakePhrase: e.target.value }))} />
                     </label>
+                    <div className="field-group" style={{ background: 'rgba(255,255,255,0.04)', padding: '10px 12px', borderRadius: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: 13 }}>Train My Voice Wake Word</div>
+                          <div style={{ fontSize: 11.5, opacity: 0.72 }}>Record your voice so wake-up recognizes your accent &amp; mic.</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          disabled={enrollingWake}
+                          onClick={async () => {
+                            setEnrollingWake(true);
+                            setEnrollStatus(`Listening (3.5s) — say "${aiDraft.wakePhrase || 'hey opentune'}"...`);
+                            const res = await enrollWakeSample();
+                            if (res?.ok && res.heard?.length >= 3) {
+                              const prev = Array.isArray(aiDraft.wakeAliases) ? aiDraft.wakeAliases : [];
+                              const next = Array.from(new Set([...prev, res.heard.toLowerCase().trim()]));
+                              setAiDraft((d) => ({ ...d, wakeAliases: next }));
+                              saveAiConfig({ wakeAliases: next });
+                              setEnrollStatus(`Added "${res.heard}" to your voice aliases!`);
+                            } else {
+                              setEnrollStatus(res?.error || 'Could not capture wake phrase.');
+                            }
+                            setEnrollingWake(false);
+                          }}
+                        >
+                          {enrollingWake ? 'Listening...' : 'Record Voice'}
+                        </button>
+                      </div>
+                      {enrollStatus && <div style={{ fontSize: 11.5, marginTop: 6, color: 'var(--accent)' }}>{enrollStatus}</div>}
+                      {Array.isArray(aiDraft.wakeAliases) && aiDraft.wakeAliases.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                          {aiDraft.wakeAliases.map((alias) => (
+                            <button
+                              key={alias}
+                              type="button"
+                              className="chip"
+                              onClick={() => {
+                                const next = aiDraft.wakeAliases.filter((a) => a !== alias);
+                                setAiDraft((d) => ({ ...d, wakeAliases: next }));
+                                saveAiConfig({ wakeAliases: next });
+                              }}
+                            >
+                              {alias} ×
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     <label className="toggle-row">
                       <span>Hands-free Wake Word ({wakeWordActive ? 'On' : 'Off'})</span>
                       <input type="checkbox" className="m3-switch" checked={wakeWordActive} onChange={toggleWakeWord} />

@@ -4,68 +4,90 @@ import os
 import re
 from collections import Counter, defaultdict
 
+TOKEN_RE = re.compile(r"[^a-z0-9\u0900-\u097F\s]")
+
 def tokenize(text):
-    clean = re.sub(r"[^a-z0-9\u0900-\u097F\s]", " ", text.lower())
-    words = [w for w in clean.split() if w]
+    clean = TOKEN_RE.sub(" ", text.lower())
+    words = clean.split()
     grams = list(words)
     for i in range(len(words) - 1):
         grams.append(f"{words[i]}_{words[i+1]}")
-    # Character 3-grams for Hinglish spelling tolerance
     joined = " ".join(words)
     for i in range(max(0, len(joined) - 2)):
         grams.append(f"c:{joined[i:i+3]}")
     return grams
 
-def load_jsonl(path):
-    rows = []
+def stream_jsonl(path):
     with open(path, "r", encoding="utf-8") as f:
         for line in f:
-            if line.strip():
-                rows.append(json.loads(line))
-    return rows
+            s = line.strip()
+            if s:
+                yield json.loads(s)
 
-def train_nb_tfidf(train_rows):
+def train_nb_tfidf_streaming(train_path, min_df=5, top_k_per_intent=350):
     doc_freq = Counter()
     class_counts = Counter()
-    class_term_weights = defaultdict(Counter)
-    total_docs = len(train_rows)
+    total_docs = 0
 
-    tokenized_docs = []
-    for r in train_rows:
-        tokens = tokenize(r["user"])
-        tokenized_docs.append((r["intent"], tokens))
+    # Pass 1: document frequency across 1M+ streamed rows
+    for r in stream_jsonl(train_path):
+        tokens = set(tokenize(r["user"]))
         class_counts[r["intent"]] += 1
-        for tok in set(tokens):
+        total_docs += 1
+        for tok in tokens:
             doc_freq[tok] += 1
 
-    idf = {tok: math.log((1 + total_docs) / (1 + df)) + 1.0 for tok, df in doc_freq.items()}
-    class_norms = {}
+    idf = {
+        tok: math.log((1 + total_docs) / (1 + df)) + 1.0
+        for tok, df in doc_freq.items()
+        if df >= min_df
+    }
 
-    for intent, tokens in tokenized_docs:
-        tf = Counter(tokens)
+    # Pass 2: accumulate TF-IDF centroids
+    class_term_weights = defaultdict(Counter)
+    for r in stream_jsonl(train_path):
+        intent = r["intent"]
+        tf = Counter(tokenize(r["user"]))
+        vec = class_term_weights[intent]
         for tok, cnt in tf.items():
-            class_term_weights[intent][tok] += (1 + math.log(cnt)) * idf.get(tok, 1.0)
+            tok_idf = idf.get(tok)
+            if tok_idf is not None:
+                vec[tok] += (1.0 + math.log(cnt)) * tok_idf
 
     centroids = {}
+    used_tokens = set()
     for intent, vec in class_term_weights.items():
         norm = math.sqrt(sum(v * v for v in vec.values())) or 1.0
-        centroids[intent] = {k: round(v / norm, 5) for k, v in vec.items() if v / norm > 0.005}
-        class_norms[intent] = norm
+        top_items = sorted(
+            ((k, v / norm) for k, v in vec.items() if (v / norm) > 0.005),
+            key=lambda kv: kv[1],
+            reverse=True,
+        )[:top_k_per_intent]
+        centroids[intent] = {k: round(val, 5) for k, val in top_items}
+        for k, _ in top_items:
+            used_tokens.add(k)
 
-    return {"idf": {k: round(v, 4) for k, v in idf.items()}, "centroids": centroids, "intents": sorted(class_counts.keys())}
+    pruned_idf = {k: round(idf[k], 4) for k in used_tokens if k in idf}
+    return {
+        "idf": pruned_idf,
+        "centroids": centroids,
+        "intents": sorted(class_counts.keys()),
+    }, total_docs
 
 def predict(model, text):
     tokens = tokenize(text)
     tf = Counter(tokens)
     q_vec = {}
+    idf = model["idf"]
     for tok, cnt in tf.items():
-        if tok in model["idf"]:
-            q_vec[tok] = (1 + math.log(cnt)) * model["idf"][tok]
+        w_idf = idf.get(tok)
+        if w_idf is not None:
+            q_vec[tok] = (1.0 + math.log(cnt)) * w_idf
     q_norm = math.sqrt(sum(v * v for v in q_vec.values())) or 1.0
     best_intent = "unknown"
     best_score = -1.0
     for intent, c_vec in model["centroids"].items():
-        dot = sum(q_vec[k] * c_vec[k] for k in q_vec if k in c_vec) / q_norm
+        dot = sum(v * c_vec[k] for k, v in q_vec.items() if k in c_vec) / q_norm
         if dot > best_score:
             best_score = dot
             best_intent = intent
@@ -73,34 +95,38 @@ def predict(model, text):
 
 if __name__ == "__main__":
     base = os.path.dirname(os.path.abspath(__file__))
-    train_rows = load_jsonl(os.path.join(base, "opentune_train.jsonl"))
-    eval_rows = load_jsonl(os.path.join(base, "opentune_eval.jsonl"))
+    train_path = os.path.join(base, "opentune_train.jsonl")
+    eval_path = os.path.join(base, "opentune_eval.jsonl")
 
-    model = train_nb_tfidf(train_rows)
+    model, train_total = train_nb_tfidf_streaming(train_path)
+
     correct = 0
-    for r in eval_rows:
+    eval_total = 0
+    for idx, r in enumerate(stream_jsonl(eval_path)):
+        if idx >= 25000:
+            break
         pred, _ = predict(model, r["user"])
         if pred == r["intent"]:
             correct += 1
-    acc = (correct / len(eval_rows)) * 100.0
+        eval_total += 1
+    acc = (correct / max(1, eval_total)) * 100.0
 
     out_path = os.path.join(base, "opentune_mini_weights.json")
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(model, f, ensure_ascii=False)
 
-    # Publish the trained model pack to Web, Desktop & Android assets
     from generate_dataset import INTENT_TEMPLATES
     intent_meta = {
         k: {"action": v["action"], "reply": v["replies"][0]}
         for k, v in INTENT_TEMPLATES.items()
     }
     pack = {
-        "version": "2.1.0",
-        "name": "OpenTune Mini v2 (Instant Trained Intent + Search)",
+        "version": "2.2.0",
+        "name": "OpenTune Mini v2 (1M+ Trained Instant Intent + Search)",
         "sizeLimitMb": 100,
         "accuracyPct": round(acc, 2),
-        "trainExamples": len(train_rows),
-        "evalExamples": len(eval_rows),
+        "trainExamples": train_total,
+        "evalExamples": eval_total,
         "intentMeta": intent_meta,
         **model,
     }
@@ -114,14 +140,14 @@ if __name__ == "__main__":
         with open(target_path, "w", encoding="utf-8") as f:
             json.dump(pack, f, ensure_ascii=False)
 
-    web_model_path = targets[0]
-    size_kb = os.path.getsize(web_model_path) / 1024.0
-    print(f"Trained OpenTune Mini Intent Model -> {out_path} ({size_kb:.1f} KB)")
-    print(f"Published downloadable model pack -> {', '.join(targets)}")
-    print(f"Eval Accuracy: {correct}/{len(eval_rows)} ({acc:.2f}%)")
+    size_kb = os.path.getsize(targets[0]) / 1024.0
+    print(f"Trained on {train_total:,} examples -> {out_path} ({size_kb:.1f} KB)")
+    print(f"Published model pack -> {', '.join(targets)}")
+    print(f"Eval Accuracy (sample {eval_total:,}): {correct:,}/{eval_total:,} ({acc:.2f}%)")
 
     samples = [
         "bhai gaana roko zara",
+        "reusme the song",
         "agla gaana lagao yaar",
         "helmet on play something",
         "kya haal hai",

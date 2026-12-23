@@ -106,7 +106,7 @@ object MiniIntentClassifier {
             }
         }
 
-        if (bestIntent == null || bestScore < 0.31) return null
+        if (bestIntent == null || bestScore < 0.22) return null
         val meta = pack.optJSONObject("intentMeta")?.optJSONObject(bestIntent)
         val actObj = meta?.optJSONObject("action")
         val action = actObj?.let {
