@@ -1,14 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Search } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { searchSongs } from '../lib/media';
 import ArtImage from '../components/ArtImage';
+
+const webVideoStreamCache = new Map();
 
 export default function VideoView() {
   const { currentTrack, currentVideoId, setCurrentVideoId, pauseAll } = usePlayer();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [directStream, setDirectStream] = useState(null);
+  const [useEmbedFallback, setUseEmbedFallback] = useState(false);
+  const videoRef = useRef(null);
+  const audioRef = useRef(null);
 
   const runVideoSearch = async (q) => {
     const clean = String(q || '').trim();
@@ -39,6 +45,64 @@ export default function VideoView() {
 
   const watchId = currentVideoId;
 
+  useEffect(() => {
+    if (!watchId || watchId.startsWith('itunes_')) {
+      setDirectStream(null);
+      setUseEmbedFallback(false);
+      return;
+    }
+    let cancelled = false;
+    setDirectStream(null);
+    setUseEmbedFallback(false);
+
+    const cached = webVideoStreamCache.get(watchId);
+    if (cached && cached.expireAt > Date.now()) {
+      setDirectStream(cached.data);
+      return;
+    }
+
+    fetch(`/api/audio?id=${encodeURIComponent(watchId)}&video=1`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled) return;
+        if (d?.ok && d.videoUrl) {
+          webVideoStreamCache.set(watchId, { data: d, expireAt: Date.now() + 40 * 60 * 1000 });
+          setDirectStream(d);
+        } else {
+          setUseEmbedFallback(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setUseEmbedFallback(true);
+      });
+
+    return () => { cancelled = true; };
+  }, [watchId]);
+
+  // Keep adaptive audio element synced with <video>
+  useEffect(() => {
+    const v = videoRef.current;
+    const a = audioRef.current;
+    if (!v || !a || !directStream?.audioUrl) return;
+    const onPlay = () => { a.currentTime = v.currentTime; a.play().catch(() => {}); };
+    const onPause = () => { a.pause(); };
+    const onSeeked = () => { a.currentTime = v.currentTime; };
+    const onRate = () => { a.playbackRate = v.playbackRate; };
+    const onVol = () => { a.volume = v.volume; a.muted = v.muted; };
+    v.addEventListener('play', onPlay);
+    v.addEventListener('pause', onPause);
+    v.addEventListener('seeked', onSeeked);
+    v.addEventListener('ratechange', onRate);
+    v.addEventListener('volumechange', onVol);
+    return () => {
+      v.removeEventListener('play', onPlay);
+      v.removeEventListener('pause', onPause);
+      v.removeEventListener('seeked', onSeeked);
+      v.removeEventListener('ratechange', onRate);
+      v.removeEventListener('volumechange', onVol);
+    };
+  }, [directStream]);
+
   return (
     <div className="view-stack">
       <div className="section-head">
@@ -67,12 +131,29 @@ export default function VideoView() {
       </form>
 
       <div className="video-frame-wrap glass-card">
-        <iframe
-          title="Official Music Video"
-          src={watchId ? `https://www.youtube.com/embed/${encodeURIComponent(watchId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1&fs=1` : ''}
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
-        />
+        {directStream?.videoUrl && !useEmbedFallback ? (
+          <>
+            <video
+              ref={videoRef}
+              src={directStream.videoUrl}
+              controls
+              autoPlay
+              playsInline
+              style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
+              onError={() => setUseEmbedFallback(true)}
+            />
+            {directStream.audioUrl && (
+              <audio ref={audioRef} src={directStream.audioUrl} preload="auto" />
+            )}
+          </>
+        ) : (
+          <iframe
+            title="Official Music Video"
+            src={watchId && useEmbedFallback ? `https://www.youtube.com/embed/${encodeURIComponent(watchId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1&fs=1` : ''}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        )}
       </div>
 
       {loading && <div className="muted small">Searching official videos...</div>}

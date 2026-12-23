@@ -174,6 +174,68 @@ async function resolveFromSaavn(title, artist) {
   }
 }
 
+const videoStreamCache = new Map();
+
+async function resolveVideoFromVisionOS(videoId, maxHeight = 720) {
+  const cacheKey = `${videoId}:${maxHeight}`;
+  const cached = videoStreamCache.get(cacheKey);
+  if (cached && cached.expireAt > Date.now()) return cached.data;
+
+  const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-YouTube-Client-Name': '101',
+      'X-YouTube-Client-Version': '1.02',
+      'Origin': 'https://www.youtube.com',
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+    },
+    body: JSON.stringify({
+      videoId,
+      contentCheckOk: true,
+      racyCheckOk: true,
+      context: {
+        client: {
+          clientName: 'VISIONOS',
+          clientVersion: '1.02',
+          deviceMake: 'Apple',
+          deviceModel: 'RealityDevice17,1',
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+          osName: 'visionOS',
+          osVersion: '26.5.23O471',
+          hl: 'en',
+          gl: 'US',
+        },
+      },
+    }),
+    signal: AbortSignal.timeout(4500),
+  });
+  if (!r.ok) return null;
+  const d = await r.json();
+  const adaptive = Array.isArray(d?.streamingData?.adaptiveFormats) ? d.streamingData.adaptiveFormats : [];
+  const muxed = Array.isArray(d?.streamingData?.formats) ? d.streamingData.formats : [];
+
+  const vCandidates = adaptive
+    .filter((f) => f?.url && String(f.mimeType || '').startsWith('video/mp4') && String(f.mimeType || '').includes('avc1'))
+    .filter((f) => Number(f.height) > 0 && Number(f.height) <= maxHeight && (Number(f.height) <= 720 || !f.fps || Number(f.fps) <= 30))
+    .sort((a, b) => (Number(b.height) - Number(a.height)) || ((Number(a.fps) || 30) - (Number(b.fps) || 30)));
+  const aCandidates = adaptive
+    .filter((f) => f?.url && (String(f.mimeType || '').startsWith('audio/mp4') || String(f.mimeType || '').startsWith('audio/webm')))
+    .sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+
+  let data = null;
+  if (vCandidates[0]?.url && aCandidates[0]?.url) {
+    data = { videoUrl: vCandidates[0].url, audioUrl: aCandidates[0].url, source: 'visionos' };
+  } else {
+    const mux = muxed.filter((f) => f?.url && String(f.mimeType || '').startsWith('video/')).sort((a, b) => (Number(b.height) || 0) - (Number(a.height) || 0))[0];
+    if (mux?.url) data = { videoUrl: mux.url, audioUrl: '', source: 'visionos-muxed' };
+  }
+  if (data) {
+    videoStreamCache.set(cacheKey, { data, expireAt: Date.now() + 45 * 60 * 1000 });
+  }
+  return data;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
@@ -185,9 +247,17 @@ module.exports = async (req, res) => {
   const quality = String(req.query?.quality || 'auto').trim();
   const directUrl = String(req.query?.u || '').trim();
   const proxy = req.query?.proxy === '1';
+  const wantVideo = req.query?.video === '1';
   if (!videoId && !title && !directUrl) return res.status(400).json({ ok: false, error: 'Missing id' });
 
   try {
+    if (wantVideo && videoId) {
+      const vid = await resolveVideoFromVisionOS(videoId, 720).catch(() => null);
+      if (vid?.videoUrl) {
+        return res.status(200).json({ ok: true, ...vid });
+      }
+      return res.status(404).json({ ok: false, error: 'Direct video stream unavailable' });
+    }
     let stream = null;
     if (proxy && directUrl && /^https:\/\/[a-z0-9.-]+\.(googlevideo\.com|saavncdn\.com)\//i.test(directUrl)) {
       stream = { url: directUrl, mimeType: 'audio/mp4', source: 'direct' };

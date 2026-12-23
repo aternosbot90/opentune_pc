@@ -720,37 +720,53 @@ object YTPlayerUtils {
         val audioUrl: String? = null,
     )
 
+    private data class CachedVideoStreamEntry(
+        val stream: ResolvedVideoStream,
+        val expireAtMs: Long,
+    )
+
+    private val videoStreamCache = java.util.concurrent.ConcurrentHashMap<String, CachedVideoStreamEntry>()
+
     suspend fun resolveVideoStream(
         title: String,
         artist: String,
         fallbackVideoId: String,
-    ): ResolvedVideoStream? {
-        val candidateIds = mutableListOf<String>()
-        if (title.isNotBlank()) {
-            val queries = listOf(
-                "$title $artist official music video".trim(),
-                "$title $artist video".trim(),
-            ).distinct()
-            for (q in queries) {
-                val hits = YouTube.search(q, YouTube.SearchFilter.FILTER_VIDEO)
-                    .getOrNull()?.items?.filterIsInstance<com.arturo254.opentune.innertube.models.SongItem>().orEmpty()
-                hits.take(3).forEach { if (it.id.isNotBlank() && it.id !in candidateIds) candidateIds.add(it.id) }
-                if (candidateIds.isNotEmpty()) break
-            }
-        }
-        if (fallbackVideoId.isNotBlank() && fallbackVideoId !in candidateIds) {
-            candidateIds.add(fallbackVideoId)
+    ): ResolvedVideoStream? = kotlinx.coroutines.coroutineScope {
+        val cacheKey = "${fallbackVideoId.trim()}|${title.trim().lowercase()}|${artist.trim().lowercase()}"
+        val now = System.currentTimeMillis()
+        videoStreamCache[cacheKey]?.let { hit ->
+            if (hit.expireAtMs > now) return@coroutineScope hit.stream
         }
 
-        // Exact same client priority as Desktop stream.js (VISIONOS H.264 first, then ANDROID_VR, IOS, TV, WEB_REMIX)
+        // Run official video search and direct fallback VISIONOS fetch in parallel (matches Desktop main.js speed!)
+        val searchDeferred = kotlinx.coroutines.async {
+            val ids = mutableListOf<String>()
+            if (title.isNotBlank()) {
+                val q = "$title $artist official music video".trim()
+                val hits = YouTube.search(q, YouTube.SearchFilter.FILTER_VIDEO)
+                    .getOrNull()?.items?.filterIsInstance<com.arturo254.opentune.innertube.models.SongItem>().orEmpty()
+                hits.take(2).forEach { if (it.id.isNotBlank() && it.id !in ids) ids.add(it.id) }
+            }
+            ids
+        }
+        val fallbackRespDeferred = kotlinx.coroutines.async {
+            if (fallbackVideoId.isNotBlank()) YouTube.player(fallbackVideoId, client = VISIONOS).getOrNull() else null
+        }
+
+        val searchedIds = searchDeferred.await()
+        val candidateIds = (searchedIds + listOf(fallbackVideoId)).filter { it.isNotBlank() }.distinct()
         val clients = listOf(VISIONOS, ANDROID_VR_NO_AUTH, ANDROID_VR_1_61_48, IOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER, WEB_REMIX)
+
         for (targetId in candidateIds) {
             for (client in clients) {
-                val resp = YouTube.player(targetId, client = client).getOrNull() ?: continue
+                val resp = if (targetId == fallbackVideoId && client == VISIONOS) {
+                    fallbackRespDeferred.await()
+                } else {
+                    YouTube.player(targetId, client = client).getOrNull()
+                } ?: continue
                 if (resp.playabilityStatus.status != "OK") continue
                 val sd = resp.streamingData ?: continue
 
-                // 1. Prefer adaptive H.264 (avc1) <= 720p + audio/mp4 (matches Desktop extractVideoViaVisionOS)
                 val adaptiveVideos = sd.adaptiveFormats
                     .filter { it.mimeType.startsWith("video/mp4") && (it.height ?: 0) in 1..720 }
                     .sortedWith(
@@ -766,25 +782,28 @@ object YTPlayerUtils {
                         for (vFmt in adaptiveVideos) {
                             val vUrl = findUrlOrNull(vFmt, targetId, client)
                             if (!vUrl.isNullOrBlank()) {
-                                return ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl)
+                                val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl)
+                                videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
+                                return@coroutineScope resolved
                             }
                         }
                     }
                 }
 
-                // 2. Fallback: muxed MP4 formats (contain both video + audio)
                 val muxed = sd.formats.orEmpty()
                     .filter { it.mimeType.startsWith("video/") }
                     .sortedByDescending { it.height ?: 0 }
                 for (fmt in muxed) {
                     val url = findUrlOrNull(fmt, targetId, client)
                     if (!url.isNullOrBlank()) {
-                        return ResolvedVideoStream(videoId = targetId, videoUrl = url)
+                        val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = url)
+                        videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
+                        return@coroutineScope resolved
                     }
                 }
             }
         }
-        return null
+        null
     }
 
     fun isBotDetectionException(error: PlaybackException): Boolean {
