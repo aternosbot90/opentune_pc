@@ -219,17 +219,13 @@ internal fun CanvasArtworkPlayer(
 
     AndroidView(
         factory = { viewContext ->
-            PlayerView(viewContext).apply {
+            android.view.TextureView(viewContext).apply {
                 layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                player = exoPlayer
-                useController = false
-                this.resizeMode = resizeMode
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                exoPlayer.setVideoTextureView(this)
             }
         },
         update = { view ->
-            if (view.player !== exoPlayer) view.player = exoPlayer
-            if (view.resizeMode != resizeMode) view.resizeMode = resizeMode
+            exoPlayer.setVideoTextureView(view)
         },
         modifier = modifier.alpha(alpha),
     )

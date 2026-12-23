@@ -91,9 +91,62 @@ object AppleMusicCanvasProvider {
         cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.value }
 
         val result = searchAndFetchMotion(song, artist, album, storefront, "songs")
+            ?: fetchMotionFromItunesWeb(song, artist, album)
         cache[key] = CacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
         return result
     }
+
+    private suspend fun fetchMotionFromItunesWeb(
+        song: String,
+        artist: String,
+        album: String?,
+    ): CanvasArtwork? = runCatching {
+        val cleanArtist = artist.split(',', '&', '•').firstOrNull()?.trim().orEmpty()
+        val cleanTitle = song.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ").replace(Regex("\\s+"), " ").trim()
+        val term = listOfNotNull(
+            cleanArtist.takeIf { it.isNotBlank() },
+            (album?.takeIf { it.isNotBlank() && !it.equals("single", ignoreCase = true) } ?: cleanTitle).takeIf { it.isNotBlank() },
+        ).joinToString(" ").trim()
+        if (term.isBlank()) return@runCatching null
+
+        val searchResp = client.get("https://itunes.apple.com/search") {
+            parameter("term", term)
+            parameter("entity", "song")
+            parameter("limit", "6")
+            header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+        }
+        if (searchResp.status != HttpStatusCode.OK) return@runCatching null
+        val root = searchResp.body<JsonObject>()
+        val results = root["results"]?.jsonArray ?: return@runCatching null
+        val hit = results.firstOrNull { item ->
+            val obj = item.jsonObject
+            val url = obj["collectionViewUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            url.startsWith("https://music.apple.com/")
+        }?.jsonObject ?: return@runCatching null
+
+        val pageUrl = hit["collectionViewUrl"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+        val htmlResp = client.get(pageUrl) {
+            header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            header("Accept-Language", "en-US,en;q=0.9")
+        }
+        if (htmlResp.status != HttpStatusCode.OK) return@runCatching null
+        val html = htmlResp.body<String>()
+
+        val squareRegex = Regex("\"motion(?:DetailSquare|SquareVideo1x1)\"\\s*:\\s*\\{[^}]*\"video\"\\s*:\\s*\"(https:[^\"]+\\.m3u8[^\"]*)\"", RegexOption.IGNORE_CASE)
+        val mvodRegex = Regex("https://mvod\\.itunes\\.apple\\.com/[^\"'\\\\\\s]+\\.m3u8[^\"'\\\\\\s]*", RegexOption.IGNORE_CASE)
+        val rawUrl = (squareRegex.find(html)?.groupValues?.getOrNull(1) ?: mvodRegex.find(html)?.value)
+            ?.replace("\\u002F", "/")
+            ?.replace("\\/", "/")
+            ?: return@runCatching null
+
+        CanvasArtwork(
+            name = hit["trackName"]?.jsonPrimitive?.contentOrNull ?: song,
+            artist = hit["artistName"]?.jsonPrimitive?.contentOrNull ?: artist,
+            album = hit["collectionName"]?.jsonPrimitive?.contentOrNull ?: album,
+            animated = rawUrl,
+            videoUrl = rawUrl,
+        )
+    }.getOrNull()
 
     suspend fun getByAlbumArtist(
         album: String,

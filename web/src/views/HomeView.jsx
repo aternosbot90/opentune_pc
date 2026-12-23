@@ -147,6 +147,29 @@ export default function HomeView() {
         )}
       </div>
 
+      {/* Keep Listening (right below Hero Carousel, matching Android Home) */}
+      <div className="section-head">
+        <h2>Keep listening</h2>
+        <button type="button" className="link-btn" onClick={() => setActiveView('history')}>See all</button>
+      </div>
+      <div className="keep-listening-row">
+        {keepItems.length > 0 ? keepItems.map((t, i) => (
+          <motion.div
+            key={`kp-${t.id}`}
+            className="pick-card"
+            whileTap={{ scale: 0.96 }}
+            onClick={() => playTrack(t, keepItems, i)}
+          >
+            <div className="pick-art-wrap">
+              <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
+              <span className="pick-play-badge"><Play size={14} fill="currentColor" style={{ marginLeft: 1 }} /></span>
+            </div>
+            <div className="pick-title">{t.title}</div>
+            <div className="pick-artist">{t.artist || ''}</div>
+          </motion.div>
+        )) : <div className="muted small">Play a song to build your listening shelf.</div>}
+      </div>
+
       {/* Speed Dial */}
       <div className="section-head">
         <h2>Speed dial</h2>
@@ -168,29 +191,6 @@ export default function HomeView() {
             </div>
           </motion.div>
         )) : <div className="muted small">Loading quick tiles...</div>}
-      </div>
-
-      {/* Keep Listening */}
-      <div className="section-head">
-        <h2>Keep listening</h2>
-        <button type="button" className="link-btn" onClick={() => setActiveView('history')}>See all</button>
-      </div>
-      <div className="keep-listening-row">
-        {keepItems.length > 0 ? keepItems.map((t, i) => (
-          <motion.div
-            key={`kp-${t.id}`}
-            className="pick-card"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => playTrack(t, keepItems, i)}
-          >
-            <div className="pick-art-wrap">
-              <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
-              <span className="pick-play-badge"><Play size={14} fill="currentColor" style={{ marginLeft: 1 }} /></span>
-            </div>
-            <div className="pick-title">{t.title}</div>
-            <div className="pick-artist">{t.artist || ''}</div>
-          </motion.div>
-        )) : <div className="muted small">Play a song to build your listening shelf.</div>}
       </div>
 
       {/* Trending Now */}

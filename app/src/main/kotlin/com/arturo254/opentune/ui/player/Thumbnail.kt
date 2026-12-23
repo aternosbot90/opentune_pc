@@ -266,7 +266,7 @@ fun Thumbnail(
     val view = LocalView.current
 
     val hidePlayerThumbnail by rememberPreference(HidePlayerThumbnailKey, false)
-    val openTuneCanvasEnabled by rememberPreference(OpenTuneCanvasKey, false)
+    val openTuneCanvasEnabled by rememberPreference(OpenTuneCanvasKey, true)
     val playerDesignStyle by rememberEnumPreference(
         key = PlayerDesignStyleKey,
         defaultValue = PlayerDesignStyle.V4,
@@ -277,7 +277,7 @@ fun Thumbnail(
     )
     val (thumbnailCornerRadius, _) = rememberPreference(
         key = ThumbnailCornerRadiusKey,
-        defaultValue = 16f
+        defaultValue = 26f
     )
     val cropThumbnailToSquare by rememberPreference(CropThumbnailToSquareKey, false)
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
@@ -759,24 +759,11 @@ fun Thumbnail(
                                         Image(
                                             painter = painter,
                                             contentDescription = null,
-                                            contentScale = when {
-                                                playerDesignStyle == PlayerDesignStyle.V7 ||
-                                                        playerDesignStyle == PlayerDesignStyle.V8 -> adaptiveScale
-
-                                                shouldCropArtwork -> ContentScale.Crop
-
-                                                else -> ContentScale.Fit
-                                            },
+                                            contentScale = ContentScale.Crop,
                                             alignment = Alignment.Center,
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .let {
-                                                    if (shouldCropArtwork) {
-                                                        it.aspectRatio(1f)
-                                                    } else {
-                                                        it
-                                                    }
-                                                }
+                                                .clip(RoundedCornerShape(thumbnailCornerRadius.dp))
                                         )
                                         if (shouldAnimateCanvas &&
                                             (!primaryCanvasUrl.isNullOrBlank() ||
@@ -786,7 +773,9 @@ fun Thumbnail(
                                                 primaryUrl = primaryCanvasUrl,
                                                 fallbackUrl = fallbackCanvasUrl,
                                                 isPlaying = isPlaying,
-                                                modifier = Modifier.fillMaxSize(),
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(thumbnailCornerRadius.dp)),
                                                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                                             )
                                         }
