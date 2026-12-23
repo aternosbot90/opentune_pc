@@ -281,8 +281,8 @@ body.no-glass .ambient-bg { display: none; }
 .hero-strip::-webkit-scrollbar { display: none; }
 .hero-slide {
   position: relative;
-  flex: 0 0 74%; max-width: 280px; height: 290px;
-  border-radius: 28px; border: 1px solid rgba(255, 255, 255, 0.14);
+  flex: 0 0 68%; max-width: 260px; height: 260px;
+  border-radius: 26px; border: 1px solid rgba(255, 255, 255, 0.14);
   overflow: hidden; scroll-snap-align: start; cursor: pointer; background: #1a1214;
 }
 .hero-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -328,19 +328,18 @@ body.no-glass .ambient-bg { display: none; }
 
 /* Keep Listening */
 .keep-listening-row {
-  display: flex; gap: 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
 }
-.keep-listening-row::-webkit-scrollbar { display: none; }
-.pick-card { flex: 0 0 124px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+.pick-card { min-width: 0; display: flex; flex-direction: column; gap: 5px; cursor: pointer; }
 .pick-art-wrap {
-  position: relative; width: 124px; height: 124px; border-radius: 16px;
+  position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 16px;
   overflow: hidden; background: #1d1517; border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .pick-art-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pick-play-badge {
-  position: absolute; bottom: 8px; right: 8px;
-  width: 30px; height: 30px; border-radius: 999px;
-  background: rgba(0, 0, 0, 0.65); color: #fff;
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 34px; height: 34px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55); color: #fff;
   display: flex; align-items: center; justify-content: center;
   backdrop-filter: blur(6px);
 }

@@ -275,10 +275,11 @@ fun Thumbnail(
         key = MaxCanvasCacheSizeKey,
         defaultValue = 256,
     )
-    val (thumbnailCornerRadius, _) = rememberPreference(
+    val (rawCornerRadius, _) = rememberPreference(
         key = ThumbnailCornerRadiusKey,
         defaultValue = 26f
     )
+    val thumbnailCornerRadius = if (rawCornerRadius < 20f) 26f else rawCornerRadius
     val cropThumbnailToSquare by rememberPreference(CropThumbnailToSquareKey, false)
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
