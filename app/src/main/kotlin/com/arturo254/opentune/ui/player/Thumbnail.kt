@@ -684,9 +684,11 @@ fun Thumbnail(
                                 contentAlignment = Alignment.Center
                             ) {
 
+                                val squareSize = minOf(containerMaxWidth - (PlayerHorizontalPadding * 2), this@BoxWithConstraints.maxHeight)
                                 Box(
                                     modifier = Modifier
-                                        .size(containerMaxWidth - (PlayerHorizontalPadding * 2))
+                                        .size(squareSize)
+                                        .aspectRatio(1f)
                                         .clip(RoundedCornerShape(thumbnailCornerRadius.dp))
                                 ) {
                                     if (hidePlayerThumbnail) {

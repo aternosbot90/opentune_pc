@@ -10,6 +10,8 @@ package com.arturo254.opentune.utils
 
 import android.net.ConnectivityManager
 import androidx.media3.common.PlaybackException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import com.arturo254.opentune.constants.AudioQuality
 import com.arturo254.opentune.constants.PlayerStreamClient
 import com.arturo254.opentune.innertube.NewPipeUtils
@@ -731,7 +733,7 @@ object YTPlayerUtils {
         title: String,
         artist: String,
         fallbackVideoId: String,
-    ): ResolvedVideoStream? = kotlinx.coroutines.coroutineScope {
+    ): ResolvedVideoStream? = coroutineScope {
         val cacheKey = "${fallbackVideoId.trim()}|${title.trim().lowercase()}|${artist.trim().lowercase()}"
         val now = System.currentTimeMillis()
         videoStreamCache[cacheKey]?.let { hit ->
@@ -739,7 +741,7 @@ object YTPlayerUtils {
         }
 
         // Run official video search and direct fallback VISIONOS fetch in parallel (matches Desktop main.js speed!)
-        val searchDeferred = kotlinx.coroutines.async {
+        val searchDeferred = async {
             val ids = mutableListOf<String>()
             if (title.isNotBlank()) {
                 val q = "$title $artist official music video".trim()
@@ -749,7 +751,7 @@ object YTPlayerUtils {
             }
             ids
         }
-        val fallbackRespDeferred = kotlinx.coroutines.async {
+        val fallbackRespDeferred = async {
             if (fallbackVideoId.isNotBlank()) YouTube.player(fallbackVideoId, client = VISIONOS).getOrNull() else null
         }
 

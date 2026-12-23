@@ -142,9 +142,8 @@ object AppleMusicCanvasProvider {
         CanvasArtwork(
             name = hit["trackName"]?.jsonPrimitive?.contentOrNull ?: song,
             artist = hit["artistName"]?.jsonPrimitive?.contentOrNull ?: artist,
-            album = hit["collectionName"]?.jsonPrimitive?.contentOrNull ?: album,
+            albumName = hit["collectionName"]?.jsonPrimitive?.contentOrNull ?: album,
             animated = rawUrl,
-            videoUrl = rawUrl,
         )
     }.getOrNull()
 

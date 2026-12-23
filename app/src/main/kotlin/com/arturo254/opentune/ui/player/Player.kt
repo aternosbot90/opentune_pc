@@ -860,9 +860,8 @@ fun BottomSheetPlayer(
             } else {
                 0f
             }
-            val baseAlpha = if (frostedGlass.isBlurSupported) 0.65f else 0.88f
-            val baseColor = if (frostedGlass.isBlurSupported) Color.Black else MaterialTheme.colorScheme.surfaceContainer
-            baseColor.copy(alpha = (baseAlpha * (1f - fadeProgress)).coerceIn(0f, 1f))
+            val baseColor = if (useBlackBackground) Color.Black else MaterialTheme.colorScheme.surface
+            baseColor.copy(alpha = (1f - fadeProgress).coerceIn(0f, 1f))
         } else if (playerDesignStyle == PlayerDesignStyle.V7) {
             val progress = ((state.value - state.collapsedBound) / (state.expandedBound - state.collapsedBound))
                 .coerceIn(0f, 1f)
@@ -1869,18 +1868,26 @@ fun BottomSheetPlayer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .let {
-                            if (enableLiquidGlass) {
-                                it.frostedGlassSurface()
-                            } else {
-                                it.background(
-                                    MaterialTheme.colorScheme.surface.copy(
-                                        alpha = lyricsSheetState.progress.coerceIn(0f, 1f)
-                                    )
-                                )
-                            }
-                        }
+                        .background(
+                            (if (useBlackBackground) Color.Black else MaterialTheme.colorScheme.surface).copy(
+                                alpha = lyricsSheetState.progress.coerceIn(0f, 1f)
+                            )
+                        )
                 ) {
+                    if (enableLiquidGlass && !disableBlur) {
+                        val thumb = metadata.thumbnailUrl
+                        if (!thumb.isNullOrBlank()) {
+                            AsyncImage(
+                                model = thumb,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .cloudy(radius = 90)
+                                    .graphicsLayer { alpha = 0.42f * lyricsSheetState.progress.coerceIn(0f, 1f) },
+                            )
+                        }
+                    }
                     LyricsScreen(
                         mediaMetadata = metadata,
                         onBackClick = { lyricsSheetState.collapseSoft() },
