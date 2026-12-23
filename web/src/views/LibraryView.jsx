@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { AlertCircle, CheckCircle2, Disc3, Download, ExternalLink, HardDriveDownload, History, ListMusic, Music2, Play, RefreshCw, Shuffle, Trash2, User } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import { getTrackMenuProps } from '../lib/trackMenuProps';
 import ArtImage from '../components/ArtImage';
 import PlaylistCollage from '../components/PlaylistCollage';
 
@@ -30,6 +31,7 @@ export default function LibraryView() {
     syncError,
     playTrack,
     savePlaylist,
+    openTrackMenu,
     deletePlaylist,
     downloadTrack,
     downloadPlaylist,
@@ -320,7 +322,7 @@ export default function LibraryView() {
           {filter === 'songs' && (
             <div className="track-list">
               {combinedSongs.length > 0 ? combinedSongs.map((t, i) => (
-                <div key={t.id} className="track-row" onClick={() => playTrack(t, combinedSongs, i)}>
+                <div key={t.id} className="track-row" {...getTrackMenuProps(t, openTrackMenu)} onClick={() => playTrack(t, combinedSongs, i)}>
                   <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
                   <div className="track-info">
                     <div className="track-title">{t.title}</div>

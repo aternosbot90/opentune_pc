@@ -808,6 +808,42 @@ export function PlayerProvider({ children }) {
     toast('Playlist deleted');
   }, [toast]);
 
+  const openTrackMenu = useCallback((track, x = 0, y = 0) => {
+    if (!track?.id) return;
+    setTrackMenu({ track: normalizeTrack(track), x, y });
+  }, []);
+
+  const closeTrackMenu = useCallback(() => setTrackMenu(null), []);
+
+  const playNextInQueue = useCallback((track) => {
+    if (!track?.id) return;
+    const norm = normalizeTrack(track);
+    setQueue((prev) => {
+      if (!prev.length) {
+        setTimeout(() => playTrack(norm, [norm], 0), 0);
+        return [norm];
+      }
+      const next = [...prev];
+      const idx = Math.max(0, queueIndex + 1);
+      next.splice(idx, 0, norm);
+      return next;
+    });
+    toast(`Playing "${norm.title}" next`);
+  }, [playTrack, queueIndex, toast]);
+
+  const addToQueue = useCallback((track) => {
+    if (!track?.id) return;
+    const norm = normalizeTrack(track);
+    setQueue((prev) => {
+      if (!prev.length) {
+        setTimeout(() => playTrack(norm, [norm], 0), 0);
+        return [norm];
+      }
+      return [...prev, norm];
+    });
+    toast(`Added "${norm.title}" to queue`);
+  }, [playTrack, toast]);
+
   const clearHistory = useCallback(() => {
     setRecent([]);
     saveJson(STORAGE_KEYS.recent, []);
@@ -1367,6 +1403,7 @@ export function PlayerProvider({ children }) {
   }, [duckMusicVolume, restoreMusicVolume]);
 
   const [downloadQueue, setDownloadQueue] = useState([]);
+  const [trackMenu, setTrackMenu] = useState(null);
   const dlQueueRef = useRef([]);
   dlQueueRef.current = downloadQueue;
   const dlWorkersRef = useRef(0);
@@ -1823,6 +1860,7 @@ export function PlayerProvider({ children }) {
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
     toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
+    trackMenu, openTrackMenu, closeTrackMenu, playNextInQueue, addToQueue,
     openVideo, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
     downloadTrack: (t) => enqueueDownload(t || currentTrack),

@@ -10,6 +10,7 @@ import SettingsModal from './components/SettingsModal';
 import LoginModal from './components/LoginModal';
 import VoiceOverlay from './components/VoiceOverlay';
 import DownloadQueuePill from './components/DownloadQueuePill';
+import TrackContextMenu from './components/TrackContextMenu';
 import HomeView from './views/HomeView';
 import SearchView from './views/SearchView';
 import LibraryView from './views/LibraryView';
@@ -120,6 +121,7 @@ function AppShell() {
       <LoginModal />
       <VoiceOverlay />
       <DownloadQueuePill />
+      <TrackContextMenu />
 
       <AnimatePresence>
         {toastMsg && (

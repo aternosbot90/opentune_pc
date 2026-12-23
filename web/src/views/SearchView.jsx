@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpLeft, Download, History, Search, X } from 'lucide-react';
+import { ArrowUpLeft, Download, History, MoreVertical, Search, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { fmtTime, searchSongs } from '../lib/media';
+import { getTrackMenuProps } from '../lib/trackMenuProps';
 import ArtImage from '../components/ArtImage';
 
 const SEARCH_HIST_KEY = 'opentune_web_search_history';
@@ -17,7 +18,7 @@ function loadSearchHistory() {
 }
 
 export default function SearchView() {
-  const { currentTrack, playTrack, openVideo, downloadTrack } = usePlayer();
+  const { currentTrack, playTrack, openVideo, downloadTrack, openTrackMenu, homeFeed, liked, recent, offlineTracks } = usePlayer();
   const [query, setQuery] = useState('');
   const [type, setType] = useState('song');
   const [status, setStatus] = useState('');
@@ -76,9 +77,18 @@ export default function SearchView() {
   };
 
   const matchingHistory = history.filter((h) => !query.trim() || h.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 4);
+  const qLower = query.trim().toLowerCase();
+  const localPoolSuggestions = qLower.length >= 2
+    ? [...(recent || []), ...(liked || []), ...(offlineTracks || []), ...(homeFeed || [])]
+        .map((t) => t?.title)
+        .filter((title, i, arr) => title && arr.indexOf(title) === i && title.toLowerCase().includes(qLower))
+        .slice(0, 4)
+    : [];
+  const combinedOnline = [...suggestions, ...localPoolSuggestions];
   const mergedSuggestions = [
     ...matchingHistory.map((text) => ({ text, isHistory: true })),
-    ...suggestions
+    ...combinedOnline
+      .filter((s, i, arr) => arr.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i)
       .filter((s) => !matchingHistory.some((h) => h.toLowerCase() === s.toLowerCase()))
       .map((text) => ({ text, isHistory: false })),
   ].slice(0, 9);
@@ -164,6 +174,7 @@ export default function SearchView() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18, delay: Math.min(i * 0.02, 0.25) }}
             whileTap={{ scale: 0.985 }}
+            {...getTrackMenuProps(t, openTrackMenu)}
             onClick={() => (type === 'video' ? openVideo(t.id) : playTrack(t, results, i))}
           >
             <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
@@ -178,6 +189,14 @@ export default function SearchView() {
               onClick={(e) => { e.stopPropagation(); downloadTrack(t); }}
             >
               <Download size={18} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="More options"
+              onClick={(e) => { e.stopPropagation(); openTrackMenu(t, e.clientX, e.clientY); }}
+            >
+              <MoreVertical size={18} />
             </button>
           </motion.div>
         ))}

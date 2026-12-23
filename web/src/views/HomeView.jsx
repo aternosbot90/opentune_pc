@@ -4,6 +4,7 @@ import { Download, Play, Volume2 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { HOME_CHIPS, STORAGE_KEYS } from '../lib/constants';
 import { fmtTime } from '../lib/media';
+import { getTrackMenuProps } from '../lib/trackMenuProps';
 import ArtImage from '../components/ArtImage';
 import PlaylistCollage from '../components/PlaylistCollage';
 
@@ -23,6 +24,7 @@ export default function HomeView() {
     isPlaying,
     playTrack,
     downloadTrack,
+    openTrackMenu,
     savePlaylist,
     setActiveView,
     setActivePlaylistId,
@@ -126,6 +128,7 @@ export default function HomeView() {
               key={t.id}
               className="hero-slide"
               whileTap={{ scale: 0.97 }}
+              {...getTrackMenuProps(t, openTrackMenu)}
               onClick={() => playTrack(t, homeFeed, i)}
             >
               <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} loading="eager" />
@@ -158,6 +161,7 @@ export default function HomeView() {
             key={`kp-${t.id}`}
             className="pick-card"
             whileTap={{ scale: 0.96 }}
+            {...getTrackMenuProps(t, openTrackMenu)}
             onClick={() => playTrack(t, keepItems, i)}
           >
             <div className="pick-art-wrap">
@@ -183,6 +187,7 @@ export default function HomeView() {
             key={`sd-${t.id}`}
             className="sd-tile"
             whileTap={{ scale: 0.95 }}
+            {...getTrackMenuProps(t, openTrackMenu)}
             onClick={() => playTrack(t, sdItems, i)}
           >
             <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
@@ -204,6 +209,7 @@ export default function HomeView() {
             key={`tr-${t.id}`}
             className={`track-row ${currentTrack?.id === t.id ? 'active-track' : ''}`}
             whileTap={{ scale: 0.985 }}
+            {...getTrackMenuProps(t, openTrackMenu)}
             onClick={() => playTrack(t, trendItems, i)}
           >
             <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
