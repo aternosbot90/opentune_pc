@@ -112,8 +112,11 @@ export default function FullPlayer() {
     if (!src) return toast('No lyrics to convert');
     setHinglishLoading(true);
     try {
+      const effectiveCfg = aiConfig?.provider === 'opentune_mini'
+        ? { ...aiConfig, provider: 'pollinations', model: 'openai-fast' }
+        : aiConfig;
       const reply = await callAi(
-        aiConfig,
+        effectiveCfg,
         [
           {
             role: 'system',
@@ -123,12 +126,13 @@ export default function FullPlayer() {
         ],
         0.3
       );
-      if (reply && reply.trim()) {
-        setEditLyricsText(reply.trim());
+      const clean = String(reply || '').trim();
+      if (clean && !clean.includes('OpenTune Mini') && clean.length >= Math.min(20, src.length / 2)) {
+        setEditLyricsText(clean);
         toast('Converted to Hinglish');
         return;
       }
-      throw new Error('Empty AI reply');
+      throw new Error('Fallback to offline Hinglish');
     } catch {
       const local = devanagariToHinglish(src);
       setEditLyricsText(local);
