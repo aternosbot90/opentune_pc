@@ -3,6 +3,7 @@ export function getTrackMenuProps(track, openTrackMenu) {
   let pressTimer = null;
   let startX = 0;
   let startY = 0;
+  let didLongPress = false;
 
   return {
     onContextMenu: (e) => {
@@ -13,13 +14,16 @@ export function getTrackMenuProps(track, openTrackMenu) {
     onTouchStart: (e) => {
       const t = e.touches?.[0];
       if (!t) return;
+      didLongPress = false;
       startX = t.clientX;
       startY = t.clientY;
       clearTimeout(pressTimer);
       pressTimer = setTimeout(() => {
         pressTimer = null;
+        didLongPress = true;
+        try { navigator.vibrate?.(15); } catch {}
         openTrackMenu(track, startX, startY);
-      }, 460);
+      }, 420);
     },
     onTouchMove: (e) => {
       if (!pressTimer) return;
@@ -30,16 +34,27 @@ export function getTrackMenuProps(track, openTrackMenu) {
         pressTimer = null;
       }
     },
-    onTouchEnd: () => {
+    onTouchEnd: (e) => {
       if (pressTimer) {
         clearTimeout(pressTimer);
         pressTimer = null;
+      }
+      if (didLongPress) {
+        e.preventDefault();
       }
     },
     onTouchCancel: () => {
       if (pressTimer) {
         clearTimeout(pressTimer);
         pressTimer = null;
+      }
+      didLongPress = false;
+    },
+    onClickCapture: (e) => {
+      if (didLongPress) {
+        didLongPress = false;
+        e.preventDefault();
+        e.stopPropagation();
       }
     },
   };

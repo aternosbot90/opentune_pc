@@ -1299,3 +1299,13 @@ body[data-ui-theme="impeccable"] .modal-sheet {
   border-radius: 28px !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
+
+/* Prevent native mobile text/image callout glitch on long-press */
+.track-row,
+.pick-card,
+.hero-slide,
+.sd-tile {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

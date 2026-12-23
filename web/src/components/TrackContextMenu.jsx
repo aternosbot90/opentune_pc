@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Download,
@@ -51,10 +51,14 @@ export default function TrackContextMenu() {
 
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [newPlName, setNewPlName] = useState('');
+  const openedAtRef = useRef(0);
 
   useEffect(() => {
     setPlaylistOpen(false);
     setNewPlName('');
+    if (trackMenu?.track) {
+      openedAtRef.current = Date.now();
+    }
   }, [trackMenu?.track?.id]);
 
   useEffect(() => {
@@ -108,7 +112,10 @@ export default function TrackContextMenu() {
         zIndex: 99999,
         background: isMobile ? 'rgba(0,0,0,0.58)' : 'rgba(0,0,0,0.18)',
       }}
-      onClick={closeTrackMenu}
+      onClick={() => {
+        if (Date.now() - openedAtRef.current < 380) return;
+        closeTrackMenu();
+      }}
       onContextMenu={(e) => { e.preventDefault(); closeTrackMenu(); }}
     >
       <div
@@ -155,7 +162,10 @@ export default function TrackContextMenu() {
           </div>
           <button
             type="button"
-            onClick={closeTrackMenu}
+            onClick={() => {
+        if (Date.now() - openedAtRef.current < 380) return;
+        closeTrackMenu();
+      }}
             style={{ background: 'rgba(255,255,255,0.08)', border: 'none', color: '#fff', width: 28, height: 28, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
           >
             <X size={15} />
