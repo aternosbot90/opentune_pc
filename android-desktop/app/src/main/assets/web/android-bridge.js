@@ -93,6 +93,91 @@
     onUpdateError: () => {},
     getLocalPlaylists: () => Promise.resolve([]),
     saveLocalPlaylists: () => Promise.resolve({ ok: true }),
+    transliterateLyricsHinglish: async (rawText) => {
+      if (!rawText || typeof rawText !== 'string') return { success: false, text: rawText || '' };
+      const devaRe = /[\u0900-\u097F]/;
+      const urduRe = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+      const gurRe = /[\u0A00-\u0A7F]/;
+      const hasScript = (s) => devaRe.test(s) || urduRe.test(s) || gurRe.test(s);
+      if (!hasScript(rawText)) return { success: true, text: rawText, convertedCount: 0 };
+
+      const lines = rawText.split('\n').map((rawLine) => {
+        const m = rawLine.match(/^((?:\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]\s*)+)(.*)$/);
+        if (m) return { prefix: m[1], body: m[2], isMeta: false };
+        if (/^\[[a-z]{1,4}:.*\]$/i.test(rawLine.trim())) return { prefix: rawLine, body: '', isMeta: true };
+        return { prefix: '', body: rawLine, isMeta: false };
+      });
+
+      const targetIdx = [];
+      let sl = 'hi';
+      lines.forEach((p, idx) => {
+        if (!p.isMeta && p.body && hasScript(p.body)) {
+          if (gurRe.test(p.body)) sl = 'pa';
+          else if (urduRe.test(p.body) && !devaRe.test(p.body)) sl = 'ur';
+          targetIdx.push(idx);
+        }
+      });
+
+      const devaCons = { क:'k',ख:'kh',ग:'g',घ:'gh',ङ:'ng',च:'ch',छ:'chh',ज:'j',झ:'jh',ञ:'ny',ट:'t',ठ:'th',ड:'d',ढ:'dh',ण:'n',त:'t',थ:'th',द:'d',ध:'dh',न:'n',प:'p',फ:'ph',ब:'b',भ:'bh',म:'m',य:'y',र:'r',ल:'l',व:'v',श:'sh',ष:'sh',स:'s',ह:'h',ळ:'l',क़:'q',ख़:'kh',ग़:'gh',ज़:'z',ड़:'r',ढ़:'rh',फ़:'f' };
+      const devaVow = { अ:'a',आ:'aa',इ:'i',ई:'ee',उ:'u',ऊ:'oo',ऋ:'ri',ए:'e',ऐ:'ai',ओ:'o',औ:'au',ऑ:'o',ऍ:'e' };
+      const devaMat = { ा:'aa',ि:'i',ी:'ee',ु:'u',ू:'oo',ृ:'ri',े:'e',ै:'ai',ो:'o',ौ:'au',ॉ:'o',ॅ:'e' };
+      const offlineDeva = (s) => {
+        let out = '';
+        for (let i = 0; i < s.length; i++) {
+          const ch = s[i], nx = s[i + 1];
+          if (devaVow[ch]) out += devaVow[ch];
+          else if (devaCons[ch]) {
+            out += devaCons[ch];
+            if (nx === '्') { i++; }
+            else if (devaMat[nx]) { out += devaMat[nx]; i++; }
+            else if (nx && (devaCons[nx] || devaVow[nx])) { out += 'a'; }
+          } else if (ch === 'ं' || ch === 'ँ') out += 'n';
+          else if (ch === 'ः') out += 'h';
+          else out += ch;
+        }
+        return out;
+      };
+      const cleanLine = (s) => {
+        const t = String(s || '')
+          .replace(/[āĀ]/g, m => m === 'Ā' ? 'A' : 'a')
+          .replace(/[īĪ]/g, m => m === 'Ī' ? 'I' : 'i')
+          .replace(/[ūŪ]/g, m => m === 'Ū' ? 'U' : 'u')
+          .replace(/[śṣŚṢ]/g, m => (m === 'Ś' || m === 'Ṣ') ? 'Sh' : 'sh')
+          .replace(/[ṭṬ]/g, m => m === 'Ṭ' ? 'T' : 't')
+          .replace(/[ḍḌ]/g, m => m === 'Ḍ' ? 'D' : 'd')
+          .replace(/[ṇṅñṁṃṆṄÑṀṂ]/g, m => m === m.toUpperCase() ? 'N' : 'n')
+          .normalize('NFKD').replace(/[\u0300-\u036F]/g, '')
+          .replace(/\s+/g, ' ').trim();
+        return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+      };
+
+      for (let i = 0; i < targetIdx.length; i += 25) {
+        const batch = targetIdx.slice(i, i + 25);
+        const bodies = batch.map((idx) => lines[idx].body.replace(/<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>/g, '').trim());
+        let remote = null;
+        try {
+          const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=en&dt=rm&q=${encodeURIComponent(bodies.join('\n'))}`;
+          const resp = await fetch(url);
+          if (resp.ok) {
+            const data = await resp.json();
+            const segs = Array.isArray(data?.[0]) ? data[0] : [];
+            const joined = segs.map((s) => s?.[3] || s?.[2] || s?.[0] || '').join('');
+            const split = joined.split('\n');
+            if (split.length === bodies.length) remote = split;
+          }
+        } catch (_) {}
+        batch.forEach((lineIdx, pos) => {
+          let rom = remote?.[pos];
+          if (!rom || hasScript(rom)) rom = offlineDeva(lines[lineIdx].body);
+          lines[lineIdx].body = cleanLine(rom);
+        });
+      }
+      return {
+        success: true,
+        text: lines.map((p) => (p.isMeta ? p.prefix : `${p.prefix}${p.body}`)).join('\n'),
+        convertedCount: targetIdx.length
+      };
+    },
     minimizeWindow: () => Promise.resolve(),
     maximizeWindow: () => Promise.resolve(),
     closeWindow: () => Promise.resolve(),

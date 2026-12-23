@@ -2536,17 +2536,48 @@ function findBestPartSeconds(lines, durationSec = 0) {
   return Math.max(0, timed[start].time - 0.25);
 }
 
+let bestPartHideTimer = null;
+
+function hideBestPartButton(immediate = false) {
+  if (bestPartHideTimer) {
+    clearTimeout(bestPartHideTimer);
+    bestPartHideTimer = null;
+  }
+  const btn = document.getElementById('np-best-part-btn');
+  if (!btn) return;
+  if (immediate) {
+    btn.classList.remove('is-hiding');
+    btn.style.display = 'none';
+    return;
+  }
+  btn.classList.add('is-hiding');
+  setTimeout(() => {
+    if (btn.classList.contains('is-hiding')) {
+      btn.style.display = 'none';
+      btn.classList.remove('is-hiding');
+    }
+  }, 260);
+}
+
 function updateBestPartButton(lines) {
   const btn = document.getElementById('np-best-part-btn');
   if (!btn) return;
+  if (bestPartHideTimer) {
+    clearTimeout(bestPartHideTimer);
+    bestPartHideTimer = null;
+  }
   const dur = audio.duration || parseDurationToSeconds(state.currentTrack?.duration) || 0;
   const bestSec = findBestPartSeconds(lines, dur);
   if (bestSec === null) {
-    btn.style.display = 'none';
+    hideBestPartButton(true);
     btn.onclick = null;
     return;
   }
+  btn.classList.remove('is-hiding');
   btn.style.display = 'inline-flex';
+  bestPartHideTimer = setTimeout(() => {
+    hideBestPartButton(false);
+  }, 5000);
   btn.onclick = () => {
     const media = (typeof getActiveMedia === 'function') ? getActiveMedia() : audio;
     if (media) {
@@ -2558,6 +2589,7 @@ function updateBestPartButton(lines) {
     }
     lastRenderedSecond = -1;
     refreshVisualFrame(true);
+    hideBestPartButton(true);
     showToast(`Jumped to Best Part (${formatTime(bestSec)})`);
   };
 }
@@ -2605,8 +2637,7 @@ document.getElementById('np-video-audio')?.addEventListener('timeupdate', (e) =>
 });
 
 function renderPlainLyrics(plainText) {
-  const bpBtn = document.getElementById('np-best-part-btn');
-  if (bpBtn) bpBtn.style.display = 'none';
+  hideBestPartButton(true);
   const searchIconSvg = '<svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>';
   const headerInfo = `
     <div style="font-size: 0.76rem; color: var(--text-muted); text-align: center; margin-bottom: 14px; opacity: 0.85;">
@@ -2626,8 +2657,7 @@ function renderPlainLyrics(plainText) {
 }
 
 function renderEmptyLyrics(track) {
-  const bpBtn = document.getElementById('np-best-part-btn');
-  if (bpBtn) bpBtn.style.display = 'none';
+  hideBestPartButton(true);
   const searchIconSvg = '<svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>';
   const editIconSvg = '<svg class="btn-svg-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 000-1.41l-2.34-2.34a.996.996 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
   const emptyHtml = `

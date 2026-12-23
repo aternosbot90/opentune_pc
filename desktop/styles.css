@@ -703,6 +703,33 @@ body {
   transform: scale(1.08);
 }
 
+/* AI button: remove border/glitch appearance */
+.nav-item[data-view="ai"] {
+  border: none !important;
+  outline: none !important;
+}
+.nav-item[data-view="ai"]:active,
+.nav-item[data-view="ai"]:focus,
+.nav-item[data-view="ai"]:hover {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Animated waving AI bot icon instead of static sparkle */
+.ai-bot-svg .bot-arm-wave {
+  transform-origin: 16.5px 17px;
+  animation: aiBotWave 2.5s ease-in-out infinite;
+}
+
+@keyframes aiBotWave {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-15deg); }
+  40% { transform: rotate(12deg); }
+  60% { transform: rotate(-8deg); }
+  80% { transform: rotate(6deg); }
+}
+
 /* Sidebar User Footer */
 .sidebar-footer {
   padding: 12px 0 0;
@@ -1626,6 +1653,55 @@ body.drawer-open .track-col-album,
   gap: 6px;
   margin: 8px auto 0;
   cursor: pointer;
+  border-radius: 999px !important;
+  overflow: hidden;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  --m3e-button-extra-small-container-height: 32px;
+  --m3e-button-extra-small-shape-round: 999px;
+  --m3e-button-small-shape-round: 999px;
+  --m3e-button-container-shape: 999px;
+  --m3e-button-container-color: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #232b2d) 88%, transparent);
+  --m3e-button-label-text-color: var(--md-sys-color-on-surface, #f1f5f9);
+  --m3e-button-icon-color: var(--md-sys-color-primary, #ffb4ab);
+}
+
+#np-best-part-btn.np-best-part-pill {
+  height: 32px;
+  padding: 0 14px !important;
+  border: none !important;
+  outline: none !important;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #232b2d) 82%, transparent) !important;
+  color: var(--md-sys-color-on-surface, #f1f5f9) !important;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26) !important;
+  transition: opacity 0.25s ease, transform 0.2s ease, background-color 0.2s ease;
+  opacity: 1;
+}
+
+#np-best-part-btn.np-best-part-pill svg {
+  color: var(--md-sys-color-primary, #ffb4ab);
+  flex-shrink: 0;
+}
+
+#np-best-part-btn.np-best-part-pill:hover {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #2d373a) 95%, transparent) !important;
+  transform: translateX(-50%) scale(1.03);
+}
+
+#np-best-part-btn.np-best-part-pill.is-hiding {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .lyrics-line {
@@ -9773,8 +9849,10 @@ body.multi-select-mode .track-row .track-select-cb {
 .np-lyrics-ai-pill {
   right: 16px !important;
   bottom: 12px !important;
-  backdrop-filter: blur(10px);
-  background: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #2a2020) 82%, transparent) !important;
+  border-radius: 999px !important;
+  overflow: hidden;
+  background: transparent !important;
+  --m3e-button-container-color: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #2a2020) 82%, transparent);
   z-index: 6;
 }
 

@@ -84,6 +84,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.arturo254.opentune.LocalDatabase
 import com.arturo254.opentune.R
 import com.arturo254.opentune.db.entities.LyricsEntity
+import com.arturo254.opentune.lyrics.HinglishTransliterator
 import com.arturo254.opentune.lyrics.LyricsUtils.isTtml
 import com.arturo254.opentune.lyrics.LyricsUtils.parseLyrics
 import com.arturo254.opentune.lyrics.LyricsUtils.parseTtml
@@ -119,16 +120,96 @@ fun LyricsMenu(
     val isNetworkAvailable by viewModel.isNetworkAvailable.collectAsState()
 
     if (showEditDialog) {
-        TextFieldDialog(
+        val initialEditLyrics = lyricsProvider()?.lyrics.orEmpty()
+        var editFieldValue by remember(showEditDialog) {
+            mutableStateOf(TextFieldValue(initialEditLyrics))
+        }
+        var isConvertingHinglish by remember { mutableStateOf(false) }
+
+        DefaultDialog(
             onDismiss = { showEditDialog = false },
             icon = { Icon(painter = painterResource(R.drawable.edit), contentDescription = null) },
             title = { Text(text = mediaMetadataProvider().title) },
-            initialTextFieldValue = TextFieldValue(lyricsProvider()?.lyrics.orEmpty()),
-            singleLine = false,
-            onDone = {
-                viewModel.updateLyrics(mediaMetadataProvider(), it)
-            },
-        )
+            buttons = {
+                TextButton(onClick = { showEditDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        viewModel.updateLyrics(mediaMetadataProvider(), editFieldValue.text)
+                        showEditDialog = false
+                    }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            }
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = editFieldValue,
+                    onValueChange = { editFieldValue = it },
+                    singleLine = false,
+                    label = { Text(stringResource(R.string.lyrics)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 140.dp, max = 300.dp)
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                FilledTonalButton(
+                    enabled = !isConvertingHinglish && editFieldValue.text.isNotBlank(),
+                    onClick = {
+                        if (!HinglishTransliterator.hasIndicOrUrduScript(editFieldValue.text)) {
+                            Toast.makeText(
+                                context,
+                                "Lyrics are already in Roman / English script",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            return@FilledTonalButton
+                        }
+                        isConvertingHinglish = true
+                        coroutineScope.launch {
+                            try {
+                                val converted = HinglishTransliterator.transliterate(editFieldValue.text)
+                                editFieldValue = TextFieldValue(converted)
+                                Toast.makeText(
+                                    context,
+                                    "Converted to Hinglish — tap OK to save",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    "Hinglish conversion failed: ${e.localizedMessage ?: e}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } finally {
+                                isConvertingHinglish = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isConvertingHinglish) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Converting to Hinglish...")
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.translate),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Convert to Hinglish")
+                    }
+                }
+            }
+        }
     }
 
     val searchMediaMetadata = remember(showSearchDialog) { mediaMetadataProvider() }
@@ -618,6 +699,53 @@ fun LyricsMenu(
                         .fillMaxWidth()
                         .heightIn(min = 80.dp, max = 220.dp)
                 )
+
+                Spacer(Modifier.height(10.dp))
+
+                FilledTonalButton(
+                    enabled = !isTranslating && textFieldValue.text.isNotBlank(),
+                    onClick = {
+                        if (!HinglishTransliterator.hasIndicOrUrduScript(textFieldValue.text)) {
+                            Toast.makeText(
+                                context,
+                                "Lyrics are already in Roman / English script",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            return@FilledTonalButton
+                        }
+                        isTranslating = true
+                        val inputText = textFieldValue.text
+                        coroutineScope.launch {
+                            try {
+                                val converted = HinglishTransliterator.transliterate(inputText)
+                                viewModel.updateLyrics(mediaMetadataProvider(), converted)
+                                showTranslateDialog = false
+                                Toast.makeText(
+                                    context,
+                                    "Converted lyrics to Hinglish",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    "Hinglish conversion failed: ${e.localizedMessage ?: e}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } finally {
+                                isTranslating = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.translate),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Convert to Hinglish")
+                }
 
                 Spacer(Modifier.height(12.dp))
 
