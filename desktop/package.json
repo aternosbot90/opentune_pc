@@ -28,7 +28,8 @@
     "publish": {
       "provider": "github",
       "owner": "aternosbot90",
-      "repo": "opentune_pc"
+      "repo": "opentune_pc",
+      "releaseType": "release"
     },
     "asar": true,
     "directories": {
