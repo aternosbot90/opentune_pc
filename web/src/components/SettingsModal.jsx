@@ -33,6 +33,7 @@ import {
   SLIDER_STYLES,
   STORAGE_KEYS,
   THEMES,
+  UI_THEME_STYLES,
 } from '../lib/constants';
 import { callAi, fetchAiModels } from '../lib/ai';
 import AiBotIcon from './AiBotIcon';
@@ -459,6 +460,22 @@ export default function SettingsModal() {
                       <span>Pure Black (AMOLED)</span>
                       <input type="checkbox" className="m3-switch" checked={prefs.pureBlack} onChange={(e) => updatePref('pureBlack', e.target.checked)} />
                     </label>
+                    <div className="field-group">
+                      <span>UI Visual Style</span>
+                      <div className="style-card-grid">
+                        {UI_THEME_STYLES.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            className={`style-option ${(prefs.uiThemeStyle || 'default') === s.id ? 'active' : ''}`}
+                            onClick={() => updatePref('uiThemeStyle', s.id)}
+                          >
+                            <strong>{s.name}</strong>
+                            <span>{s.desc}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="field-group">
                       <span>Player Design Style</span>
                       <div className="style-card-grid">

@@ -10,6 +10,7 @@ export const STORAGE_KEYS = {
   installDismissed: 'opentune_web_ios_dismissed',
   speed: 'opentune_web_speed',
   playerStyle: 'opentune_web_player_style',
+  uiThemeStyle: 'opentune_web_ui_style',
   playerBg: 'opentune_web_player_bg',
   playerButtonsStyle: 'opentune_web_player_buttons_style',
   sliderStyle: 'opentune_web_slider_style',
@@ -86,6 +87,14 @@ export const PLAYER_STYLES = [
   { id: 'spotify', name: 'Spotify', desc: 'Clean' },
   { id: 'v2', name: 'V2 Pill', desc: 'Expressive' },
   { id: 'v3', name: 'V3 Minimal', desc: 'Compact' },
+];
+
+export const UI_THEME_STYLES = [
+  { id: 'default', name: 'Default', desc: 'OpenTune Expressive' },
+  { id: 'liquid-glass', name: 'Liquid Glass', desc: 'Refractive Blur' },
+  { id: 'hairline', name: 'Hairline', desc: '1px Crisp Minimal' },
+  { id: 'spectral', name: 'Spectral Glow', desc: 'Perceptual Aura' },
+  { id: 'impeccable', name: 'Impeccable', desc: 'Editorial Motion' },
 ];
 
 export const PLAYER_BGS = [

@@ -62,6 +62,8 @@ import com.arturo254.opentune.constants.LyricsScrollKey
 import com.arturo254.opentune.constants.LyricsTextPositionKey
 import com.arturo254.opentune.constants.PlayerDesignStyle
 import com.arturo254.opentune.constants.PlayerDesignStyleKey
+import com.arturo254.opentune.constants.UiDesignStyle
+import com.arturo254.opentune.constants.UiDesignStyleKey
 import com.arturo254.opentune.constants.UseNewMiniPlayerDesignKey
 import com.arturo254.opentune.constants.PlayerBackgroundStyle
 import com.arturo254.opentune.constants.PlayerBackgroundStyleKey
@@ -137,6 +139,10 @@ fun AppearanceSettings(
     val (playerDesignStyle, onPlayerDesignStyleChange) = rememberEnumPreference(
         PlayerDesignStyleKey,
         defaultValue = PlayerDesignStyle.V4
+    )
+    val (uiDesignStyle, onUiDesignStyleChange) = rememberEnumPreference(
+        UiDesignStyleKey,
+        defaultValue = UiDesignStyle.DEFAULT
     )
     val (useNewMiniPlayerDesign, onUseNewMiniPlayerDesignChange) = rememberPreference(
         UseNewMiniPlayerDesignKey,
@@ -441,6 +447,22 @@ fun AppearanceSettings(
 
         PreferenceGroupTitle(
             title = stringResource(R.string.player),
+        )
+
+        EnumListPreference(
+            title = { Text("UI Visual Style") },
+            icon = { Icon(painterResource(R.drawable.palette), null) },
+            selectedValue = uiDesignStyle,
+            onValueSelected = onUiDesignStyleChange,
+            valueText = {
+                when (it) {
+                    UiDesignStyle.DEFAULT -> "Default (Material 3)"
+                    UiDesignStyle.LIQUID_GLASS -> "Liquid Glass (Refractive Blur)"
+                    UiDesignStyle.HAIRLINE -> "Hairline Minimal (1px Crisp)"
+                    UiDesignStyle.SPECTRAL -> "Spectral Glow (Perceptual Aura)"
+                    UiDesignStyle.IMPECCABLE -> "Impeccable Editorial"
+                }
+            },
         )
 
         EnumListPreference(

@@ -9948,3 +9948,67 @@ body.multi-select-mode .track-row .track-select-cb {
   0%, 100% { transform: scale(0.94); box-shadow: 0 0 0 0 rgba(155, 114, 203, 0.55); }
   50% { transform: scale(1.08); box-shadow: 0 0 0 10px rgba(155, 114, 203, 0); }
 }
+
+/* Curated UI Visual Styles (Hairline, Spectral Glow, Impeccable) */
+body[data-ui-theme="hairline"] .track-card,
+body[data-ui-theme="hairline"] .album-card,
+body[data-ui-theme="hairline"] .settings-group,
+body[data-ui-theme="hairline"] .setting-row,
+body[data-ui-theme="hairline"] .floating-player-bar {
+  background: rgba(14, 14, 16, 0.94) !important;
+  backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+body[data-ui-theme="spectral"] {
+  background: radial-gradient(circle at 18% 12%, rgba(235, 90, 140, 0.24), transparent 46%),
+              radial-gradient(circle at 84% 24%, rgba(86, 120, 255, 0.22), transparent 48%),
+              radial-gradient(circle at 50% 88%, rgba(45, 212, 191, 0.16), transparent 52%),
+              #09090f !important;
+}
+body[data-ui-theme="spectral"] .track-card,
+body[data-ui-theme="spectral"] .album-card,
+body[data-ui-theme="spectral"] .settings-group,
+body[data-ui-theme="spectral"] .floating-player-bar {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(140, 90, 255, 0.07)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 10px 32px rgba(80, 60, 200, 0.18) !important;
+}
+
+body[data-ui-theme="impeccable"] .track-card,
+body[data-ui-theme="impeccable"] .album-card,
+body[data-ui-theme="impeccable"] .settings-group,
+body[data-ui-theme="impeccable"] .floating-player-bar {
+  background: rgba(24, 24, 28, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 24px !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease !important;
+}
+
+/* Enhanced Distinct Visual Styles */
+body[data-ui-theme="hairline"] {
+  background: #050507 !important;
+  --accent: #ffffff;
+}
+body[data-ui-theme="hairline"] .sidebar,
+body[data-ui-theme="hairline"] .top-header,
+body[data-ui-theme="hairline"] .track-card,
+body[data-ui-theme="hairline"] .album-card,
+body[data-ui-theme="hairline"] .settings-group,
+body[data-ui-theme="hairline"] .floating-player-bar {
+  background: #09090c !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+body[data-ui-theme="spectral"] .track-card,
+body[data-ui-theme="spectral"] .album-card {
+  border: 1px solid rgba(255, 77, 141, 0.35) !important;
+  box-shadow: 0 8px 28px rgba(99, 102, 241, 0.26) !important;
+}
+body[data-ui-theme="impeccable"] .track-card,
+body[data-ui-theme="impeccable"] .album-card {
+  border-radius: 28px !important;
+}

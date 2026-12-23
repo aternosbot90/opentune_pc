@@ -1188,3 +1188,114 @@ body.has-mini-player .dl-queue-wrap {
   position: fixed; width: 2px; height: 2px; bottom: 0; right: 0;
   opacity: 0.01; pointer-events: none; overflow: hidden; z-index: 0;
 }
+
+/* Curated UI Visual Styles (Liquid Glass, Hairline, Spectral Glow, Impeccable) */
+body[data-ui-theme="liquid-glass"] .glass-card,
+body[data-ui-theme="liquid-glass"] .mini-player,
+body[data-ui-theme="liquid-glass"] .bottom-nav,
+body[data-ui-theme="liquid-glass"] .modal-sheet {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 100%) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 32px rgba(0, 0, 0, 0.35) !important;
+}
+
+body[data-ui-theme="hairline"] .glass-card,
+body[data-ui-theme="hairline"] .mini-player,
+body[data-ui-theme="hairline"] .bottom-nav,
+body[data-ui-theme="hairline"] .track-row,
+body[data-ui-theme="hairline"] .pick-art-wrap,
+body[data-ui-theme="hairline"] .hero-slide {
+  background: rgba(14, 14, 16, 0.92) !important;
+  backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+body[data-ui-theme="hairline"] .mood-chip,
+body[data-ui-theme="hairline"] .pill-btn {
+  border-radius: 8px !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+body[data-ui-theme="spectral"] {
+  background: radial-gradient(circle at 18% 12%, rgba(235, 90, 140, 0.26), transparent 46%),
+              radial-gradient(circle at 84% 24%, rgba(86, 120, 255, 0.24), transparent 48%),
+              radial-gradient(circle at 50% 88%, rgba(45, 212, 191, 0.18), transparent 52%),
+              #09090f !important;
+}
+body[data-ui-theme="spectral"] .glass-card,
+body[data-ui-theme="spectral"] .mini-player,
+body[data-ui-theme="spectral"] .bottom-nav {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(140, 90, 255, 0.07)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 10px 34px rgba(80, 60, 200, 0.18) !important;
+}
+
+body[data-ui-theme="impeccable"] .view-stack {
+  gap: 20px !important;
+}
+body[data-ui-theme="impeccable"] .glass-card,
+body[data-ui-theme="impeccable"] .mini-player,
+body[data-ui-theme="impeccable"] .bottom-nav {
+  background: rgba(24, 24, 28, 0.86) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 24px !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease !important;
+}
+body[data-ui-theme="impeccable"] .section-head h2 {
+  letter-spacing: -0.025em;
+  font-weight: 800;
+}
+
+/* Enhanced Distinct Visual Styles */
+body[data-ui-theme="hairline"] {
+  background: #050507 !important;
+  --bg: #050507;
+  --accent: #ffffff;
+}
+body[data-ui-theme="hairline"] .top-bar,
+body[data-ui-theme="hairline"] .glass-card,
+body[data-ui-theme="hairline"] .mini-player,
+body[data-ui-theme="hairline"] .bottom-nav,
+body[data-ui-theme="hairline"] .track-row,
+body[data-ui-theme="hairline"] .pick-art-wrap,
+body[data-ui-theme="hairline"] .hero-slide,
+body[data-ui-theme="hairline"] .sd-tile,
+body[data-ui-theme="hairline"] .modal-sheet {
+  background: #09090c !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+body[data-ui-theme="hairline"] .primary-btn {
+  background: #ffffff !important;
+  color: #050507 !important;
+  border-radius: 6px !important;
+}
+
+body[data-ui-theme="spectral"] {
+  --accent: #ff4d8d;
+}
+body[data-ui-theme="spectral"] .hero-slide,
+body[data-ui-theme="spectral"] .pick-art-wrap,
+body[data-ui-theme="spectral"] .sd-tile {
+  border: 1px solid rgba(255, 77, 141, 0.35) !important;
+  box-shadow: 0 8px 28px rgba(99, 102, 241, 0.28) !important;
+}
+body[data-ui-theme="spectral"] .primary-btn {
+  background: linear-gradient(135deg, #ff4d8d, #6366f1) !important;
+  color: #fff !important;
+}
+
+body[data-ui-theme="impeccable"] {
+  background: #141316 !important;
+}
+body[data-ui-theme="impeccable"] .glass-card,
+body[data-ui-theme="impeccable"] .hero-slide,
+body[data-ui-theme="impeccable"] .pick-art-wrap,
+body[data-ui-theme="impeccable"] .modal-sheet {
+  border-radius: 28px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}

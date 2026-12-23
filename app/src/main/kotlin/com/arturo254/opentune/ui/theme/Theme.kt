@@ -16,10 +16,12 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -36,6 +38,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
+import com.arturo254.opentune.constants.UiDesignStyle
+import com.arturo254.opentune.constants.UiDesignStyleKey
+import com.arturo254.opentune.utils.rememberEnumPreference
 import com.kyant.m3color.hct.Hct
 import com.kyant.m3color.scheme.SchemeMonochrome
 import com.kyant.m3color.scheme.SchemeNeutral
@@ -48,6 +53,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
 import kotlin.math.min
+
+val LocalUiDesignStyle = staticCompositionLocalOf { UiDesignStyle.DEFAULT }
 
 val DefaultThemeColor = Color(0xFFED5564)
 
@@ -158,25 +165,94 @@ fun OpenTuneTheme(
             appColorScheme
         }
 
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme) {
-        if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
+    val (uiDesignStyle, _) = rememberEnumPreference(
+        UiDesignStyleKey,
+        defaultValue = UiDesignStyle.DEFAULT,
+    )
+
+    val styledBaseScheme = remember(baseColorScheme, uiDesignStyle, darkTheme) {
+        when (uiDesignStyle) {
+            UiDesignStyle.HAIRLINE -> if (darkTheme) {
+                baseColorScheme.copy(
+                    primary = Color.White,
+                    onPrimary = Color(0xFF050507),
+                    primaryContainer = Color(0xFF222228),
+                    onPrimaryContainer = Color.White,
+                    background = Color(0xFF050507),
+                    surface = Color(0xFF050507),
+                    surfaceContainer = Color(0xFF0D0D10),
+                    surfaceContainerHigh = Color(0xFF141418),
+                    outline = Color(0x44FFFFFF),
+                    outlineVariant = Color(0x28FFFFFF),
+                )
+            } else baseColorScheme
+            UiDesignStyle.SPECTRAL -> if (darkTheme) {
+                baseColorScheme.copy(
+                    primary = Color(0xFFFF4D8D),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFF3E184A),
+                    onPrimaryContainer = Color(0xFFFFD8E6),
+                    secondary = Color(0xFF6366F1),
+                    tertiary = Color(0xFF2DD4BF),
+                    background = Color(0xFF070714),
+                    surface = Color(0xFF0B0B1B),
+                    surfaceContainer = Color(0xFF15132B),
+                    surfaceContainerHigh = Color(0xFF1E1A3D),
+                )
+            } else baseColorScheme
+            UiDesignStyle.IMPECCABLE -> if (darkTheme) {
+                baseColorScheme.copy(
+                    background = Color(0xFF141316),
+                    surface = Color(0xFF141316),
+                    surfaceContainer = Color(0xFF1D1B20),
+                    surfaceContainerHigh = Color(0xFF26232B),
+                )
+            } else baseColorScheme
+            else -> baseColorScheme
+        }
+    }
+
+    val colorScheme = remember(styledBaseScheme, pureBlack, darkTheme) {
+        if (darkTheme && pureBlack) styledBaseScheme.pureBlack(true) else styledBaseScheme
     }
 
     val animatedColorScheme = updateTransition(colorScheme)
 
-    val frostedGlassTokens = remember(enableFrostedGlass, disableBlur, animatedColorScheme) {
+    val frostedGlassTokens = remember(enableFrostedGlass, uiDesignStyle, disableBlur, animatedColorScheme) {
         resolveFrostedGlassTokens(
-            isEnabled = enableFrostedGlass,
+            isEnabled = enableFrostedGlass || uiDesignStyle == UiDesignStyle.LIQUID_GLASS,
             disableBlur = disableBlur,
             fallbackColor = animatedColorScheme.surfaceContainer,
         )
     }
 
+    val styledShapes = remember(uiDesignStyle) {
+        when (uiDesignStyle) {
+            UiDesignStyle.HAIRLINE -> Shapes(
+                extraSmall = RoundedCornerShape(4.dp),
+                small = RoundedCornerShape(6.dp),
+                medium = RoundedCornerShape(8.dp),
+                large = RoundedCornerShape(10.dp),
+                extraLarge = RoundedCornerShape(12.dp),
+            )
+            UiDesignStyle.IMPECCABLE, UiDesignStyle.LIQUID_GLASS -> Shapes(
+                extraSmall = RoundedCornerShape(10.dp),
+                small = RoundedCornerShape(14.dp),
+                medium = RoundedCornerShape(22.dp),
+                large = RoundedCornerShape(28.dp),
+                extraLarge = RoundedCornerShape(32.dp),
+            )
+            else -> Shapes()
+        }
+    }
+
     CompositionLocalProvider(
         LocalFrostedGlass provides frostedGlassTokens,
+        LocalUiDesignStyle provides uiDesignStyle,
     ) {
         MaterialExpressiveTheme(
             colorScheme = animatedColorScheme,
+            shapes = styledShapes,
             typography = typography,
             motionScheme = motionScheme,
             content = content

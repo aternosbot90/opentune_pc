@@ -447,6 +447,15 @@ val PlayerCustomContrastKey = floatPreferencesKey("playerCustomContrast")
 val PlayerCustomBrightnessKey = floatPreferencesKey("playerCustomBrightness")
 
 
+val UiDesignStyleKey = stringPreferencesKey("uiDesignStyle")
+enum class UiDesignStyle {
+    DEFAULT,
+    LIQUID_GLASS,
+    HAIRLINE,
+    SPECTRAL,
+    IMPECCABLE
+}
+
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 enum class LyricsAnimationStyle {
     NONE,

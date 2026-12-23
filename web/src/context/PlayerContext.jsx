@@ -193,6 +193,7 @@ export function PlayerProvider({ children }) {
     pureBlack: localStorage.getItem(STORAGE_KEYS.pureBlack) === '1',
     customSeed: localStorage.getItem(STORAGE_KEYS.customSeed) || '#fa2d48',
     playerStyle: localStorage.getItem(STORAGE_KEYS.playerStyle) || 'v4',
+    uiThemeStyle: localStorage.getItem(STORAGE_KEYS.uiThemeStyle) || 'default',
     playerBg: localStorage.getItem(STORAGE_KEYS.playerBg) || 'glow-animated',
     playerButtonsStyle: localStorage.getItem(STORAGE_KEYS.playerButtonsStyle) || 'default',
     sliderStyle: localStorage.getItem(STORAGE_KEYS.sliderStyle) || 'wavy',
@@ -246,6 +247,7 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     const useSongMonet = prefs.dynamicTheme || prefs.theme === 'monet';
     document.body.dataset.theme = prefs.pureBlack ? 'rustle-black' : prefs.theme;
+    document.body.dataset.uiTheme = prefs.uiThemeStyle || 'default';
     document.body.dataset.playerStyle = prefs.playerStyle;
     document.body.dataset.playerBg = prefs.playerBg;
     document.body.dataset.sliderStyle = prefs.sliderStyle;
@@ -312,6 +314,7 @@ export function PlayerProvider({ children }) {
       pureBlack: STORAGE_KEYS.pureBlack,
       customSeed: STORAGE_KEYS.customSeed,
       playerStyle: STORAGE_KEYS.playerStyle,
+      uiThemeStyle: STORAGE_KEYS.uiThemeStyle,
       playerBg: STORAGE_KEYS.playerBg,
       playerButtonsStyle: STORAGE_KEYS.playerButtonsStyle,
       sliderStyle: STORAGE_KEYS.sliderStyle,
