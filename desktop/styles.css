@@ -3169,8 +3169,19 @@ m3e-form-field.sort-select-field {
 .np-bottom-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   cursor: pointer;
+  margin: 0 !important;
+  --m3e-button-small-container-height: 36px;
+  --m3e-button-small-shape-round: 999px;
+  --m3e-button-small-selected-shape-round: 999px;
+  --m3e-tonal-button-container-color: color-mix(in srgb, var(--md-sys-color-on-surface, #ffffff) 12%, transparent);
+  --m3e-tonal-button-label-text-color: var(--md-sys-color-on-surface, #ffffff);
+  --m3e-tonal-button-icon-color: var(--md-sys-color-on-surface, #ffffff);
+  --m3e-button-container-color: color-mix(in srgb, var(--md-sys-color-on-surface, #ffffff) 12%, transparent);
+  --m3e-button-label-text-color: var(--md-sys-color-on-surface, #ffffff);
+  --m3e-button-icon-color: var(--md-sys-color-on-surface, #ffffff);
 }
 
 .np-bottom-pill:hover {
@@ -7716,7 +7727,7 @@ body.is-playing #now-playing-fullscreen[data-player-design="rustle"] .np-cover-c
 #now-playing-fullscreen[data-player-design="rustle"] .np-bottom-actions {
   margin-top: 14px;
   justify-content: center;
-  gap: 24px;
+  gap: 14px;
   flex-wrap: nowrap;
 }
 #now-playing-fullscreen[data-player-design="rustle"] #np-quick-radio-btn,
@@ -7726,6 +7737,8 @@ body.is-playing #now-playing-fullscreen[data-player-design="rustle"] .np-cover-c
 #now-playing-fullscreen[data-player-design="rustle"] #np-quick-lyrics-btn { order: 1; }
 #now-playing-fullscreen[data-player-design="rustle"] #np-quick-info-btn { order: 2; }
 #now-playing-fullscreen[data-player-design="rustle"] #np-quick-queue-btn { order: 3; }
+#now-playing-fullscreen[data-player-design="rustle"] #np-btn-ask-ai { order: 4; }
+#now-playing-fullscreen[data-player-design="rustle"] #np-btn-voice-cmd { order: 5; }
 #now-playing-fullscreen[data-player-design="rustle"] .np-bottom-pill span { display: none; }
 #now-playing-fullscreen[data-player-design="rustle"] .np-bottom-pill {
   --m3e-tonal-button-container-color: rgba(255, 255, 255, .1);
