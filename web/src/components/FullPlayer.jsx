@@ -88,6 +88,10 @@ export default function FullPlayer() {
     syncInlineVideo,
     resumeAudioAt,
     setSettingsOpen,
+    setLoginOpen,
+    googleToken,
+    accountName,
+    accountAvatar,
     triggerVoiceMic,
     toast,
   } = usePlayer();
@@ -97,7 +101,9 @@ export default function FullPlayer() {
   const [vidTime, setVidTime] = useState(0);
   const [vidDuration, setVidDuration] = useState(0);
   const [vidPlaying, setVidPlaying] = useState(false);
-  const [trackMeta, setTrackMeta] = useState({ trackId: '', views: 0, likes: 0, comments: [], loadingComments: false, sort: 'top' });
+  const [trackMeta, setTrackMeta] = useState({ trackId: '', views: 0, likes: 0, comments: [], loadingComments: false, loadingMoreComments: false, hasMore: false, sort: 'top' });
+  const [commentDraft, setCommentDraft] = useState('');
+  const [postingComment, setPostingComment] = useState(false);
   const [bestPartSec, setBestPartSec] = useState(null);
   const [showBestPart, setShowBestPart] = useState(false);
   const bestPartTimerRef = useRef(null);
@@ -177,11 +183,11 @@ export default function FullPlayer() {
     setVidPlaying(false);
     if (overlay === 'video') setOverlay('none');
     if (!currentTrack?.id || String(currentTrack.id).startsWith('itunes_')) {
-      setTrackMeta({ trackId: '', views: 0, likes: 0, comments: [], loadingComments: false, sort: 'top' });
+      setTrackMeta({ trackId: '', views: 0, likes: 0, comments: [], loadingComments: false, loadingMoreComments: false, hasMore: false, sort: 'top' });
       return;
     }
     let cancelled = false;
-    setTrackMeta({ trackId: currentTrack.id, views: 0, likes: 0, comments: [], loadingComments: false, sort: 'top' });
+    setTrackMeta({ trackId: currentTrack.id, views: 0, likes: 0, comments: [], loadingComments: false, loadingMoreComments: false, hasMore: false, sort: 'top' });
     fetch(`/api/comments?id=${encodeURIComponent(currentTrack.id)}&statsOnly=1`, { signal: AbortSignal.timeout(5000) })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -205,7 +211,7 @@ export default function FullPlayer() {
     setTrackMeta((prev) => ({ ...prev, sort: sortOrder, loadingComments: true }));
     try {
       const r = await fetch(`/api/comments?id=${encodeURIComponent(tid)}&sort=${encodeURIComponent(sortOrder)}`, {
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(10000),
       });
       const d = r.ok ? await r.json() : null;
       setTrackMeta((prev) => (
@@ -215,12 +221,96 @@ export default function FullPlayer() {
               views: d?.views || prev.views,
               likes: d?.likes || prev.likes,
               comments: Array.isArray(d?.comments) ? d.comments : [],
+              hasMore: Boolean(d?.hasMore),
               loadingComments: false,
             }
           : prev
       ));
     } catch {
       setTrackMeta((prev) => ({ ...prev, loadingComments: false }));
+    }
+  };
+
+  const loadMoreComments = async () => {
+    if (!currentTrack?.id || trackMeta.loadingMoreComments || !trackMeta.hasMore) return;
+    const tid = currentTrack.id;
+    setTrackMeta((prev) => ({ ...prev, loadingMoreComments: true }));
+    try {
+      const r = await fetch(`/api/comments?id=${encodeURIComponent(tid)}&sort=${encodeURIComponent(trackMeta.sort)}&more=1`, {
+        signal: AbortSignal.timeout(9000),
+      });
+      const d = r.ok ? await r.json() : null;
+      setTrackMeta((prev) => {
+        if (prev.trackId !== tid) return prev;
+        const extra = Array.isArray(d?.comments) ? d.comments : [];
+        const seen = new Set(prev.comments.map((c) => c.id));
+        const merged = [...prev.comments, ...extra.filter((c) => !seen.has(c.id))];
+        return {
+          ...prev,
+          comments: merged,
+          hasMore: Boolean(d?.hasMore),
+          loadingMoreComments: false,
+        };
+      });
+    } catch {
+      setTrackMeta((prev) => ({ ...prev, loadingMoreComments: false }));
+    }
+  };
+
+  const postComment = async (e) => {
+    e.preventDefault();
+    const text = commentDraft.trim();
+    if (!text || !currentTrack?.id || postingComment) return;
+    if (!googleToken) {
+      setLoginOpen(true);
+      return;
+    }
+    setPostingComment(true);
+    try {
+      const r = await fetch(
+        `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&access_token=${encodeURIComponent(googleToken)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            snippet: {
+              videoId: currentTrack.id,
+              topLevelComment: {
+                snippet: { textOriginal: text },
+              },
+            },
+          }),
+        }
+      );
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d?.id) {
+        const msg = d?.error?.message || `HTTP ${r.status}`;
+        if (r.status === 401 || r.status === 403 || /permission|scope|insufficient/i.test(msg)) {
+          toast('Reconnect Google to grant YouTube comment permission');
+          setLoginOpen(true);
+        } else {
+          toast(`Could not post comment: ${msg}`);
+        }
+        return;
+      }
+      const sn = d?.snippet?.topLevelComment?.snippet || {};
+      const newItem = {
+        id: d.id,
+        author: sn.authorDisplayName || accountName || 'You',
+        authorAvatar: sn.authorProfileImageUrl || accountAvatar || '',
+        text: sn.textOriginal || text,
+        publishedTime: 'Just now',
+        likeCount: '0',
+        isPinned: false,
+        isHearted: false,
+      };
+      setTrackMeta((prev) => ({ ...prev, comments: [newItem, ...prev.comments] }));
+      setCommentDraft('');
+      toast('Comment posted to YouTube!');
+    } catch (err) {
+      toast(`Comment failed: ${err.message}`);
+    } finally {
+      setPostingComment(false);
     }
   };
 
@@ -923,37 +1013,83 @@ export default function FullPlayer() {
                         </div>
                       </div>
                       <div className="np-queue-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {googleToken ? (
+                          <form
+                            onSubmit={postComment}
+                            style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+                          >
+                            <input
+                              type="text"
+                              className="text-input"
+                              placeholder={`Comment as ${accountName || 'You'}...`}
+                              value={commentDraft}
+                              onChange={(e) => setCommentDraft(e.target.value)}
+                              maxLength={1000}
+                              style={{ flex: 1, minWidth: 0 }}
+                            />
+                            <button
+                              type="submit"
+                              className="primary-btn compact"
+                              disabled={!commentDraft.trim() || postingComment}
+                            >
+                              {postingComment ? 'Posting...' : 'Post'}
+                            </button>
+                          </form>
+                        ) : (
+                          <div
+                            className="glass-card"
+                            style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                          >
+                            <span className="muted small">Sign in with Google to post comments</span>
+                            <button type="button" className="pill-btn compact-pill" onClick={() => setLoginOpen(true)}>
+                              Sign in
+                            </button>
+                          </div>
+                        )}
                         {trackMeta.loadingComments ? (
                           <div className="muted small">Loading comments...</div>
                         ) : trackMeta.comments.length > 0 ? (
-                          trackMeta.comments.map((c, idx) => (
-                            <div
-                              key={`${c.id}-${idx}`}
-                              className="glass-card"
-                              style={{ padding: '10px 12px', display: 'flex', gap: 10, alignItems: 'flex-start' }}
-                            >
-                              <img
-                                src={c.authorAvatar || '/icon.png'}
-                                alt=""
-                                style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                              />
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: '0.78rem' }}>
-                                  <strong style={{ color: 'var(--text-primary)' }}>{c.author}</strong>
-                                  {c.publishedTime && <span className="muted">{c.publishedTime}</span>}
-                                  {c.isPinned && <span className="lyrics-provider-badge">Pinned</span>}
-                                </div>
-                                <div style={{ fontSize: '0.84rem', marginTop: 3, lineHeight: 1.4, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                                  {c.text}
-                                </div>
-                                {c.likeCount && c.likeCount !== '0' && (
-                                  <div className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', marginTop: 5 }}>
-                                    <ThumbsUp size={11} /> {c.likeCount}
+                          <>
+                            {trackMeta.comments.map((c, idx) => (
+                              <div
+                                key={`${c.id}-${idx}`}
+                                className="glass-card"
+                                style={{ padding: '10px 12px', display: 'flex', gap: 10, alignItems: 'flex-start' }}
+                              >
+                                <img
+                                  src={c.authorAvatar || '/icon.png'}
+                                  alt=""
+                                  style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                                />
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: '0.78rem' }}>
+                                    <strong style={{ color: 'var(--text-primary)' }}>{c.author}</strong>
+                                    {c.publishedTime && <span className="muted">{c.publishedTime}</span>}
+                                    {c.isPinned && <span className="lyrics-provider-badge">Pinned</span>}
                                   </div>
-                                )}
+                                  <div style={{ fontSize: '0.84rem', marginTop: 3, lineHeight: 1.4, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                                    {c.text}
+                                  </div>
+                                  {c.likeCount && c.likeCount !== '0' && (
+                                    <div className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', marginTop: 5 }}>
+                                      <ThumbsUp size={11} /> {c.likeCount}
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          ))
+                            ))}
+                            {trackMeta.hasMore && (
+                              <button
+                                type="button"
+                                className="pill-btn"
+                                style={{ alignSelf: 'center', marginTop: 4 }}
+                                disabled={trackMeta.loadingMoreComments}
+                                onClick={loadMoreComments}
+                              >
+                                {trackMeta.loadingMoreComments ? 'Loading more...' : 'Load more comments'}
+                              </button>
+                            )}
+                          </>
                         ) : (
                           <div className="muted small">No comments available for this track.</div>
                         )}

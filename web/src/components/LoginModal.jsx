@@ -64,7 +64,7 @@ export default function LoginModal() {
       client_id: cid,
       redirect_uri: redirectUri,
       response_type: 'token',
-      scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
+      scope: 'openid profile email https://www.googleapis.com/auth/youtube.force-ssl',
       prompt: 'select_account',
       include_granted_scopes: 'true',
     });
@@ -80,7 +80,7 @@ export default function LoginModal() {
         if (cancelled || !cid || !window.google?.accounts?.oauth2) return;
         tokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
           client_id: cid,
-          scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
+          scope: 'openid profile email https://www.googleapis.com/auth/youtube.force-ssl',
           callback: async (resp) => {
             setLoading(false);
             if (resp?.access_token) {
@@ -128,7 +128,7 @@ export default function LoginModal() {
       try {
         const tc = window.google.accounts.oauth2.initTokenClient({
           client_id: cid,
-          scope: 'openid profile email https://www.googleapis.com/auth/youtube.readonly',
+          scope: 'openid profile email https://www.googleapis.com/auth/youtube.force-ssl',
           callback: async (resp) => {
             setLoading(false);
             if (resp?.access_token) {
