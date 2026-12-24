@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowUpLeft, Download, History, MoreVertical, Search, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { fmtTime, searchSongs } from '../lib/media';
+import { fmtTime, searchSongsPaged } from '../lib/media';
 import { getTrackMenuProps } from '../lib/trackMenuProps';
 import ArtImage from '../components/ArtImage';
 
@@ -35,6 +35,9 @@ export default function SearchView() {
   const [type, setType] = useState('all');
   const [status, setStatus] = useState('');
   const [results, setResults] = useState([]);
+  const [continuation, setContinuation] = useState('');
+  const [activeQuery, setActiveQuery] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [topResults, setTopResults] = useState([]);
   const [showSuggest, setShowSuggest] = useState(false);
@@ -74,24 +77,66 @@ export default function SearchView() {
     const q = String(qStr || '').trim();
     if (!q) return;
     setQuery(q);
+    setActiveQuery(q);
     setShowSuggest(false);
     setLoading(true);
     setStatus('');
+    setContinuation('');
     setHistory((prev) => {
       const next = [q, ...prev.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 12);
       localStorage.setItem(SEARCH_HIST_KEY, JSON.stringify(next));
       return next;
     });
     try {
-      const items = await searchSongs(q, searchType);
-      setResults(items);
-      setStatus(`${items.length} results for "${q}"`);
+      const res = await searchSongsPaged(q, searchType);
+      let nextItems = Array.isArray(res?.items) ? res.items : [];
+      const nextCont = res?.continuation || '';
+
+      // Guarantee any Top Result shown in the live suggestion box for this query also appears in All
+      if (searchType === 'all' && topResults.length > 0 && q.toLowerCase().includes(query.trim().toLowerCase())) {
+        const existingIds = new Set(nextItems.map((it) => it.id));
+        const missingTop = topResults
+          .filter((tr) => tr?.id && !existingIds.has(tr.id))
+          .map((tr) => ({ ...tr, isTopResult: true }));
+        if (missingTop.length > 0) {
+          nextItems = [...missingTop, ...nextItems];
+        }
+      }
+
+      setResults(nextItems);
+      setContinuation(nextCont);
+      setStatus(`${nextItems.length}${nextCont ? '+' : ''} results for "${q}"`);
     } catch (e) {
       setResults([]);
+      setContinuation('');
       setStatus(`Search failed: ${e.message}`);
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadMore = async () => {
+    if (!continuation || !activeQuery || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await searchSongsPaged(activeQuery, type, { continuation });
+      const more = Array.isArray(res?.items) ? res.items : [];
+      const nextCont = res?.continuation || '';
+      setResults((prev) => {
+        const seen = new Set(prev.map((x) => `${x.itemType || 'song'}:${x.id}`));
+        const uniqueMore = more.filter((x) => {
+          const k = `${x.itemType || 'song'}:${x.id}`;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+        const combined = [...prev, ...uniqueMore];
+        setStatus(`${combined.length}${nextCont ? '+' : ''} results for "${activeQuery}"`);
+        return combined;
+      });
+      setContinuation(nextCont);
+    } catch {}
+    setLoadingMore(false);
   };
 
   const matchingHistory = history.filter((h) => !query.trim() || h.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 4);
@@ -132,7 +177,7 @@ export default function SearchView() {
             type="button"
             className="icon-btn tiny"
             aria-label="Clear search"
-            onClick={() => { setQuery(''); setResults([]); setSuggestions([]); setTopResults([]); setStatus(''); setShowSuggest(true); inputRef.current?.focus(); }}
+            onClick={() => { setQuery(''); setActiveQuery(''); setResults([]); setContinuation(''); setSuggestions([]); setTopResults([]); setStatus(''); setShowSuggest(true); inputRef.current?.focus(); }}
           >
             <X size={16} />
           </button>
@@ -348,12 +393,12 @@ export default function SearchView() {
         </div>
       )}
 
-      <div className="track-list">
-        {results.map((t, i) => {
+      {(() => {
+        const playableTracks = results.filter((x) => !x.itemType || x.itemType === 'song');
+        const renderRow = (t, i) => {
           const kind = t.itemType || (type === 'video' ? 'video' : 'song');
           const isCollection = kind === 'album' || kind === 'playlist';
           const isArtist = kind === 'artist';
-          const playableTracks = results.filter((x) => !x.itemType || x.itemType === 'song');
           const playIdx = Math.max(0, playableTracks.findIndex((x) => x.id === t.id));
           return (
             <motion.div
@@ -361,7 +406,7 @@ export default function SearchView() {
               className={`track-row ${currentTrack?.id === t.id ? 'active-track' : ''}`}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18, delay: Math.min(i * 0.02, 0.25) }}
+              transition={{ duration: 0.18, delay: Math.min(i * 0.015, 0.22) }}
               whileTap={{ scale: 0.985 }}
               {...(!isArtist && !isCollection ? getTrackMenuProps(t, openTrackMenu) : {})}
               onClick={() => {
@@ -380,6 +425,7 @@ export default function SearchView() {
               <div className="track-info">
                 <div className="track-title">{t.title}</div>
                 <div className="track-sub">
+                  {t.isTopResult ? 'Top Result • ' : ''}
                   {t.artist || (isArtist ? 'Artist' : isCollection ? (kind === 'album' ? 'Album' : 'Playlist') : '')}
                   {t.duration ? ` • ${fmtTime(t.duration)}` : ''}
                 </div>
@@ -406,8 +452,69 @@ export default function SearchView() {
               )}
             </motion.div>
           );
-        })}
-      </div>
+        };
+
+        if (type === 'all' && results.length > 0) {
+          const topItems = results.filter((r) => r.isTopResult);
+          const rest = results.filter((r) => !r.isTopResult);
+          const sections = [
+            { key: 'top', label: 'Top Result', tab: null, items: topItems },
+            { key: 'song', label: 'Songs', tab: 'song', items: rest.filter((r) => !r.itemType || r.itemType === 'song') },
+            { key: 'video', label: 'Videos', tab: 'video', items: rest.filter((r) => r.itemType === 'video') },
+            { key: 'album', label: 'Albums', tab: 'album', items: rest.filter((r) => r.itemType === 'album') },
+            { key: 'artist', label: 'Artists', tab: 'artist', items: rest.filter((r) => r.itemType === 'artist') },
+            { key: 'playlist', label: 'Playlists', tab: 'playlist', items: rest.filter((r) => r.itemType === 'playlist') },
+          ].filter((s) => s.items.length > 0);
+
+          return (
+            <div className="view-stack" style={{ gap: 16 }}>
+              {sections.map((sec) => (
+                <div key={sec.key} className="stack" style={{ gap: 6 }}>
+                  <div className="section-head">
+                    <h3>
+                      {sec.label}{' '}
+                      <span className="muted" style={{ fontSize: '0.82rem', fontWeight: 500 }}>
+                        ({sec.items.length})
+                      </span>
+                    </h3>
+                    {sec.tab && (
+                      <button
+                        type="button"
+                        className="pill-btn compact-pill"
+                        onClick={() => { setType(sec.tab); runSearch(activeQuery || query, sec.tab); }}
+                      >
+                        See all
+                      </button>
+                    )}
+                  </div>
+                  <div className="track-list">
+                    {sec.items.map((t, i) => renderRow(t, i))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        return (
+          <div className="track-list">
+            {results.map((t, i) => renderRow(t, i))}
+          </div>
+        );
+      })()}
+
+      {!loading && continuation && (
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0 24px' }}>
+          <button
+            type="button"
+            className="pill-btn"
+            disabled={loadingMore}
+            onClick={loadMore}
+          >
+            {loadingMore ? 'Loading more...' : 'Load more results'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

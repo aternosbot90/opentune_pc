@@ -53,6 +53,70 @@ function extractYtmItems(json) {
       for (const item of node) walk(item);
       return;
     }
+    const card = node.musicCardShelfRenderer;
+    if (card) {
+      const videoId =
+        card?.onTap?.watchEndpoint?.videoId ||
+        (Array.isArray(card?.buttons)
+          ? card.buttons.map((b) => b?.buttonRenderer?.navigationEndpoint?.watchEndpoint?.videoId).find(Boolean)
+          : '') ||
+        '';
+      const browseEp =
+        card?.onTap?.browseEndpoint ||
+        card?.title?.runs?.[0]?.navigationEndpoint?.browseEndpoint;
+      const browseId = browseEp?.browseId || '';
+      const pageType = browseEp?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '';
+      const title = getRunsText(card?.title?.runs);
+      const subRuns = card?.subtitle?.runs || [];
+      const subFull = getRunsText(subRuns);
+      const subParts = subFull.split('•').map((s) => s.trim()).filter(Boolean);
+      const artistRun = subRuns.find((r) => r?.navigationEndpoint?.browseEndpoint?.browseId?.startsWith('UC'));
+      const artistId = artistRun?.navigationEndpoint?.browseEndpoint?.browseId || '';
+      const durPart = subParts.find((p) => /^\d+:\d{2}(:\d{2})?$/.test(p)) || '';
+      const typeLabel = subParts[0]?.toLowerCase() || '';
+      const artist = ['song', 'video', 'album', 'playlist', 'ep', 'single'].includes(typeLabel)
+        ? (subParts[1] || subFull)
+        : typeLabel === 'artist'
+          ? subFull
+          : (subParts[0] || subFull);
+      const thumbnail = getBestThumb(card?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails);
+
+      if (videoId && title && !seen.has(`v:${videoId}`)) {
+        seen.add(`v:${videoId}`);
+        out.push({
+          id: videoId,
+          itemType: typeLabel === 'video' ? 'video' : 'song',
+          isTopResult: true,
+          title,
+          artist,
+          artistId,
+          durationText: durPart,
+          duration: parseDurationText(durPart),
+          thumbnail,
+        });
+      } else if (browseId && title && !seen.has(`b:${browseId}`)) {
+        seen.add(`b:${browseId}`);
+        const itemType = inferBrowseType(browseId, pageType, subFull);
+        out.push({
+          id: browseId,
+          browseId,
+          itemType,
+          isTopResult: true,
+          title,
+          artist: subFull,
+          artistId: itemType === 'artist' ? browseId : artistId,
+          durationText: '',
+          duration: 0,
+          thumbnail,
+        });
+      }
+
+      if (Array.isArray(card.contents)) {
+        walk(card.contents);
+      }
+      return;
+    }
+
     const resp = node.musicResponsiveListItemRenderer;
     if (resp) {
       const videoId =
@@ -239,16 +303,31 @@ async function browseYtm(browseId, hl = 'en', gl = 'IN') {
   return { title, subtitle, thumbnail, items };
 }
 
-async function searchYtmInnerTube(q, type, hl, gl) {
-  const params = YTM_SEARCH_PARAMS[type];
-  const body = {
-    context: {
-      client: { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00', hl, gl },
-    },
-    query: q,
-  };
-  if (params) body.params = params;
-  const r = await fetch(INNERTUBE_YTM_URL, {
+function extractYtmContinuation(json) {
+  const contShelf =
+    json?.continuationContents?.musicShelfContinuation?.continuations?.[0]?.nextContinuationData?.continuation ||
+    json?.continuationContents?.sectionListContinuation?.continuations?.[0]?.nextContinuationData?.continuation;
+  if (contShelf) return contShelf;
+
+  const tabs = json?.contents?.tabbedSearchResultsRenderer?.tabs || [];
+  const activeTab = tabs.find((t) => t?.tabRenderer?.selected) || tabs[0];
+  const sec = activeTab?.tabRenderer?.content?.sectionListRenderer;
+  const secCont = sec?.continuations?.[0]?.nextContinuationData?.continuation;
+  if (secCont) return secCont;
+
+  const contents = Array.isArray(sec?.contents) ? sec.contents : [];
+  for (const item of contents) {
+    const c = item?.musicShelfRenderer?.continuations?.[0]?.nextContinuationData?.continuation;
+    if (c) return c;
+  }
+  return '';
+}
+
+async function fetchYtmSearchPage(body, continuation = '') {
+  const url = continuation
+    ? `${INNERTUBE_YTM_URL}&ctoken=${encodeURIComponent(continuation)}&continuation=${encodeURIComponent(continuation)}`
+    : INNERTUBE_YTM_URL;
+  const r = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -261,7 +340,43 @@ async function searchYtmInnerTube(q, type, hl, gl) {
   });
   if (!r.ok) throw new Error(`YTM HTTP ${r.status}`);
   const data = await r.json();
-  return extractYtmItems(data);
+  return {
+    items: extractYtmItems(data),
+    continuation: extractYtmContinuation(data),
+  };
+}
+
+async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
+  const context = {
+    client: { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00', hl, gl },
+  };
+  if (continuation) {
+    return fetchYtmSearchPage({ context }, continuation);
+  }
+  const params = YTM_SEARCH_PARAMS[type];
+  const body = { context, query: q };
+  if (params) body.params = params;
+  const page1 = await fetchYtmSearchPage(body);
+  let allItems = page1.items;
+  let nextCont = page1.continuation;
+
+  // Automatically fetch one extra continuation page so initial results are ~40 instead of capped at 20
+  if (nextCont && allItems.length > 0 && allItems.length < 40) {
+    try {
+      const page2 = await fetchYtmSearchPage({ context }, nextCont);
+      const seenIds = new Set(allItems.map((it) => `${it.itemType || 'song'}:${it.id}`));
+      for (const it of page2.items) {
+        const key = `${it.itemType || 'song'}:${it.id}`;
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          allItems.push(it);
+        }
+      }
+      nextCont = page2.continuation || '';
+    } catch {}
+  }
+
+  return { items: allItems, continuation: nextCont };
 }
 
 async function searchYtWebInnerTube(q, hl, gl) {
@@ -375,7 +490,7 @@ module.exports = async (req, res) => {
       let fallbackTitle = artistNameParam;
       if (!targetBrowseId && artistNameParam) {
         const cleanArt = artistNameParam.split(/,|&|•|\bfeat\.?\b|\bft\.?\b/i)[0].trim() || artistNameParam;
-        const artHits = await searchYtmInnerTube(cleanArt, 'artist', hl, gl).catch(() => []);
+        const artHits = (await searchYtmInnerTube(cleanArt, 'artist', hl, gl).catch(() => ({ items: [] }))).items || [];
         const firstArt = artHits.find((x) => x.itemType === 'artist' && x.browseId);
         if (firstArt) {
           targetBrowseId = firstArt.browseId;
@@ -398,7 +513,7 @@ module.exports = async (req, res) => {
           related,
         });
       }
-      const songHits = await searchYtmInnerTube(fallbackTitle, 'song', hl, gl).catch(() => []);
+      const songHits = (await searchYtmInnerTube(fallbackTitle, 'song', hl, gl).catch(() => ({ items: [] }))).items || [];
       return res.status(200).json({
         ok: songHits.length > 0,
         browseId: '',
@@ -513,7 +628,7 @@ module.exports = async (req, res) => {
 
     if (topResults.length === 0 && q.length >= 2) {
       try {
-        topResults = (await searchYtmInnerTube(q, 'song', hl, gl)).slice(0, 4);
+        topResults = ((await searchYtmInnerTube(q, 'song', hl, gl)).items || []).slice(0, 4);
       } catch {}
     }
 
@@ -522,6 +637,21 @@ module.exports = async (req, res) => {
       suggestions: suggestions.slice(0, 8),
       topResults: topResults.slice(0, 5),
     });
+  }
+
+  const continuation = String(req.query?.continuation || '').trim();
+  if (continuation) {
+    try {
+      const page = await searchYtmInnerTube(q, type, hl, gl, continuation);
+      return res.status(200).json({
+        ok: true,
+        source: 'ytmusic',
+        items: page.items || [],
+        continuation: page.continuation || '',
+      });
+    } catch (err) {
+      return res.status(200).json({ ok: false, source: 'ytmusic', items: [], continuation: '', error: err.message });
+    }
   }
 
   const isCollectionOrArtist = ['album', 'artist', 'playlist', 'community_playlist'].includes(type);
@@ -538,14 +668,16 @@ module.exports = async (req, res) => {
   let lastErr = '';
   for (const step of steps) {
     try {
-      const items = (await step.fn()).slice(0, 20);
+      const raw = await step.fn();
+      const items = Array.isArray(raw) ? raw : (raw?.items || []);
+      const nextCont = Array.isArray(raw) ? '' : (raw?.continuation || '');
       if (items.length > 0) {
-        return res.status(200).json({ ok: true, source: step.name, items });
+        return res.status(200).json({ ok: true, source: step.name, items, continuation: nextCont });
       }
     } catch (err) {
       lastErr = err.message;
     }
   }
 
-  return res.status(200).json({ ok: false, source: 'none', items: [], error: lastErr || 'No results' });
+  return res.status(200).json({ ok: false, source: 'none', items: [], continuation: '', error: lastErr || 'No results' });
 };

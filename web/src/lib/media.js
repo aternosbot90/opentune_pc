@@ -144,25 +144,35 @@ export async function pipedFetch(path) {
   throw lastErr || new Error('Music API unreachable');
 }
 
-export async function searchSongs(query, type = 'song', opts = {}) {
+export async function searchSongsPaged(query, type = 'song', opts = {}) {
   const q = String(query || '').trim();
-  if (!q) return [];
+  if (!q) return { items: [], continuation: '', source: '' };
   const rawType = String(type || 'song').toLowerCase();
   const normType = rawType === 'videos' ? 'video' : rawType;
   const gl = opts.gl || 'IN';
   const hl = opts.hl || 'en';
+  const continuation = opts.continuation ? String(opts.continuation) : '';
 
   try {
-    const apiRes = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${normType}&gl=${encodeURIComponent(gl)}&hl=${encodeURIComponent(hl)}`, {
+    const contParam = continuation ? `&continuation=${encodeURIComponent(continuation)}` : '';
+    const apiRes = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${normType}&gl=${encodeURIComponent(gl)}&hl=${encodeURIComponent(hl)}${contParam}`, {
       signal: AbortSignal.timeout(10000),
     });
     if (apiRes.ok) {
       const apiData = await apiRes.json();
-      if (apiData?.ok && Array.isArray(apiData.items) && apiData.items.length > 0) {
-        return apiData.items.map(normalizeTrack);
+      if (apiData?.ok && Array.isArray(apiData.items) && (apiData.items.length > 0 || continuation)) {
+        return {
+          items: apiData.items.map(normalizeTrack),
+          continuation: apiData.continuation || '',
+          source: apiData.source || 'ytmusic',
+        };
       }
     }
   } catch {}
+
+  if (continuation) {
+    return { items: [], continuation: '', source: '' };
+  }
 
   try {
     const data = await pipedFetch(`/search?q=${encodeURIComponent(q)}&filter=${normType === 'video' ? 'videos' : 'music_songs'}`);
@@ -181,7 +191,7 @@ export async function searchSongs(query, type = 'song', opts = {}) {
         });
       })
       .filter((t) => t?.id);
-    if (mapped.length > 0) return mapped;
+    if (mapped.length > 0) return { items: mapped, continuation: '', source: 'piped' };
   } catch {}
 
   // Never fall back to 30-second iTunes previews — try Invidious full tracks instead
@@ -194,23 +204,31 @@ export async function searchSongs(query, type = 'song', opts = {}) {
       if (!r.ok) continue;
       const arr = await r.json();
       if (Array.isArray(arr) && arr.length) {
-        return arr
-          .filter((v) => v && v.videoId)
-          .slice(0, 18)
-          .map((v) =>
-            normalizeTrack({
-              id: v.videoId,
-              title: v.title || 'Unknown',
-              artist: v.author || '',
-              duration: v.lengthSeconds || 0,
-              thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hq720.jpg`,
-            })
-          );
+        return {
+          items: arr
+            .filter((v) => v && v.videoId)
+            .map((v) =>
+              normalizeTrack({
+                id: v.videoId,
+                title: v.title || 'Unknown',
+                artist: v.author || '',
+                duration: v.lengthSeconds || 0,
+                thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hq720.jpg`,
+              })
+            ),
+          continuation: '',
+          source: 'invidious',
+        };
       }
     } catch {}
   }
 
   throw new Error('Could not reach music search servers');
+}
+
+export async function searchSongs(query, type = 'song', opts = {}) {
+  const res = await searchSongsPaged(query, type, opts);
+  return res.items;
 }
 
 function saavnMatches(reqTitle, reqArtist, candidateTitle, candidateArtists) {
