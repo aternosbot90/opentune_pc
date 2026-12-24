@@ -64,7 +64,8 @@ export default function CreatePlaylistModal() {
     <AnimatePresence>
       {open && (
         <motion.div
-          className="modal-backdrop"
+          className="sheet-backdrop"
+          style={{ alignItems: 'center', padding: 16 }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -74,14 +75,14 @@ export default function CreatePlaylistModal() {
           }}
         >
           <motion.div
-            className="modal-card modal-sm"
+            className="login-dialog"
             initial={{ opacity: 0, scale: 0.94, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 10 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
+            <div className="sheet-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <ListPlus size={19} />
                 <h3>New Playlist</h3>
@@ -97,7 +98,7 @@ export default function CreatePlaylistModal() {
               </button>
             </div>
 
-            <form className="modal-body stack" style={{ gap: 14 }} onSubmit={handleSubmit}>
+            <form className="stack" style={{ gap: 14 }} onSubmit={handleSubmit}>
               <label className="field-group">
                 <span>Playlist Name</span>
                 <input
