@@ -32,13 +32,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -609,20 +614,22 @@ fun AiAssistantScreen(navController: NavController) {
                 },
                 title = {
                     Column {
-                        Text("OpenTune AI", fontWeight = FontWeight.Bold)
+                        Text("OpenTune AI", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         Text(
                             text = when (config.provider) {
-                                "opentune_mini" -> "OpenTune Mini • Inbuilt Offline"
+                                "opentune_mini" -> "OpenTune Mini • Offline"
                                 "pollinations" -> "Free Cloud • No Key"
                                 else -> "${config.provider.uppercase()} • ${config.model}"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
                         )
                     }
                 },
                 actions = {
                     TextButton(
+                        contentPadding = PaddingValues(horizontal = 6.dp),
                         onClick = {
                             val isMini = config.provider == "opentune_mini"
                             val next = config.copy(
@@ -671,11 +678,13 @@ fun AiAssistantScreen(navController: NavController) {
             )
         },
     ) { padding ->
-        val miniPlayerBottomPad = if (currentMedia != null) 92.dp else 12.dp
+        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val miniPlayerBottomPad = if (imeVisible) 8.dp else if (currentMedia != null) 92.dp else 12.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
                 .padding(bottom = miniPlayerBottomPad),
         ) {
             val tabs = listOf("Chat", "Playlist", "Lyrics AI", "AI DJ")
