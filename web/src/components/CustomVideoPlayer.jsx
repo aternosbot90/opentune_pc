@@ -1,6 +1,5 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { loadYtIframeApi } from '../lib/media';
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -20,8 +19,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
   const wrapRef = useRef(null);
   const videoRef = useRef(null);
   const audioRef = useRef(null);
-  const ytHostRef = useRef(null);
-  const ytPlayerRef = useRef(null);
+  const ytIframeRef = useRef(null);
 
   const qualities = Array.isArray(stream?.qualities) && stream.qualities.length > 0
     ? stream.qualities
@@ -199,107 +197,66 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     };
   }, [isDirect, useProxyVideo, activeQuality?.videoUrl, onEmbedFallback]);
 
-  // YouTube IFrame API (controls: 0) when direct stream is unavailable
+  const sendYtCmd = (func, args = []) => {
+    try {
+      ytIframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func, args }),
+        '*'
+      );
+    } catch {}
+  };
+
+  // Direct YouTube iframe postMessage listener (always renders cleanly without YT.Player DOM replacement)
   useEffect(() => {
-    if (isDirect || !videoId || !embedFallback) return;
-    let cancelled = false;
-    let pollId = null;
+    if (isDirect || !videoId) return;
+    setBuffering(false);
+    setMuted(true);
 
-    loadYtIframeApi()
-      .then((YT) => {
-        if (cancelled || !ytHostRef.current) return;
-        ytHostRef.current.innerHTML = '';
-        const div = document.createElement('div');
-        div.style.width = '100%';
-        div.style.height = '100%';
-        ytHostRef.current.appendChild(div);
-        ytPlayerRef.current = new YT.Player(div, {
-          width: '100%',
-          height: '100%',
-          videoId,
-          playerVars: {
-            autoplay: 1,
-            mute: 1,
-            controls: 0,
-            modestbranding: 1,
-            rel: 0,
-            iv_load_policy: 3,
-            playsinline: 1,
-            origin: window.location.origin,
-            start: initialTime >= 3 ? Math.floor(initialTime) : 0,
-          },
-          events: {
-            onReady: (e) => {
-              if (cancelled) return;
-              setBuffering(false);
-              setMuted(true);
-              try {
-                e.target.mute();
-                e.target.setPlaybackRate(speed);
-                e.target.setPlaybackQuality?.(ytQuality);
-                e.target.playVideo?.();
-                const d = e.target.getDuration?.() || 0;
-                if (d > 0) onDurationChange?.(d);
-              } catch {}
-            },
-            onStateChange: (e) => {
-              const st = e.data;
-              const isNowPlaying = st === 1;
-              setPlaying(isNowPlaying);
-              setBuffering(st === 3 || st === -1);
-              onPlayingChange?.(isNowPlaying);
-            },
-            onError: (e) => {
-              const code = e?.data;
-              setBuffering(false);
-              if (code === 101 || code === 150) {
-                setEmbedError('Video owner disabled embedded playback');
-              } else {
-                setEmbedError(`Video unavailable (error ${code || 'network'})`);
-              }
-            },
-          },
-        });
-        pollId = setInterval(() => {
-          const p = ytPlayerRef.current;
-          if (!p?.getCurrentTime) return;
-          try {
-            const t = p.getCurrentTime();
-            const d = p.getDuration?.() || 0;
-            if (Number.isFinite(t)) onTimeUpdate?.(t);
-            if (d > 0) onDurationChange?.(d);
-          } catch {}
-        }, 400);
-      })
-      .catch(() => {
-        if (!cancelled) setBuffering(false);
-      });
+    const onMessage = (e) => {
+      if (!String(e.origin || '').includes('youtube.com')) return;
+      try {
+        const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (msg?.event === 'infoDelivery' && msg?.info) {
+          if (typeof msg.info.currentTime === 'number') onTimeUpdate?.(msg.info.currentTime);
+          if (typeof msg.info.duration === 'number' && msg.info.duration > 0) onDurationChange?.(msg.info.duration);
+          if (typeof msg.info.playerState === 'number') {
+            const isNowPlaying = msg.info.playerState === 1;
+            setPlaying(isNowPlaying);
+            onPlayingChange?.(isNowPlaying);
+          }
+        }
+      } catch {}
+    };
+    window.addEventListener('message', onMessage);
 
-    const clearTimer = setTimeout(() => {
-      if (!cancelled) setBuffering(false);
-    }, 2500);
+    const listenTimer = setInterval(() => {
+      try {
+        ytIframeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*');
+      } catch {}
+    }, 1000);
 
     return () => {
-      cancelled = true;
-      clearTimeout(clearTimer);
-      clearInterval(pollId);
-      try { ytPlayerRef.current?.destroy?.(); } catch {}
-      ytPlayerRef.current = null;
+      window.removeEventListener('message', onMessage);
+      clearInterval(listenTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDirect, embedFallback, videoId]);
+  }, [isDirect, videoId]);
 
   const togglePlay = () => {
     bumpHud();
     if (isDirect && videoRef.current) {
       if (videoRef.current.paused) videoRef.current.play().catch(() => {});
       else videoRef.current.pause();
-    } else if (ytPlayerRef.current) {
-      try {
-        const st = ytPlayerRef.current.getPlayerState?.();
-        if (st === 1) ytPlayerRef.current.pauseVideo();
-        else ytPlayerRef.current.playVideo();
-      } catch {}
+    } else {
+      if (playing) {
+        sendYtCmd('pauseVideo');
+        setPlaying(false);
+        onPlayingChange?.(false);
+      } else {
+        sendYtCmd('playVideo');
+        setPlaying(true);
+        onPlayingChange?.(true);
+      }
     }
   };
 
@@ -307,8 +264,8 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     if (isDirect && videoRef.current) {
       videoRef.current.currentTime = sec;
       if (audioRef.current) audioRef.current.currentTime = sec;
-    } else if (ytPlayerRef.current?.seekTo) {
-      try { ytPlayerRef.current.seekTo(sec, true); } catch {}
+    } else {
+      sendYtCmd('seekTo', [sec, true]);
     }
     onTimeUpdate?.(sec);
   };
@@ -324,8 +281,8 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     if (isDirect && videoRef.current) {
       videoRef.current.playbackRate = nextSpeed;
       if (audioRef.current) audioRef.current.playbackRate = nextSpeed;
-    } else if (ytPlayerRef.current?.setPlaybackRate) {
-      try { ytPlayerRef.current.setPlaybackRate(nextSpeed); } catch {}
+    } else {
+      sendYtCmd('setPlaybackRate', [nextSpeed]);
     }
   };
 
@@ -358,8 +315,9 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     if (isDirect && videoRef.current) {
       videoRef.current.muted = next;
       if (audioRef.current) audioRef.current.muted = next;
-    } else if (ytPlayerRef.current) {
-      try { next ? ytPlayerRef.current.mute() : ytPlayerRef.current.unMute(); } catch {}
+    } else {
+      sendYtCmd(next ? 'mute' : 'unMute');
+      if (!next) sendYtCmd('playVideo');
     }
   };
 
@@ -423,10 +381,19 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           )}
         </>
       ) : (
-        <div
-          ref={ytHostRef}
-          className="custom-yt-host"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+        <iframe
+          ref={ytIframeRef}
+          title="Official Music Video"
+          src={`https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1${initialTime >= 3 ? `&start=${Math.floor(initialTime)}` : ''}`}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+          onLoad={() => {
+            setBuffering(false);
+            setPlaying(true);
+            onPlayingChange?.(true);
+            sendYtCmd('playVideo');
+          }}
         />
       )}
 
@@ -556,7 +523,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
                   const nextQ = e.target.value;
                   setYtQuality(nextQ);
                   bumpHud();
-                  try { ytPlayerRef.current?.setPlaybackQuality?.(nextQ); } catch {}
+                  sendYtCmd('setPlaybackQuality', [nextQ]);
                 }}
                 style={{
                   background: 'rgba(20, 22, 28, 0.78)',
