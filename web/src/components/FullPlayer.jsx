@@ -90,7 +90,36 @@ export default function FullPlayer() {
   const [vidDuration, setVidDuration] = useState(0);
   const [vidPlaying, setVidPlaying] = useState(false);
   const [trackMeta, setTrackMeta] = useState({ trackId: '', views: 0, likes: 0, comments: [], loadingComments: false, sort: 'top' });
+  const [bestPartSec, setBestPartSec] = useState(null);
+  const [showBestPart, setShowBestPart] = useState(false);
+  const bestPartTimerRef = useRef(null);
   const customVideoRef = useRef(null);
+
+  // Compute Best Part (chorus jump) from synced lyrics and show for 5 seconds
+  useEffect(() => {
+    clearTimeout(bestPartTimerRef.current);
+    const lines = lyrics.lines || [];
+    if (lines.length < 6) {
+      setBestPartSec(null);
+      setShowBestPart(false);
+      return;
+    }
+    const counts = new Map();
+    lines.forEach((l) => {
+      const norm = String(l.text || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+      if (norm.length >= 6) counts.set(norm, (counts.get(norm) || 0) + 1);
+    });
+    const chorusLine = lines.find((l, i) => {
+      if (i < 2 || l.time < 15) return false;
+      const norm = String(l.text || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+      return (counts.get(norm) || 0) >= 2;
+    });
+    const targetSec = chorusLine ? Math.max(0, chorusLine.time - 0.3) : Math.max(0, lines[Math.floor(lines.length * 0.32)].time - 0.3);
+    setBestPartSec(targetSec);
+    setShowBestPart(true);
+    bestPartTimerRef.current = setTimeout(() => setShowBestPart(false), 5000);
+    return () => clearTimeout(bestPartTimerRef.current);
+  }, [lyrics.trackId, lyrics.lines]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
   const [lyrics, setLyrics] = useState({ trackId: '', lines: [], plain: '', provider: '', loading: false });
@@ -498,6 +527,19 @@ export default function FullPlayer() {
                           </span>
                         </div>
                         <div className="btn-row wrap">
+                          {showBestPart && bestPartSec !== null && (
+                            <button
+                              type="button"
+                              className="pill-btn compact-pill active"
+                              onClick={() => {
+                                seekTo(bestPartSec);
+                                setShowBestPart(false);
+                                toast(`Jumped to Best Part (${fmtTime(bestPartSec)})`);
+                              }}
+                            >
+                              <Sparkles size={12} /> Best Part
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={`pill-btn compact-pill ${findLyricsOpen ? 'active' : ''}`}
@@ -714,10 +756,10 @@ export default function FullPlayer() {
                     <motion.div
                       key="stage-video"
                       className="np-overlay-stage"
-                      initial={{ opacity: 0, scale: 0.96 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.96 }}
-                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.18 }}
                       style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
                     >
                       <div className="np-overlay-head">

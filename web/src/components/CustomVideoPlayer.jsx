@@ -30,6 +30,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     : [];
 
   const [selectedHeight, setSelectedHeight] = useState(null);
+  const [ytQuality, setYtQuality] = useState('hd720');
   const [speed, setSpeed] = useState(1);
   const [muted, setMuted] = useState(false);
   const [playing, setPlaying] = useState(true);
@@ -179,12 +180,22 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
               if (cancelled) return;
               try {
                 e.target.setPlaybackRate(speed);
+                e.target.setPlaybackQuality?.(ytQuality);
                 if (muted) e.target.mute();
                 e.target.playVideo?.();
                 const d = e.target.getDuration?.() || 0;
                 if (d > 0) onDurationChange?.(d);
-                setPlaying(true);
-                onPlayingChange?.(true);
+                setTimeout(() => {
+                  if (cancelled) return;
+                  try {
+                    const st = e.target.getPlayerState?.();
+                    if (st !== 1 && st !== 3) {
+                      e.target.mute();
+                      setMuted(true);
+                      e.target.playVideo?.();
+                    }
+                  } catch {}
+                }, 600);
               } catch {}
             },
             onStateChange: (e) => {
@@ -331,7 +342,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
             autoPlay
             playsInline
             muted={muted}
-            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
             onLoadedMetadata={(e) => {
               e.currentTarget.playbackRate = speed;
               if (initialTime > 1 && initialTime < (e.currentTarget.duration || 9999)) {
@@ -348,7 +359,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         <div
           ref={ytHostRef}
           className="custom-yt-host"
-          style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
         />
       )}
 
@@ -394,7 +405,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
               ))}
             </select>
 
-            {qualities.length > 0 && (
+            {isDirect && qualities.length > 0 ? (
               <select
                 aria-label="Video quality"
                 value={activeQuality?.height || ''}
@@ -415,6 +426,38 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
               >
                 {qualities.map((q) => (
                   <option key={q.height} value={q.height} style={{ background: '#14161c', color: '#fff' }}>
+                    {q.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                aria-label="Video quality"
+                value={ytQuality}
+                onChange={(e) => {
+                  const nextQ = e.target.value;
+                  setYtQuality(nextQ);
+                  bumpHud();
+                  try { ytPlayerRef.current?.setPlaybackQuality?.(nextQ); } catch {}
+                }}
+                style={{
+                  background: 'rgba(20, 22, 28, 0.78)',
+                  color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  borderRadius: 999,
+                  padding: '3px 8px',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  backdropFilter: 'blur(10px)',
+                }}
+              >
+                {[
+                  { id: 'hd1080', label: '1080p' },
+                  { id: 'hd720', label: '720p' },
+                  { id: 'large', label: '480p' },
+                  { id: 'medium', label: '360p' },
+                ].map((q) => (
+                  <option key={q.id} value={q.id} style={{ background: '#14161c', color: '#fff' }}>
                     {q.label}
                   </option>
                 ))}
