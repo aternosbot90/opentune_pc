@@ -236,32 +236,44 @@ export default function FullPlayer() {
       return;
     }
 
-    setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: true, embed: false, candidates: [], candidateIdx: 0 });
+    setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: true, embed: false, candidates: [], candidateIdx: 0, startTime: currentTime || 0 });
     try {
       const q = `${currentTrack.title} ${currentTrack.artist || ''} official video`.trim();
       const vids = await searchSongs(q, 'video', {
         gl: prefs?.contentCountry || 'IN',
         hl: prefs?.contentLang || 'en',
       });
-      const candidateIds = (Array.isArray(vids) ? vids.map((v) => v?.id).filter(Boolean) : []);
+      const titleWords = String(currentTrack.title || '')
+        .toLowerCase()
+        .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 2);
+      const matchingVids = (Array.isArray(vids) ? vids : []).filter((v) => {
+        if (!v?.id) return false;
+        if (!titleWords.length) return true;
+        const vt = String(v.title || '').toLowerCase();
+        return titleWords.some((w) => vt.includes(w));
+      });
+      const candidateIds = matchingVids.map((v) => v.id);
       if (!String(currentTrack.id || '').startsWith('itunes_') && currentTrack.id && !candidateIds.includes(currentTrack.id)) {
         candidateIds.push(currentTrack.id);
       }
       const vidId = candidateIds[0] || '';
       if (!vidId) {
-        setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false, candidates: [], candidateIdx: 0 });
+        setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false, candidates: [], candidateIdx: 0, startTime: currentTime || 0 });
         toast('Official video not found');
         return;
       }
       const res = await resolveVideoStreamClient(vidId);
 
       if (res?.ok && res.videoUrl) {
-        setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: res, loading: false, embed: false, candidates: candidateIds, candidateIdx: 0 });
+        setNpVideo((prev) => ({ ...prev, trackId: currentTrack.id, videoId: vidId, stream: res, loading: false, embed: false, candidates: candidateIds, candidateIdx: 0 }));
       } else {
-        setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: null, loading: false, embed: true, candidates: candidateIds, candidateIdx: 0 });
+        setNpVideo((prev) => ({ ...prev, trackId: currentTrack.id, videoId: vidId, stream: null, loading: false, embed: true, candidates: candidateIds, candidateIdx: 0 }));
       }
     } catch {
-      setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false, candidates: [], candidateIdx: 0 });
+      setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false, candidates: [], candidateIdx: 0, startTime: 0 });
     }
   };
 
@@ -839,7 +851,7 @@ export default function FullPlayer() {
                             videoId={npVideo.videoId}
                             stream={npVideo.stream}
                             embedFallback={npVideo.embed}
-                            initialTime={currentTime}
+                            initialTime={npVideo.startTime || 0}
                             onTimeUpdate={(t) => {
                               setVidTime(t);
                               syncInlineVideo({ currentTime: t });

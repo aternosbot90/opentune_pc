@@ -41,6 +41,11 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
   const [embedError, setEmbedError] = useState('');
   const hudTimerRef = useRef(null);
   const lastBufSampleRef = useRef({ time: 0, bufferedEnd: 0 });
+  const startTimeForVideoRef = useRef({ id: '', start: 0 });
+  if (startTimeForVideoRef.current.id !== videoId) {
+    startTimeForVideoRef.current = { id: videoId, start: initialTime >= 3 ? Math.floor(initialTime) : 0 };
+  }
+  const embedStartSec = startTimeForVideoRef.current.start;
 
   const activeQuality = qualities.find((q) => q.height === selectedHeight)
     || qualities.find((q) => q.height <= 720)
@@ -400,7 +405,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         <iframe
           ref={ytIframeRef}
           title="Official Music Video"
-          src={`https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}${initialTime >= 3 ? `&start=${Math.floor(initialTime)}` : ''}`}
+          src={`https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}${embedStartSec >= 3 ? `&start=${embedStartSec}` : ''}`}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
