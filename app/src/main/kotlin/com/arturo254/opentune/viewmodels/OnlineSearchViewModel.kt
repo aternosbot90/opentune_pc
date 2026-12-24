@@ -17,8 +17,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.arturo254.opentune.innertube.YouTube
+import com.arturo254.opentune.innertube.models.AlbumItem
+import com.arturo254.opentune.innertube.models.ArtistItem
+import com.arturo254.opentune.innertube.models.PlaylistItem
+import com.arturo254.opentune.innertube.models.SongItem
 import com.arturo254.opentune.innertube.models.filterExplicit
 import com.arturo254.opentune.innertube.models.filterVideo
+import com.arturo254.opentune.innertube.pages.SearchSummary
 import com.arturo254.opentune.innertube.pages.SearchSummaryPage
 import com.arturo254.opentune.constants.HideExplicitKey
 import com.arturo254.opentune.constants.HideVideoKey
@@ -28,6 +33,7 @@ import com.arturo254.opentune.utils.get
 import com.arturo254.opentune.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -49,22 +55,46 @@ constructor(
             filter.collect { filter ->
                 if (filter == null) {
                     if (summaryPage == null) {
-                        YouTube
-                            .searchSummary(query)
-                            .onSuccess {
-                                summaryPage = it.filterExplicit(context.dataStore.get(HideExplicitKey, false)).filterVideo(context.dataStore.get(HideVideoKey, false))
+                        val sumDeferred = async { YouTube.searchSummary(query) }
+                        val sugDeferred = async { YouTube.searchSuggestions(query).getOrNull() }
+                        val sugItems = sugDeferred.await()?.recommendedItems.orEmpty()
+                        sumDeferred.await()
+                            .onSuccess { page ->
+                                val enrichedSummaries = if (sugItems.isNotEmpty() && page.summaries.isNotEmpty()) {
+                                    val first = page.summaries.first()
+                                    val existingIds = page.summaries.flatMap { it.items }.map { it.id }.toSet()
+                                    val missingSug = sugItems.filter { it.id !in existingIds }
+                                    if (missingSug.isNotEmpty()) {
+                                        listOf(SearchSummary(first.title, (missingSug + first.items).distinctBy { it.id })) + page.summaries.drop(1)
+                                    } else page.summaries
+                                } else page.summaries
+                                summaryPage = SearchSummaryPage(enrichedSummaries)
+                                    .filterExplicit(context.dataStore.get(HideExplicitKey, false))
+                                    .filterVideo(context.dataStore.get(HideVideoKey, false))
                             }.onFailure {
                                 reportException(it)
                             }
                     }
                 } else {
                     if (viewStateMap[filter.value] == null) {
-                        YouTube
-                            .search(query, filter)
+                        val resDeferred = async { YouTube.search(query, filter) }
+                        val sugDeferred = async { YouTube.searchSuggestions(query).getOrNull() }
+                        val sugItems = sugDeferred.await()?.recommendedItems.orEmpty().filter { item ->
+                            when (filter) {
+                                YouTube.SearchFilter.FILTER_SONG,
+                                YouTube.SearchFilter.FILTER_VIDEO -> item is SongItem
+                                YouTube.SearchFilter.FILTER_ALBUM -> item is AlbumItem
+                                YouTube.SearchFilter.FILTER_ARTIST -> item is ArtistItem
+                                YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST,
+                                YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST -> item is PlaylistItem
+                                else -> true
+                            }
+                        }
+                        resDeferred.await()
                             .onSuccess { result ->
                                 viewStateMap[filter.value] =
                                     ItemsPage(
-                                        result.items
+                                        (sugItems + result.items)
                                             .distinctBy { it.id }
                                             .filterExplicit(
                                                 context.dataStore.get(
