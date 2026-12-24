@@ -97,6 +97,7 @@ jobs:
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
           name: ${{ steps.release_tag.outputs.tag }}
+          generate_release_notes: true
           files: |
             desktop/dist/*.exe
             desktop/dist/latest.yml

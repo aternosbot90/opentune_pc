@@ -12365,6 +12365,17 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.53',
+      date: '2026-12-24',
+      title: 'Spotify PKCE OAuth Login, Search Accuracy, AI Commands & Dialog Theming',
+      items: [
+        'Added official Spotify PKCE OAuth login, session persistence, and playlist/liked-songs import directly in Desktop.',
+        'Applied active UI themes (Rustle, Liquid Glass, Hairline, Spectral Glow, Impeccable) to Song Info & Stats, Edit Lyrics & Sync Offset, and Lyrics Finder dialogs.',
+        'Fixed Search Results vs Suggestions mismatch by merging YouTube Music suggestion Top Results and close spelling corrections into All & Songs searches.',
+        'Synced AI chat [ACTION] and natural "Playing ..." command execution with offline cache fallback.'
+      ]
+    },
+    {
       version: '3.1.37',
       date: '2026-12-18',
       title: 'Accurate Official Music Video Matching (Desktop & Android)',
