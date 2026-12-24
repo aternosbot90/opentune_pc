@@ -18,12 +18,13 @@ export function hiResThumb(url) {
     return s;
   }
   if (s.includes('i.ytimg.com')) {
+    const cleanBase = s.split('?')[0];
     const tokens = [
       'sddefault', 'hqdefault', 'mqdefault', 'default',
       'sd1', 'sd2', 'sd3', 'hq1', 'hq2', 'hq3', 'mq1', 'mq2', 'mq3',
     ];
     for (const tok of tokens) {
-      if (s.includes(`${tok}.jpg`)) return s.replace(`${tok}.jpg`, 'hq720.jpg');
+      if (cleanBase.includes(`${tok}.jpg`)) return cleanBase.replace(`${tok}.jpg`, 'hq720.jpg');
     }
     return s;
   }
@@ -378,6 +379,48 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
 export function prefetchAudioStream(track, quality = 'auto') {
   if (!track?.id || String(track.id).startsWith('itunes_')) return;
   getAudioStreamUrl(track, quality).catch(() => {});
+}
+
+export async function resolveVideoStreamClient(videoId) {
+  if (!videoId || String(videoId).startsWith('itunes_')) return null;
+  try {
+    const r = await fetch(`/api/audio?id=${encodeURIComponent(videoId)}&video=1`, {
+      signal: AbortSignal.timeout(8500),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      if (d?.ok && d.videoUrl) return d;
+    }
+  } catch {}
+
+  // Browser-IP fallback via Piped (bypasses datacenter IP blocks)
+  try {
+    const data = await pipedFetch(`/streams/${encodeURIComponent(videoId)}`);
+    const vStreams = (data?.videoStreams || []).filter((s) => s?.url && String(s.mimeType || '').includes('mp4'));
+    const aStreams = (data?.audioStreams || []).filter((s) => s?.url).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+    const byHeight = new Map();
+    for (const f of vStreams) {
+      const h = Number(f.height) || parseInt(String(f.quality || '').replace(/\D+/g, ''), 10) || 0;
+      if (!h) continue;
+      const prev = byHeight.get(h);
+      if (!prev || (Number(f.bitrate) || 0) > (Number(prev.bitrate) || 0)) {
+        byHeight.set(h, { height: h, label: `${h}p`, videoUrl: f.url, audioUrl: aStreams[0]?.url || '', bitrate: Number(f.bitrate) || 0 });
+      }
+    }
+    const list = [...byHeight.values()].sort((a, b) => b.height - a.height);
+    if (list.length > 0) {
+      const preferred = list.find((x) => x.height <= 720) || list[list.length - 1];
+      return {
+        ok: true,
+        videoUrl: preferred.videoUrl,
+        audioUrl: preferred.audioUrl,
+        source: 'piped-client',
+        qualities: list.map(({ height, label, videoUrl, audioUrl }) => ({ height, label, videoUrl, audioUrl })),
+      };
+    }
+  } catch {}
+
+  return null;
 }
 
 const autoCachingInflight = new Set();

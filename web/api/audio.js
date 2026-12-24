@@ -440,7 +440,7 @@ module.exports = async (req, res) => {
       if (vid?.videoUrl) {
         return res.status(200).json({ ok: true, ...vid });
       }
-      return res.status(404).json({ ok: false, error: 'Direct video stream unavailable' });
+      return res.status(200).json({ ok: false, fallback: 'embed', error: 'Direct video stream unavailable' });
     }
     let stream = null;
     if (proxy && directUrl && /^https:\/\/[a-z0-9.-]+\.(googlevideo\.com|saavncdn\.com)\//i.test(directUrl)) {

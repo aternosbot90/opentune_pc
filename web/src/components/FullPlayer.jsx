@@ -36,7 +36,7 @@ import {
 import { usePlayer } from '../context/PlayerContext';
 import { callAi } from '../lib/ai';
 import { EQ_PRESETS } from '../lib/constants';
-import { fetchLyricsData, fmtTime, searchAllLyricsProviders, searchSongs } from '../lib/media';
+import { fetchLyricsData, fmtTime, resolveVideoStreamClient, searchAllLyricsProviders, searchSongs } from '../lib/media';
 import AiBotIcon from './AiBotIcon';
 import ArtImage from './ArtImage';
 import CustomVideoPlayer from './CustomVideoPlayer';
@@ -218,9 +218,7 @@ export default function FullPlayer() {
         toast('Official video not found');
         return;
       }
-      const res = await fetch(`/api/audio?id=${encodeURIComponent(vidId)}&video=1`, {
-        signal: AbortSignal.timeout(9000),
-      }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const res = await resolveVideoStreamClient(vidId);
 
       if (res?.ok && res.videoUrl) {
         setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: res, loading: false, embed: false });
