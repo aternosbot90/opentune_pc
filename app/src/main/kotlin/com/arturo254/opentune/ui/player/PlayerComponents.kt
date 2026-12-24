@@ -12,7 +12,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import coil3.request.ImageRequest
+import coil3.request.transformations
+import com.arturo254.opentune.ui.utils.StackBlurTransformation
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -82,6 +86,7 @@ import com.arturo254.opentune.LocalDatabase
 import com.arturo254.opentune.innertube.YouTube
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -2334,13 +2339,35 @@ fun PlayerBackground(
                     label = ""
                 ) { thumbnailUrl ->
                     if (thumbnailUrl != null) {
+                        val context = LocalContext.current
+                        val useSoftwareBlur = shouldApplyBlur && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                        val imageModel = remember(thumbnailUrl, useSoftwareBlur, effectiveBlurRadius) {
+                            val highResUrl = thumbnailUrl.highRes()
+                            if (useSoftwareBlur) {
+                                ImageRequest.Builder(context)
+                                    .data(highResUrl)
+                                    .transformations(
+                                        StackBlurTransformation(
+                                            radius = (effectiveBlurRadius * 0.9f).toInt().coerceIn(8, 45),
+                                            scale = 0.25f,
+                                        )
+                                    )
+                                    .build()
+                            } else {
+                                highResUrl
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             AsyncImage(
-                                model = thumbnailUrl.highRes(),
+                                model = imageModel,
                                 contentDescription = "Blurred background",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().let {
-                                    if (shouldApplyBlur) it.blur(radius = effectiveBlurRadius.dp) else it
+                                    if (shouldApplyBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        it.blur(radius = effectiveBlurRadius.dp)
+                                    } else {
+                                        it
+                                    }
                                 }
                             )
                             val overlayStops = PlayerBackgroundColorUtils.buildBlurOverlayStops(gradientColors)
@@ -2436,13 +2463,35 @@ fun PlayerBackground(
                     label = ""
                 ) { thumbnailUrl ->
                     if (thumbnailUrl != null) {
+                        val context = LocalContext.current
+                        val useSoftwareBlur = shouldApplyBlur && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                        val imageModel = remember(thumbnailUrl, useSoftwareBlur, effectiveBlurRadius) {
+                            val highResUrl = thumbnailUrl.highRes()
+                            if (useSoftwareBlur) {
+                                ImageRequest.Builder(context)
+                                    .data(highResUrl)
+                                    .transformations(
+                                        StackBlurTransformation(
+                                            radius = (effectiveBlurRadius * 0.9f).toInt().coerceIn(8, 45),
+                                            scale = 0.25f,
+                                        )
+                                    )
+                                    .build()
+                            } else {
+                                highResUrl
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             AsyncImage(
-                                model = thumbnailUrl.highRes(),
+                                model = imageModel,
                                 contentDescription = "Blurred background",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().let {
-                                    if (shouldApplyBlur) it.blur(radius = effectiveBlurRadius.dp) else it
+                                    if (shouldApplyBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        it.blur(radius = effectiveBlurRadius.dp)
+                                    } else {
+                                        it
+                                    }
                                 }
                             )
                             val gradientColorStops =
@@ -2485,13 +2534,35 @@ fun PlayerBackground(
                             )
 
                             val cm = ColorMatrix(matrix)
+                            val context = LocalContext.current
+                            val useSoftwareBlur = !disableBlur && blurPx > 0f && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                            val customModel = remember(uri, useSoftwareBlur, blurPx) {
+                                val parsed = Uri.parse(uri)
+                                if (useSoftwareBlur) {
+                                    ImageRequest.Builder(context)
+                                        .data(parsed)
+                                        .transformations(
+                                            StackBlurTransformation(
+                                                radius = blurPx.toInt().coerceIn(6, 45),
+                                                scale = 0.25f,
+                                            )
+                                        )
+                                        .build()
+                                } else {
+                                    parsed
+                                }
+                            }
 
                             AsyncImage(
-                                model = Uri.parse(uri),
+                                model = customModel,
                                 contentDescription = "Custom background",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().let {
-                                    if (disableBlur) it else it.blur(radius = blurPx.dp)
+                                    if (!disableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        it.blur(radius = blurPx.dp)
+                                    } else {
+                                        it
+                                    }
                                 },
                                 colorFilter = ColorFilter.colorMatrix(cm)
                             )
@@ -3534,14 +3605,25 @@ fun SpotifyPlayerBackdrop(
         animationSpec = tween(durationMillis = 800),
         label = "spotifyAccentColor"
     )
+    val context = LocalContext.current
+    val backdropModel = remember(thumbnailUrl) {
+        if (thumbnailUrl != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            ImageRequest.Builder(context)
+                .data(thumbnailUrl)
+                .transformations(StackBlurTransformation(radius = 40, scale = 0.2f))
+                .build()
+        } else {
+            thumbnailUrl
+        }
+    }
     Box(modifier = modifier.background(Color.Black)) {
         AsyncImage(
-            model = thumbnailUrl,
+            model = backdropModel,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .blur(110.dp)
+                .let { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) it.blur(110.dp) else it }
                 .alpha(0.55f)
                 .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
         )

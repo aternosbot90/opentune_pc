@@ -201,13 +201,18 @@ fun Modifier.frostedGlassSurface(
             borderStroke = frostedGlass.borderStroke,
         )
     } else if (frostedGlass.isBlurSupported && hazeState != null) {
-        // Android 8.0–11 (API 26–30): Rustle-style deep frosted blur + liquid glass specular refraction.
-        val tintAlpha = if (isDark) 0.36f else 0.48f
+        // Android 8.0–11 (API 26–30): Rustle-style translucent frosted blur + liquid glass refraction.
+        // Keep backgroundColor transparent so Haze's blurred backdrop shines through without getting muddied.
+        val glassTint = if (isDark) {
+            fallback.copy(alpha = 0.28f)
+        } else {
+            Color.White.copy(alpha = 0.42f)
+        }
         val glassStyle = HazeStyle(
-            backgroundColor = fallback.copy(alpha = 0.54f),
-            tint = HazeTint(scrimColor.copy(alpha = tintAlpha)),
-            blurRadius = (blurRadius * 3.0f).coerceAtLeast(24.dp),
-            noiseFactor = 0.03f,
+            backgroundColor = Color.Transparent,
+            tint = HazeTint(glassTint),
+            blurRadius = 28.dp,
+            noiseFactor = 0.02f,
         )
         this
             .clip(shape)
@@ -215,23 +220,13 @@ fun Modifier.frostedGlassSurface(
                 blurEnabled = true
             }
             .drawWithContent {
-                // Rustle-style specular top rim & liquid glass refraction gradient
+                // Rustle-style specular top rim & subtle liquid glass refraction sheen
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (isDark) 0.20f else 0.34f),
+                        0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.28f),
                         0.28f to Color.Transparent,
-                        0.72f to scrimColor.copy(alpha = 0.16f),
-                        1f to Color.White.copy(alpha = if (isDark) 0.08f else 0.16f),
-                    )
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (isDark) 0.11f else 0.20f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.22f, 0f),
-                        radius = size.maxDimension.coerceAtLeast(1f) * 0.9f
+                        0.75f to scrimColor.copy(alpha = 0.12f),
+                        1f to Color.White.copy(alpha = if (isDark) 0.06f else 0.12f),
                     )
                 )
                 drawContent()

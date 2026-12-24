@@ -244,12 +244,7 @@ private fun ToolbarItemsContainer(
         modifier = Modifier
             .let {
                 if (enableLiquidGlass) {
-                    it
-                        .frostedGlassSurface(
-                            shape = CircleShape,
-                            luminanceAnimation = luminanceAnimation.value,
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                    it.padding(horizontal = 8.dp, vertical = 4.dp)
                 } else it
             }
             .height(IntrinsicSize.Min)
