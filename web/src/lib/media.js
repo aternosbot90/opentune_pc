@@ -385,41 +385,13 @@ export async function resolveVideoStreamClient(videoId) {
   if (!videoId || String(videoId).startsWith('itunes_')) return null;
   try {
     const r = await fetch(`/api/audio?id=${encodeURIComponent(videoId)}&video=1`, {
-      signal: AbortSignal.timeout(8500),
+      signal: AbortSignal.timeout(7000),
     });
     if (r.ok) {
       const d = await r.json();
       if (d?.ok && d.videoUrl) return d;
     }
   } catch {}
-
-  // Browser-IP fallback via Piped (bypasses datacenter IP blocks)
-  try {
-    const data = await pipedFetch(`/streams/${encodeURIComponent(videoId)}`);
-    const vStreams = (data?.videoStreams || []).filter((s) => s?.url && String(s.mimeType || '').includes('mp4'));
-    const aStreams = (data?.audioStreams || []).filter((s) => s?.url).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-    const byHeight = new Map();
-    for (const f of vStreams) {
-      const h = Number(f.height) || parseInt(String(f.quality || '').replace(/\D+/g, ''), 10) || 0;
-      if (!h) continue;
-      const prev = byHeight.get(h);
-      if (!prev || (Number(f.bitrate) || 0) > (Number(prev.bitrate) || 0)) {
-        byHeight.set(h, { height: h, label: `${h}p`, videoUrl: f.url, audioUrl: aStreams[0]?.url || '', bitrate: Number(f.bitrate) || 0 });
-      }
-    }
-    const list = [...byHeight.values()].sort((a, b) => b.height - a.height);
-    if (list.length > 0) {
-      const preferred = list.find((x) => x.height <= 720) || list[list.length - 1];
-      return {
-        ok: true,
-        videoUrl: preferred.videoUrl,
-        audioUrl: preferred.audioUrl,
-        source: 'piped-client',
-        qualities: list.map(({ height, label, videoUrl, audioUrl }) => ({ height, label, videoUrl, audioUrl })),
-      };
-    }
-  } catch {}
-
   return null;
 }
 

@@ -219,36 +219,27 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           videoId,
           playerVars: {
             autoplay: 1,
+            mute: 1,
             controls: 0,
             modestbranding: 1,
             rel: 0,
             iv_load_policy: 3,
             playsinline: 1,
             origin: window.location.origin,
-            start: Math.floor(initialTime || 0),
+            start: initialTime >= 3 ? Math.floor(initialTime) : 0,
           },
           events: {
             onReady: (e) => {
               if (cancelled) return;
               setBuffering(false);
+              setMuted(true);
               try {
+                e.target.mute();
                 e.target.setPlaybackRate(speed);
                 e.target.setPlaybackQuality?.(ytQuality);
-                if (muted) e.target.mute();
                 e.target.playVideo?.();
                 const d = e.target.getDuration?.() || 0;
                 if (d > 0) onDurationChange?.(d);
-                setTimeout(() => {
-                  if (cancelled) return;
-                  try {
-                    const st = e.target.getPlayerState?.();
-                    if (st !== 1 && st !== 3) {
-                      e.target.mute();
-                      setMuted(true);
-                      e.target.playVideo?.();
-                    }
-                  } catch {}
-                }, 600);
               } catch {}
             },
             onStateChange: (e) => {
@@ -593,6 +584,16 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {muted && !isDirect && (
+              <button
+                type="button"
+                onClick={toggleMute}
+                className="pill-btn compact-pill active"
+                style={{ fontSize: '0.72rem', padding: '3px 10px' }}
+              >
+                Tap to Unmute
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleMute}
