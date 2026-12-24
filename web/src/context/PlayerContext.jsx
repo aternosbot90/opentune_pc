@@ -240,6 +240,7 @@ export function PlayerProvider({ children }) {
   const ytReadyRef = useRef(false);
   const ytHostRef = useRef(null);
   const engineRef = useRef('audio');
+  const inlineVideoCtrlRef = useRef(null);
   const toastTimerRef = useRef(null);
   const stateRef = useRef({});
   stateRef.current = { queue, queueIndex, currentTrack, isShuffle, repeatMode, prefs, aiConfig, sleepEndAt };
@@ -704,8 +705,23 @@ export function PlayerProvider({ children }) {
     }
   }, [currentTrack, toast]);
 
+  const registerInlineVideo = useCallback((ctrl) => {
+    inlineVideoCtrlRef.current = ctrl || null;
+  }, []);
+
+  const syncInlineVideo = useCallback(({ currentTime: t, duration: d, isPlaying: p }) => {
+    if (typeof t === 'number' && Number.isFinite(t)) setCurrentTime(t);
+    if (typeof d === 'number' && Number.isFinite(d) && d > 0) setDuration(d);
+    if (typeof p === 'boolean') setIsPlaying(p);
+  }, []);
+
   const seekTo = useCallback((sec) => {
     const target = Math.max(0, Number(sec) || 0);
+    if (inlineVideoCtrlRef.current?.seekTo) {
+      inlineVideoCtrlRef.current.seekTo(target);
+      setCurrentTime(target);
+      return;
+    }
     if (engineRef.current === 'yt' && ytPlayerRef.current?.seekTo) {
       try { ytPlayerRef.current.seekTo(target, true); } catch {}
     } else if (audioRef.current) {
@@ -715,6 +731,10 @@ export function PlayerProvider({ children }) {
   }, []);
 
   const togglePlayback = useCallback(() => {
+    if (inlineVideoCtrlRef.current?.togglePlay) {
+      inlineVideoCtrlRef.current.togglePlay();
+      return;
+    }
     if (engineRef.current === 'yt' && ytPlayerRef.current && ytReadyRef.current) {
       if (isPlaying) ytPlayerRef.current.pauseVideo();
       else ytPlayerRef.current.playVideo();
@@ -725,6 +745,22 @@ export function PlayerProvider({ children }) {
     if (el.paused) el.play().catch(() => {});
     else el.pause();
   }, [isPlaying]);
+
+  const resumeAudioAt = useCallback((sec, shouldPlay = true) => {
+    inlineVideoCtrlRef.current = null;
+    const target = Math.max(0, Number(sec) || 0);
+    if (engineRef.current === 'yt' && ytPlayerRef.current && ytReadyRef.current) {
+      try {
+        ytPlayerRef.current.seekTo(target, true);
+        if (shouldPlay) ytPlayerRef.current.playVideo();
+      } catch {}
+    } else if (audioRef.current) {
+      try { audioRef.current.currentTime = target; } catch {}
+      if (shouldPlay) audioRef.current.play().catch(() => {});
+    }
+    setCurrentTime(target);
+    if (shouldPlay) setIsPlaying(true);
+  }, []);
 
   const playNext = useCallback(() => {
     const { queue: q, queueIndex: qi, isShuffle: sh, repeatMode: rm } = stateRef.current;
@@ -2013,7 +2049,7 @@ export function PlayerProvider({ children }) {
     SPEECH_PACKS, installedSpeechPacks, speechDownload, downloadSpeechPack, deleteSpeechPack,
     prefs, updatePref, detectRegionByIp,
     aiConfig, saveAiConfig,
-    playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
+    playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll, registerInlineVideo, syncInlineVideo, resumeAudioAt,
     toggleLike, savePlaylist, createPlaylistModal, openCreatePlaylist, closeCreatePlaylist, createPlaylistWithSync, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
     trackMenu, openTrackMenu, closeTrackMenu, playNextInQueue, addToQueue,
     openVideo, openArtist, openBrowseItem, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,

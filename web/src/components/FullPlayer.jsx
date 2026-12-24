@@ -79,6 +79,9 @@ export default function FullPlayer() {
     setActiveView,
     openArtist,
     pauseAll,
+    registerInlineVideo,
+    syncInlineVideo,
+    resumeAudioAt,
     setSettingsOpen,
     triggerVoiceMic,
     toast,
@@ -94,6 +97,31 @@ export default function FullPlayer() {
   const [showBestPart, setShowBestPart] = useState(false);
   const bestPartTimerRef = useRef(null);
   const customVideoRef = useRef(null);
+  const prevOverlayRef = useRef('none');
+  const videoTrackIdRef = useRef('');
+  const latestVidRef = useRef({ time: 0, playing: false });
+  latestVidRef.current = { time: vidTime, playing: vidPlaying };
+
+  useEffect(() => {
+    const prev = prevOverlayRef.current;
+    prevOverlayRef.current = overlay;
+    if (overlay === 'video') {
+      videoTrackIdRef.current = currentTrack?.id || '';
+      registerInlineVideo({
+        togglePlay: () => customVideoRef.current?.togglePlay?.(),
+        seekTo: (s) => customVideoRef.current?.seekTo?.(s),
+      });
+    } else if (prev === 'video') {
+      registerInlineVideo(null);
+      if (videoTrackIdRef.current && videoTrackIdRef.current === (currentTrack?.id || '')) {
+        resumeAudioAt(latestVidRef.current.time, latestVidRef.current.playing);
+      }
+      videoTrackIdRef.current = '';
+    }
+    return () => {
+      if (overlay === 'video') registerInlineVideo(null);
+    };
+  }, [overlay, currentTrack?.id, registerInlineVideo, resumeAudioAt]);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
@@ -812,9 +840,18 @@ export default function FullPlayer() {
                             stream={npVideo.stream}
                             embedFallback={npVideo.embed}
                             initialTime={currentTime}
-                            onTimeUpdate={setVidTime}
-                            onDurationChange={setVidDuration}
-                            onPlayingChange={setVidPlaying}
+                            onTimeUpdate={(t) => {
+                              setVidTime(t);
+                              syncInlineVideo({ currentTime: t });
+                            }}
+                            onDurationChange={(d) => {
+                              setVidDuration(d);
+                              syncInlineVideo({ duration: d });
+                            }}
+                            onPlayingChange={(p) => {
+                              setVidPlaying(p);
+                              syncInlineVideo({ isPlaying: p });
+                            }}
                             onEmbedFallback={() => setNpVideo((prev) => ({ ...prev, embed: true }))}
                             onVideoError={() => tryNextVideoCandidate()}
                           />
