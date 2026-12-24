@@ -119,10 +119,12 @@ function extractYtmItems(json) {
 
     const resp = node.musicResponsiveListItemRenderer;
     if (resp) {
-      const videoId =
-        resp?.playlistItemData?.videoId ||
-        resp?.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId ||
-        resp?.navigationEndpoint?.watchEndpoint?.videoId;
+      const watchEp =
+        resp?.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint ||
+        resp?.navigationEndpoint?.watchEndpoint;
+      const videoId = resp?.playlistItemData?.videoId || watchEp?.videoId;
+      const musicVideoType =
+        watchEp?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType || '';
 
       const browseEp = resp?.navigationEndpoint?.browseEndpoint;
       const browseId = browseEp?.browseId || '';
@@ -135,11 +137,26 @@ function extractYtmItems(json) {
       const subParts = subFull.split('•').map((s) => s.trim()).filter(Boolean);
       const artistRun = subRuns.find((r) => r?.navigationEndpoint?.browseEndpoint?.browseId?.startsWith('UC'));
       const artistId = artistRun?.navigationEndpoint?.browseEndpoint?.browseId || '';
+      const albumRun = subRuns.find((r) => r?.navigationEndpoint?.browseEndpoint?.browseId?.startsWith('MPREb_'));
+      const albumId = albumRun?.navigationEndpoint?.browseEndpoint?.browseId || '';
       const durPart = subParts.find((p) => /^\d+:\d{2}(:\d{2})?$/.test(p)) || '';
       const typeLabel = subParts[0]?.toLowerCase() || '';
-      const artist = (typeLabel === 'song' || typeLabel === 'video' || typeLabel === 'album' || typeLabel === 'playlist' || typeLabel === 'ep' || typeLabel === 'single')
-        ? (subParts[1] || subParts[0] || '')
-        : (subParts[0] || '');
+      const hasTypePrefix = ['song', 'video', 'album', 'playlist', 'ep', 'single'].includes(typeLabel);
+      const artist = hasTypePrefix ? (subParts[1] || subParts[0] || '') : (subParts[0] || '');
+      const albumCandidate = hasTypePrefix ? subParts[2] : subParts[1];
+      const album =
+        albumRun?.text ||
+        (albumCandidate &&
+        !/^\d+:\d{2}(:\d{2})?$/.test(albumCandidate) &&
+        !/\bviews?\b/i.test(albumCandidate) &&
+        !/\bsubscribers?\b/i.test(albumCandidate)
+          ? albumCandidate
+          : '');
+      const isVideo =
+        typeLabel === 'video' ||
+        musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' ||
+        musicVideoType === 'MUSIC_VIDEO_TYPE_UGC' ||
+        /\b\d+(?:\.\d+)?[KMB]?\s*views?\b/i.test(subFull);
       const thumbnail = getBestThumb(resp?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails);
 
       if (videoId && !seen.has(`v:${videoId}`)) {
@@ -147,10 +164,12 @@ function extractYtmItems(json) {
           seen.add(`v:${videoId}`);
           out.push({
             id: videoId,
-            itemType: typeLabel === 'video' ? 'video' : 'song',
+            itemType: isVideo ? 'video' : 'song',
             title,
             artist,
             artistId,
+            album,
+            albumId,
             durationText: durPart,
             duration: parseDurationText(durPart),
             thumbnail,
@@ -387,14 +406,12 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
     pushUnique(untypedItems.filter((x) => x.isTopResult));
     // 2. Real Songs from the Songs tab (just like desktop)
     if (songRes.status === 'fulfilled') pushUnique(songRes.value?.items, 'song');
-    // 3. Videos / extra items from untyped
+    // 3. Videos / extra items from untyped (only true videos, never polluting Songs with UGC titles)
     pushUnique(untypedItems.filter((x) => !x.isTopResult && x.itemType === 'video'));
     // 4. Albums, Artists, Playlists from their dedicated tabs
     if (albumRes.status === 'fulfilled') pushUnique(albumRes.value?.items, 'album');
     if (artistRes.status === 'fulfilled') pushUnique(artistRes.value?.items, 'artist');
     if (playlistRes.status === 'fulfilled') pushUnique(playlistRes.value?.items, 'playlist');
-    // 5. Any remaining untyped items
-    pushUnique(untypedItems.filter((x) => !x.isTopResult));
 
     const nextCont =
       (songRes.status === 'fulfilled' && songRes.value?.continuation) ||
@@ -678,7 +695,12 @@ module.exports = async (req, res) => {
             }
           }
         }
-        topResults = extractYtmItems(ytmJson).slice(0, 5);
+        const rawTop = extractYtmItems(ytmJson);
+        // Prefer official songs/albums/artists over raw YouTube UGC/view-count videos in Top Results
+        topResults = [
+          ...rawTop.filter((x) => x.itemType !== 'video'),
+          ...rawTop.filter((x) => x.itemType === 'video'),
+        ].slice(0, 5);
       }
     } catch {}
 
@@ -701,9 +723,15 @@ module.exports = async (req, res) => {
       } catch {}
     }
 
-    if (topResults.length === 0 && q.length >= 2) {
+    const nonVideoTop = topResults.filter((x) => x.itemType !== 'video');
+    if (nonVideoTop.length < 3 && q.length >= 2) {
       try {
-        topResults = ((await searchYtmInnerTube(q, 'song', hl, gl)).items || []).slice(0, 4);
+        const songTop = ((await searchYtmInnerTube(q, 'song', hl, gl)).items || []).slice(0, 4);
+        const seenTop = new Set(nonVideoTop.map((x) => x.id));
+        topResults = [
+          ...nonVideoTop,
+          ...songTop.filter((x) => x?.id && !seenTop.has(x.id)),
+        ].slice(0, 5);
       } catch {}
     }
 

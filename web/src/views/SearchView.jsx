@@ -246,7 +246,7 @@ export default function SearchView() {
                   <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                     <div style={{ fontSize: '0.9rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
                     <div className="muted" style={{ fontSize: '0.76rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {t.artist || ''}{t.duration ? ` • ${fmtTime(t.duration)}` : ''}
+                      {t.artist || ''}{t.album ? ` • ${t.album}` : ''}{t.duration ? ` • ${fmtTime(t.duration)}` : ''}
                     </div>
                   </div>
                   <button
@@ -435,6 +435,7 @@ export default function SearchView() {
                 <div className="track-sub">
                   {t.isTopResult ? 'Top Result • ' : ''}
                   {t.artist || (isArtist ? 'Artist' : isCollection ? (kind === 'album' ? 'Album' : 'Playlist') : '')}
+                  {!isArtist && !isCollection && t.album ? ` • ${t.album}` : ''}
                   {t.duration ? ` • ${fmtTime(t.duration)}` : ''}
                 </div>
               </div>
