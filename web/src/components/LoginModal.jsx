@@ -52,7 +52,7 @@ export default function LoginModal() {
       '941749544293-d0ck8s8ma9tuqcs4ac7qaclflgeuc21q.apps.googleusercontent.com'
   );
   const [spotifyClientId, setSpotifyClientId] = useState(
-    () => import.meta.env.VITE_SPOTIFY_CLIENT_ID || localStorage.getItem('opentune_web_spotify_client_id') || ''
+    () => import.meta.env.VITE_SPOTIFY_CLIENT_ID || localStorage.getItem('opentune_web_spotify_client_id') || 'b2031379052d4bbe9e68d19057cd0fe8'
   );
   const [spotifyCookie, setSpotifyCookie] = useState('');
   const [showSpotifyOauth, setShowSpotifyOauth] = useState(false);
