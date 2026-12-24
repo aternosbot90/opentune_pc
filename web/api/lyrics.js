@@ -74,6 +74,39 @@ async function tryLrcLib(title, artist, duration) {
   return null;
 }
 
+async function tryLrcLibSearchAll(title, artist) {
+  const q = `${cleanTitle(title)} ${cleanArtist(artist)}`.trim();
+  if (!q) return [];
+  try {
+    const r = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
+      headers: { 'User-Agent': 'OpenTune-Web/3.1 (https://github.com/Arturo254/OpenTune)' },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return [];
+    const arr = await r.json();
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .map((item) => {
+        const lines = parseLrc(item.syncedLyrics || '');
+        const plain = String(item.plainLyrics || lines.map((x) => x.text).join('\n')).trim();
+        if (!lines.length && !plain) return null;
+        return {
+          provider: 'LRCLIB',
+          title: item.trackName || title,
+          artist: item.artistName || artist,
+          duration: Number(item.duration || 0) || 0,
+          syncedLyrics: item.syncedLyrics || '',
+          plainLyrics: plain,
+          lines,
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
 async function tryNetEase(title, artist) {
   const kw = `${cleanTitle(title)} ${cleanArtist(artist)}`.trim();
   if (!kw) return null;
@@ -164,6 +197,7 @@ module.exports = async (req, res) => {
   const artist = String(req.query?.artist || '').trim();
   const duration = Number(req.query?.duration || 0) || 0;
   const provider = String(req.query?.provider || 'auto').toLowerCase();
+  const allMode = req.query?.all === '1' || req.query?.all === 'true';
 
   if (!title) return res.status(400).json({ ok: false, error: 'Missing title', lines: [], plainLyrics: '' });
 
@@ -173,6 +207,42 @@ module.exports = async (req, res) => {
     kugou: () => tryKuGou(title, artist, duration),
     lyricsovh: () => tryLyricsOvh(title, artist),
   };
+
+  if (allMode) {
+    const [lrcGet, lrcList, netease, kugou, ovh] = await Promise.allSettled([
+      tryLrcLib(title, artist, duration),
+      tryLrcLibSearchAll(title, artist),
+      tryNetEase(title, artist),
+      tryKuGou(title, artist, duration),
+      tryLyricsOvh(title, artist),
+    ]);
+    const rawList = [];
+    if (lrcGet.status === 'fulfilled' && lrcGet.value) {
+      rawList.push({ title, artist, duration, ...lrcGet.value });
+    }
+    if (lrcList.status === 'fulfilled' && Array.isArray(lrcList.value)) {
+      rawList.push(...lrcList.value);
+    }
+    for (const s of [netease, kugou, ovh]) {
+      if (s.status === 'fulfilled' && s.value) {
+        rawList.push({ title, artist, duration, ...s.value });
+      }
+    }
+    const seen = new Set();
+    const results = [];
+    for (const item of rawList) {
+      const sig = `${item.provider}|${(item.plainLyrics || '').slice(0, 60)}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      results.push({
+        ...item,
+        isSynced: Boolean(item.lines && item.lines.length > 0),
+        preview: String(item.plainLyrics || '').split(/\r?\n/).filter(Boolean).slice(0, 2).join(' / '),
+      });
+    }
+    results.sort((a, b) => Number(b.isSynced) - Number(a.isSynced));
+    return res.status(200).json({ ok: results.length > 0, results });
+  }
 
   if (provider !== 'auto' && runners[provider]) {
     const result = await runners[provider]();

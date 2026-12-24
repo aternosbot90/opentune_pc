@@ -34,7 +34,7 @@ import {
 import { usePlayer } from '../context/PlayerContext';
 import { callAi } from '../lib/ai';
 import { EQ_PRESETS } from '../lib/constants';
-import { fetchLyricsData, fmtTime } from '../lib/media';
+import { fetchLyricsData, fmtTime, searchAllLyricsProviders } from '../lib/media';
 import AiBotIcon from './AiBotIcon';
 import ArtImage from './ArtImage';
 import SeekSlider from './SeekSlider';
@@ -86,6 +86,8 @@ export default function FullPlayer() {
   const [findLyricsOpen, setFindLyricsOpen] = useState(false);
   const [findTitle, setFindTitle] = useState('');
   const [findArtist, setFindArtist] = useState('');
+  const [findResults, setFindResults] = useState([]);
+  const [findSearching, setFindSearching] = useState(false);
   const [editLyricsOpen, setEditLyricsOpen] = useState(false);
   const [editLyricsText, setEditLyricsText] = useState('');
   const [hinglishLoading, setHinglishLoading] = useState(false);
@@ -392,7 +394,13 @@ export default function FullPlayer() {
                           <button
                             type="button"
                             className={`pill-btn compact-pill ${findLyricsOpen ? 'active' : ''}`}
-                            onClick={() => { setFindLyricsOpen((v) => !v); setEditLyricsOpen(false); }}
+                            onClick={() => {
+                              setFindLyricsOpen((v) => !v);
+                              setEditLyricsOpen(false);
+                              setFindTitle(currentTrack.title || '');
+                              setFindArtist(currentTrack.artist || '');
+                              setFindResults([]);
+                            }}
                           >
                             <Search size={12} /> Find
                           </button>
@@ -424,11 +432,17 @@ export default function FullPlayer() {
                       {findLyricsOpen && (
                         <form
                           className="glass-card pad stack"
-                          style={{ marginBottom: 10, padding: 10 }}
-                          onSubmit={(e) => {
+                          style={{ marginBottom: 10, padding: 10, gap: 8 }}
+                          onSubmit={async (e) => {
                             e.preventDefault();
-                            loadLyrics(true, findTitle.trim(), findArtist.trim());
-                            setFindLyricsOpen(false);
+                            const t = findTitle.trim();
+                            if (!t) return;
+                            setFindSearching(true);
+                            setFindResults([]);
+                            const items = await searchAllLyricsProviders(t, findArtist.trim(), duration || currentTrack.duration || 0);
+                            setFindResults(items);
+                            setFindSearching(false);
+                            if (items.length === 0) toast('No lyrics found from any provider');
                           }}
                         >
                           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -446,8 +460,63 @@ export default function FullPlayer() {
                               onChange={(e) => setFindArtist(e.target.value)}
                               style={{ flex: 1, minWidth: 100 }}
                             />
-                            <button type="submit" className="primary-btn compact">Search</button>
+                            <button type="submit" className="primary-btn compact" disabled={findSearching}>
+                              {findSearching ? 'Searching...' : 'Search'}
+                            </button>
                           </div>
+                          {findResults.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto', marginTop: 4 }}>
+                              {findResults.map((resItem, idx) => (
+                                <button
+                                  key={`${resItem.provider}-${idx}`}
+                                  type="button"
+                                  className="android-srow"
+                                  style={{
+                                    padding: '8px 10px',
+                                    borderRadius: 10,
+                                    background: 'rgba(255,255,255,0.06)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'flex-start',
+                                    gap: 3,
+                                    textAlign: 'left',
+                                  }}
+                                  onClick={() => {
+                                    const rawToSave = resItem.syncedLyrics || resItem.plainLyrics || '';
+                                    if (rawToSave) {
+                                      try {
+                                        localStorage.setItem(`opentune_web_custom_lyrics_${currentTrack.id}`, rawToSave);
+                                      } catch {}
+                                    }
+                                    const nextLines = resItem.lines || [];
+                                    setLyrics({
+                                      trackId: currentTrack.id,
+                                      lines: nextLines,
+                                      plain: resItem.plainLyrics || '',
+                                      provider: resItem.provider || 'Selected',
+                                      loading: false,
+                                    });
+                                    window.dispatchEvent(new CustomEvent('opentune:lyrics-updated', { detail: { trackId: currentTrack.id, lines: nextLines } }));
+                                    setFindLyricsOpen(false);
+                                    toast(`Applied lyrics from ${resItem.provider}`);
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
+                                    <span className="lyrics-provider-badge">{resItem.provider} • {resItem.isSynced ? 'Synced' : 'Plain'}</span>
+                                    <span style={{ fontSize: '0.82rem', fontWeight: 600, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      {resItem.title}{resItem.artist ? ` — ${resItem.artist}` : ''}
+                                    </span>
+                                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent, #8ab4f8)' }}>Use</span>
+                                  </div>
+                                  {resItem.preview && (
+                                    <div className="muted" style={{ fontSize: '0.74rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                                      {resItem.preview}
+                                    </div>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </form>
                       )}
                       {editLyricsOpen && (

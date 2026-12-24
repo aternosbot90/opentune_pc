@@ -350,6 +350,52 @@ export async function fetchLyricsData(title, artist, provider = 'auto', duration
   return { lines: [], plain: '', provider: '' };
 }
 
+export async function searchAllLyricsProviders(title, artist, duration = 0) {
+  if (!title) return [];
+  try {
+    const r = await fetch(
+      `/api/lyrics?all=1&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(duration || 0)}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    if (r.ok) {
+      const d = await r.json();
+      if (Array.isArray(d?.results) && d.results.length > 0) {
+        return d.results;
+      }
+    }
+  } catch {}
+
+  const fallback = [];
+  try {
+    const q = `${title} ${artist || ''}`.trim();
+    const r = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (r.ok) {
+      const arr = await r.json();
+      if (Array.isArray(arr)) {
+        for (const item of arr.slice(0, 6)) {
+          const lines = parseLrc(item.syncedLyrics || '');
+          const plain = String(item.plainLyrics || lines.map((x) => x.text).join('\n')).trim();
+          if (lines.length || plain) {
+            fallback.push({
+              provider: 'LRCLIB',
+              title: item.trackName || title,
+              artist: item.artistName || artist || '',
+              syncedLyrics: item.syncedLyrics || '',
+              plainLyrics: plain,
+              lines,
+              isSynced: lines.length > 0,
+              preview: plain.split(/\r?\n/).filter(Boolean).slice(0, 2).join(' / '),
+            });
+          }
+        }
+      }
+    }
+  } catch {}
+  return fallback;
+}
+
 export const OFFLINE_AUDIO_CACHE = 'opentune-offline-audio-v1';
 export const OFFLINE_META_KEY = 'opentune_web_offline_tracks';
 
