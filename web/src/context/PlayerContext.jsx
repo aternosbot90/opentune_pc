@@ -236,6 +236,8 @@ export function PlayerProvider({ children }) {
   }));
 
   const audioRef = useRef(null);
+  const preloadAudioRef = useRef(null);
+  const preloadedRef = useRef({ id: '', url: '' });
   const ytPlayerRef = useRef(null);
   const ytReadyRef = useRef(false);
   const ytHostRef = useRef(null);
@@ -642,7 +644,9 @@ export function PlayerProvider({ children }) {
     toast(`Playing ${track.title}...`);
     // 2. Try native <audio> stream FIRST so background & lock-screen playback continue when minimized/locked
     try {
-      const url = await getAudioStreamUrl(track, stateRef.current.prefs.audioQuality);
+      const url = (preloadedRef.current.id === track.id && preloadedRef.current.url)
+        ? preloadedRef.current.url
+        : await getAudioStreamUrl(track, stateRef.current.prefs.audioQuality);
       if (playSeqRef.current !== seq) return;
       engineRef.current = 'audio';
       const el = audioRef.current;
@@ -822,6 +826,41 @@ export function PlayerProvider({ children }) {
     if (repeatMode === 'all') return 0;
     return -1;
   }, [queue.length, queueIndex, repeatMode, isShuffle, nextShuffleIdx]);
+
+  // Pre-buffer the next upcoming track in a hidden <audio preload="auto"> element for seamless transitions
+  useEffect(() => {
+    if (offlineMode || !online) return;
+    if (nextUpIndex < 0 || nextUpIndex >= queue.length) return;
+    const nextTrack = queue[nextUpIndex];
+    if (!nextTrack?.id || nextTrack.id === currentTrack?.id || String(nextTrack.id).startsWith('itunes_')) return;
+
+    let cancelled = false;
+    const quality = prefs.audioQuality;
+    const timer = setTimeout(async () => {
+      try {
+        const url = await getAudioStreamUrl(nextTrack, quality);
+        if (cancelled || !url) return;
+        preloadedRef.current = { id: nextTrack.id, url };
+        const pEl = preloadAudioRef.current;
+        if (pEl && pEl.src !== url) {
+          pEl.src = url;
+          pEl.load();
+        }
+      } catch {}
+      // Also warm stream URLs for the next 2 tracks after nextUpIndex
+      for (const offset of [1, 2]) {
+        const t = queue[(nextUpIndex + offset) % queue.length];
+        if (t?.id && t.id !== currentTrack?.id && t.id !== nextTrack.id) {
+          prefetchAudioStream(t, quality);
+        }
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [nextUpIndex, queue, currentTrack?.id, prefs.audioQuality, online, offlineMode]);
 
   const playNext = useCallback(() => {
     const { queue: q, queueIndex: qi, isShuffle: sh, repeatMode: rm } = stateRef.current;
@@ -2178,6 +2217,7 @@ export function PlayerProvider({ children }) {
     <PlayerContext.Provider value={value}>
       {children}
       <div ref={ytHostRef} className="yt-audio-host" aria-hidden="true" />
+      <audio ref={preloadAudioRef} preload="auto" muted aria-hidden="true" style={{ display: 'none' }} />
       <audio
         ref={audioRef}
         playsInline
