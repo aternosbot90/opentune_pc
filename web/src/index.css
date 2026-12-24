@@ -784,17 +784,20 @@ body[data-player-bg="default"] .sheet-card.player-card { background: var(--bg); 
   max-width: none;
   box-shadow: none;
 }
-.np-animated-cover {
+.np-art-frame .np-animated-cover {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  max-width: none;
+  max-height: none;
   object-fit: cover;
   opacity: 0;
   transition: opacity 0.45s ease;
   pointer-events: none;
+  z-index: 1;
 }
-.np-animated-cover.ready {
+.np-art-frame .np-animated-cover.ready {
   opacity: 1;
 }
 .np-art {
