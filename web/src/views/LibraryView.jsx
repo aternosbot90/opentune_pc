@@ -32,6 +32,7 @@ export default function LibraryView() {
     playTrack,
     openCreatePlaylist,
     openTrackMenu,
+    openArtist,
     deletePlaylist,
     downloadTrack,
     downloadPlaylist,
@@ -51,18 +52,31 @@ export default function LibraryView() {
     if (!activePlaylistId) return null;
     if (activePlaylistId === 'liked') return { id: 'liked', name: 'Liked Songs', tracks: liked };
     if (activePlaylistId === 'recent') return { id: 'recent', name: 'Recent History', tracks: recent };
+    if (String(activePlaylistId).startsWith('artist:')) {
+      const artistName = String(activePlaylistId).slice(7);
+      const allSaved = [...liked, ...recent, ...offlineTracks, ...playlists.flatMap((p) => p.tracks || [])]
+        .filter((t, i, a) => t?.id && a.findIndex((x) => x.id === t.id) === i);
+      const artistTracks = allSaved.filter((t) => {
+        const primary = String(t.artist || '').split(',')[0].trim().toLowerCase();
+        return primary === artistName.toLowerCase() || String(t.artist || '').toLowerCase().includes(artistName.toLowerCase());
+      });
+      return { id: activePlaylistId, name: artistName, tracks: artistTracks, isArtistDetail: true };
+    }
     return playlists.find((p) => p.id === activePlaylistId) || null;
-  }, [activePlaylistId, playlists, liked, recent]);
+  }, [activePlaylistId, playlists, liked, recent, offlineTracks]);
   const setDetailPl = (pl) => setActivePlaylistId(pl ? pl.id : '');
   const offlineIds = useMemo(() => new Set(offlineTracks.map((t) => t.id)), [offlineTracks]);
 
-  const combinedSongs = [...liked, ...recent].filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i);
-  const artistCounts = {};
+  const combinedSongs = [...liked, ...recent, ...offlineTracks, ...playlists.flatMap((p) => p.tracks || [])]
+    .filter((t, i, a) => t?.id && a.findIndex((x) => x.id === t.id) === i);
+  const artistMap = {};
   combinedSongs.forEach((t) => {
     const a = (t.artist || '').split(',')[0].trim();
-    if (a) artistCounts[a] = (artistCounts[a] || 0) + 1;
+    if (!a) return;
+    if (!artistMap[a]) artistMap[a] = { count: 0, thumb: t.thumbnail, rawThumb: t.rawThumbnail };
+    artistMap[a].count += 1;
   });
-  const topArtists = Object.entries(artistCounts).sort((a, b) => b[1] - a[1]);
+  const topArtists = Object.entries(artistMap).sort((a, b) => b[1].count - a[1].count);
 
   const qNorm = libQuery.trim().toLowerCase();
   const filteredPlaylists = qNorm
@@ -202,12 +216,21 @@ export default function LibraryView() {
               >
                 <Download size={14} /> Download All
               </button>
+              {detailPl.isArtistDetail && (
+                <button
+                  type="button"
+                  className="secondary-btn compact"
+                  onClick={() => openArtist(detailPl.name)}
+                >
+                  <User size={14} /> Artist Page
+                </button>
+              )}
               <button type="button" className="secondary-btn compact" onClick={() => setDetailPl(null)}>Back</button>
             </div>
           </div>
           <div className="track-list">
             {detailPl.tracks.map((t, ti) => (
-              <div key={`${t.id}-${ti}`} className="track-row" onClick={() => playTrack(t, detailPl.tracks, ti)}>
+              <div key={`${t.id}-${ti}`} className="track-row" {...getTrackMenuProps(t, openTrackMenu)} onClick={() => playTrack(t, detailPl.tracks, ti)}>
                 <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
                 <div className="track-info">
                   <div className="track-title">{t.title}</div>
@@ -359,14 +382,35 @@ export default function LibraryView() {
 
           {filter === 'artists' && (
             <div className="track-list">
-              {topArtists.length > 0 ? topArtists.map(([name, c]) => (
-                <div key={name} className="track-row">
+              {filteredArtists.length > 0 ? filteredArtists.map(([name, info]) => (
+                <div
+                  key={name}
+                  className="track-row"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setDetailPl({ id: `artist:${name}`, name })}
+                >
+                  <ArtImage
+                    src={info.thumb}
+                    fallback={info.rawThumb}
+                    alt={name}
+                    style={{ borderRadius: '50%' }}
+                  />
                   <div className="track-info">
                     <div className="track-title">{name}</div>
-                    <div className="track-sub">{c} track{c === 1 ? '' : 's'}</div>
+                    <div className="track-sub">{info.count} track{info.count === 1 ? '' : 's'}</div>
                   </div>
+                  <button
+                    type="button"
+                    className="pill-btn compact-pill"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openArtist(name);
+                    }}
+                  >
+                    Artist Page
+                  </button>
                 </div>
-              )) : <div className="glass-card muted small">Play some tracks to see your artists here.</div>}
+              )) : <div className="glass-card muted small">Play or save some tracks to see your artists here.</div>}
             </div>
           )}
 
