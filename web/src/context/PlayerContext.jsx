@@ -297,34 +297,6 @@ export function PlayerProvider({ children }) {
     }
   }, [prefs, currentTrack?.thumbnail]);
 
-  const detectRegionByIp = useCallback(async (silent = false) => {
-    try {
-      const r = await fetch('/api/search?geo=1', { signal: AbortSignal.timeout(4500) });
-      if (!r.ok) return null;
-      const d = await r.json();
-      const code = String(d?.country || 'IN').toUpperCase();
-      if (/^[A-Z]{2}$/.test(code)) {
-        const prev = stateRef.current.prefs.contentCountry;
-        updatePref('contentCountry', code);
-        if (!silent) toast(`Region detected: ${code}${d?.city ? ` (${d.city})` : ''}`);
-        if (prev !== code) {
-          loadHomeFeed(stateRef.current.homeChip);
-        }
-        return code;
-      }
-    } catch {
-      if (!silent) toast('Could not detect region from IP');
-    }
-    return null;
-  }, [updatePref, toast, loadHomeFeed]);
-
-  useEffect(() => {
-    if (prefs.autoRegion) {
-      detectRegionByIp(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.autoRegion]);
-
   useEffect(() => {
     document.body.classList.toggle('is-playing', isPlaying);
     document.body.classList.toggle('has-mini-player', Boolean(currentTrack));
@@ -410,6 +382,34 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     loadHomeFeed(HOME_CHIPS[0].query);
   }, [loadHomeFeed]);
+
+  const detectRegionByIp = useCallback(async (silent = false) => {
+    try {
+      const r = await fetch('/api/search?geo=1', { signal: AbortSignal.timeout(4500) });
+      if (!r.ok) return null;
+      const d = await r.json();
+      const code = String(d?.country || 'IN').toUpperCase();
+      if (/^[A-Z]{2}$/.test(code)) {
+        const prev = stateRef.current.prefs.contentCountry;
+        updatePref('contentCountry', code);
+        if (!silent) toast(`Region detected: ${code}${d?.city ? ` (${d.city})` : ''}`);
+        if (prev !== code) {
+          loadHomeFeed(stateRef.current.homeChip);
+        }
+        return code;
+      }
+    } catch {
+      if (!silent) toast('Could not detect region from IP');
+    }
+    return null;
+  }, [updatePref, toast, loadHomeFeed]);
+
+  useEffect(() => {
+    if (prefs.autoRegion) {
+      detectRegionByIp(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.autoRegion]);
 
   const pauseAll = useCallback(() => {
     audioRef.current?.pause();
