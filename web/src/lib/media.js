@@ -338,43 +338,16 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
   }
 
   const task = (async () => {
-    const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu'];
-    // Race ALL fast sources in parallel (/api/audio + Saavn + every Piped + every Invidious)
+    // Race fast CORS-clean sources first (/api/audio + browser Saavn CDN)
     const fastUrl = await raceFirstString([
       fetch(
         `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${encodeURIComponent(quality)}`,
-        { signal: AbortSignal.timeout(5000) }
+        { signal: AbortSignal.timeout(6500) }
       )
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => (d?.ok && d.url ? d.url : ''))
         .catch(() => ''),
       resolveSaavnStream(track.title, track.artist, quality).catch(() => ''),
-      ...PIPED_INSTANCES.map((base) =>
-        fetch(`${base}/streams/${encodeURIComponent(track.id)}`, {
-          signal: AbortSignal.timeout(3500),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
-            if (!streams.length) return '';
-            streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-            return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
-          })
-          .catch(() => '')
-      ),
-      ...invInstances.map((base) =>
-        fetch(`${base}/api/v1/videos/${encodeURIComponent(track.id)}`, {
-          signal: AbortSignal.timeout(3500),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((d) => {
-            const streams = (d?.adaptiveFormats || []).filter((f) => f?.url && String(f.type || '').startsWith('audio/'));
-            if (!streams.length) return '';
-            streams.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
-            return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
-          })
-          .catch(() => '')
-      ),
     ]);
 
     if (fastUrl) {

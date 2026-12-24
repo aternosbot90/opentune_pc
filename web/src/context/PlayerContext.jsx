@@ -1619,6 +1619,9 @@ export function PlayerProvider({ children }) {
         });
         if (!pRes.ok) {
           const errJson = await pRes.json().catch(() => ({}));
+          if (pRes.status === 403) {
+            throw new Error('Spotify Dev Mode 403: Add your Spotify email in Spotify Dashboard → Settings → User Management, or use sp_dc cookie in Sign In → Spotify.');
+          }
           throw new Error(errJson?.error?.message || `Spotify sync HTTP ${pRes.status}`);
         }
         const pd = await pRes.json();
