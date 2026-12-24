@@ -5,7 +5,7 @@ function extractYtId(url) {
   return m ? m[1] : '';
 }
 
-export default function ArtImage({ src, fallback, alt = '', className = '', loading = 'lazy' }) {
+export default function ArtImage({ src, fallback, alt = '', className = '', style, loading = 'lazy' }) {
   const [imgSrc, setImgSrc] = useState(src || '/icon.png');
   const [step, setStep] = useState(0);
 
@@ -36,6 +36,7 @@ export default function ArtImage({ src, fallback, alt = '', className = '', load
       src={imgSrc}
       alt={alt}
       className={className}
+      style={style}
       loading={loading}
       referrerPolicy="no-referrer"
       onLoad={(e) => {
