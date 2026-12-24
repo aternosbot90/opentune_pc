@@ -35,10 +35,8 @@ export default function VideoView() {
   };
 
   useEffect(() => {
-    if (currentTrack && !query && !currentVideoId) {
-      const autoQ = `${currentTrack.title} ${currentTrack.artist || ''} official video`.trim();
-      setQuery(autoQ);
-      runVideoSearch(autoQ);
+    if (currentTrack && !query && currentVideoId) {
+      setQuery(`${currentTrack.title} ${currentTrack.artist || ''}`.trim());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack?.id]);

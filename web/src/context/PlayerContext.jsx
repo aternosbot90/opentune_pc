@@ -62,7 +62,7 @@ export const SPEECH_PACKS = [
   },
 ];
 
-const VALID_VIEWS = new Set(['home', 'search', 'library', 'video', 'ai', 'history', 'stats']);
+const VALID_VIEWS = new Set(['home', 'search', 'library', 'video', 'ai', 'history', 'stats', 'artist', 'browse']);
 
 function parseRoute(pathname) {
   const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
@@ -85,6 +85,8 @@ export function PlayerProvider({ children }) {
   const initialRoute = parseRoute(window.location.pathname);
   const [activeView, setActiveViewState] = useState(initialRoute.view);
   const [activePlaylistId, setActivePlaylistIdState] = useState(initialRoute.playlistId);
+  const [activeArtist, setActiveArtist] = useState(null);
+  const [activeBrowse, setActiveBrowse] = useState(null);
   const [navState, setNavState] = useState(() => ({ idx: 0, maxIdx: 0 }));
   const [playerOpen, setPlayerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -869,7 +871,21 @@ export function PlayerProvider({ children }) {
     setCurrentVideoId(id);
     setPlayerOpen(false);
     setActiveView('video');
-  }, [pauseAll]);
+  }, [pauseAll, setActiveView]);
+
+  const openArtist = useCallback((name, browseId = '') => {
+    if (!name && !browseId) return;
+    setActiveArtist({ name: String(name || '').trim(), browseId: String(browseId || '').trim() });
+    setPlayerOpen(false);
+    setActiveView('artist');
+  }, [setActiveView]);
+
+  const openBrowseItem = useCallback((item) => {
+    if (!item) return;
+    setActiveBrowse(item);
+    setPlayerOpen(false);
+    setActiveView('browse');
+  }, [setActiveView]);
 
   const saveAccount = useCallback((name, cookie, extra = {}) => {
     setAccountName(name);
@@ -1839,7 +1855,7 @@ export function PlayerProvider({ children }) {
   }, [duckMusicVolume, executeVoiceCommand, restoreMusicVolume, toast]);
 
   const value = {
-    activeView, setActiveView, activePlaylistId, setActivePlaylistId, navigate,
+    activeView, setActiveView, activePlaylistId, setActivePlaylistId, activeArtist, activeBrowse, navigate,
     goBack, goForward, canGoBack: navState.idx > 0, canGoForward: navState.idx < navState.maxIdx,
     playerOpen, setPlayerOpen,
     settingsOpen, setSettingsOpen,
@@ -1861,7 +1877,7 @@ export function PlayerProvider({ children }) {
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
     toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
     trackMenu, openTrackMenu, closeTrackMenu, playNextInQueue, addToQueue,
-    openVideo, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
+    openVideo, openArtist, openBrowseItem, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
     downloadTrack: (t) => enqueueDownload(t || currentTrack),
   };

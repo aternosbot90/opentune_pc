@@ -18,6 +18,8 @@ import VideoView from './views/VideoView';
 import AiView from './views/AiView';
 import HistoryView from './views/HistoryView';
 import StatsView from './views/StatsView';
+import ArtistView from './views/ArtistView';
+import BrowseView from './views/BrowseView';
 
 const VIEWS = {
   home: HomeView,
@@ -27,6 +29,8 @@ const VIEWS = {
   ai: AiView,
   history: HistoryView,
   stats: StatsView,
+  artist: ArtistView,
+  browse: BrowseView,
 };
 
 function AppShell() {

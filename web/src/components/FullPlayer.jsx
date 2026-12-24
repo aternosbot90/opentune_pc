@@ -34,7 +34,7 @@ import {
 import { usePlayer } from '../context/PlayerContext';
 import { callAi } from '../lib/ai';
 import { EQ_PRESETS } from '../lib/constants';
-import { fetchLyricsData, fmtTime, searchAllLyricsProviders } from '../lib/media';
+import { fetchLyricsData, fmtTime, searchAllLyricsProviders, searchSongs } from '../lib/media';
 import AiBotIcon from './AiBotIcon';
 import ArtImage from './ArtImage';
 import SeekSlider from './SeekSlider';
@@ -74,12 +74,17 @@ export default function FullPlayer() {
     clearQueue,
     downloadTrack,
     setActiveView,
+    openArtist,
+    pauseAll,
     setSettingsOpen,
     triggerVoiceMic,
     toast,
   } = usePlayer();
 
-  const [overlay, setOverlay] = useState('none'); // 'none' | 'lyrics' | 'queue'
+  const [overlay, setOverlay] = useState('none'); // 'none' | 'lyrics' | 'queue' | 'video'
+  const [npVideo, setNpVideo] = useState({ trackId: '', videoId: '', stream: null, loading: false, embed: false });
+  const npVideoRef = useRef(null);
+  const npVideoAudioRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
   const [lyrics, setLyrics] = useState({ trackId: '', lines: [], plain: '', provider: '', loading: false });
@@ -94,6 +99,72 @@ export default function FullPlayer() {
   const [animatedCover, setAnimatedCover] = useState({ trackId: '', url: '', ready: false });
   const animVideoRef = useRef(null);
   const activeLineRef = useRef(null);
+
+  useEffect(() => {
+    setNpVideo({ trackId: '', videoId: '', stream: null, loading: false, embed: false });
+    if (overlay === 'video') setOverlay('none');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTrack?.id]);
+
+  const toggleInlineVideo = async () => {
+    if (overlay === 'video') {
+      setOverlay('none');
+      return;
+    }
+    if (!currentTrack) return;
+    setOverlay('video');
+    pauseAll();
+
+    if (npVideo.trackId === currentTrack.id && (npVideo.stream?.videoUrl || npVideo.videoId)) {
+      return;
+    }
+
+    setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: true, embed: false });
+    try {
+      const q = `${currentTrack.title} ${currentTrack.artist || ''} official video`.trim();
+      const vids = await searchSongs(q, 'video');
+      const vidId = vids?.[0]?.id || (!String(currentTrack.id || '').startsWith('itunes_') ? currentTrack.id : '');
+      if (!vidId) {
+        setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false });
+        toast('Official video not found');
+        return;
+      }
+      const res = await fetch(`/api/audio?id=${encodeURIComponent(vidId)}&video=1`, {
+        signal: AbortSignal.timeout(9000),
+      }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+      if (res?.ok && res.videoUrl) {
+        setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: res, loading: false, embed: false });
+      } else {
+        setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: null, loading: false, embed: true });
+      }
+    } catch {
+      setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false });
+    }
+  };
+
+  useEffect(() => {
+    const v = npVideoRef.current;
+    const a = npVideoAudioRef.current;
+    if (!v || !a || !npVideo.stream?.audioUrl) return;
+    const onPlay = () => { a.currentTime = v.currentTime; a.play().catch(() => {}); };
+    const onPause = () => { a.pause(); };
+    const onSeeked = () => { a.currentTime = v.currentTime; };
+    const onRate = () => { a.playbackRate = v.playbackRate; };
+    const onVol = () => { a.volume = v.volume; a.muted = v.muted; };
+    v.addEventListener('play', onPlay);
+    v.addEventListener('pause', onPause);
+    v.addEventListener('seeked', onSeeked);
+    v.addEventListener('ratechange', onRate);
+    v.addEventListener('volumechange', onVol);
+    return () => {
+      v.removeEventListener('play', onPlay);
+      v.removeEventListener('pause', onPause);
+      v.removeEventListener('seeked', onSeeked);
+      v.removeEventListener('ratechange', onRate);
+      v.removeEventListener('volumechange', onVol);
+    };
+  }, [npVideo.stream]);
 
   useEffect(() => {
     const trackId = currentTrack?.id || '';
@@ -603,6 +674,64 @@ export default function FullPlayer() {
                     </motion.div>
                   )}
 
+                  {overlay === 'video' && (
+                    <motion.div
+                      key="stage-video"
+                      className="np-overlay-stage"
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                    >
+                      <div className="np-overlay-head">
+                        <strong>Official Music Video</strong>
+                        <button
+                          type="button"
+                          className="pill-btn compact-pill"
+                          onClick={() => { setPlayerOpen(false); setActiveView('video'); }}
+                        >
+                          <Search size={12} /> Search Videos
+                        </button>
+                      </div>
+                      <div style={{ flex: 1, minHeight: 200, borderRadius: 14, overflow: 'hidden', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {npVideo.loading ? (
+                          <div className="muted small">Fetching official video...</div>
+                        ) : npVideo.stream?.videoUrl && !npVideo.embed ? (
+                          <>
+                            <video
+                              ref={npVideoRef}
+                              src={npVideo.stream.videoUrl}
+                              controls
+                              autoPlay
+                              playsInline
+                              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                              onLoadedMetadata={(e) => {
+                                if (currentTime > 1 && currentTime < (e.currentTarget.duration || 9999)) {
+                                  try { e.currentTarget.currentTime = currentTime; } catch {}
+                                }
+                              }}
+                              onError={() => setNpVideo((prev) => ({ ...prev, embed: true }))}
+                            />
+                            {npVideo.stream.audioUrl && (
+                              <audio ref={npVideoAudioRef} src={npVideo.stream.audioUrl} preload="auto" />
+                            )}
+                          </>
+                        ) : npVideo.videoId ? (
+                          <iframe
+                            title="Official Music Video"
+                            src={`https://www.youtube.com/embed/${encodeURIComponent(npVideo.videoId)}?autoplay=1&start=${Math.floor(currentTime || 0)}&rel=0&modestbranding=1&playsinline=1&fs=1`}
+                            style={{ width: '100%', height: '100%', border: 0 }}
+                            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                            allowFullScreen
+                          />
+                        ) : (
+                          <div className="muted small">Video unavailable for this track.</div>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+
                   {overlay === 'queue' && (
                     <motion.div
                       key="stage-queue"
@@ -651,7 +780,17 @@ export default function FullPlayer() {
               <div className="np-header-row">
                 <div className="np-meta">
                   <h2>{currentTrack.title}</h2>
-                  <p>{currentTrack.artist || 'OpenTune'}</p>
+                  <p
+                    style={{ cursor: currentTrack.artist ? 'pointer' : 'default' }}
+                    title={currentTrack.artist ? `Open ${currentTrack.artist}` : undefined}
+                    onClick={() => {
+                      if (currentTrack.artist || currentTrack.artistId) {
+                        openArtist(currentTrack.artist, currentTrack.artistId);
+                      }
+                    }}
+                  >
+                    {currentTrack.artist || 'OpenTune'}
+                  </p>
                 </div>
                 <div className="np-top-actions">
                   <motion.button type="button" whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Share" onClick={handleShare}>
@@ -736,9 +875,9 @@ export default function FullPlayer() {
 
               {/* 3 Pill Action Buttons */}
               <div className="player-action-pills">
-                <button type="button" className="player-chip" onClick={() => { setPlayerOpen(false); setActiveView('video'); }}>
+                <button type="button" className={`player-chip ${overlay === 'video' ? 'active' : ''}`} onClick={toggleInlineVideo}>
                   <Video size={16} />
-                  <span>Video</span>
+                  <span>{overlay === 'video' ? 'Song' : 'Video'}</span>
                 </button>
                 <button type="button" className="player-chip" onClick={() => { setPlayerOpen(false); setActiveView('ai'); }}>
                   <AiBotIcon size={17} />

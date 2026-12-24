@@ -34,6 +34,19 @@ function extractYtmItems(json) {
   const out = [];
   const seen = new Set();
 
+  function inferBrowseType(browseId, pageType = '', subText = '') {
+    const id = String(browseId || '');
+    const pt = String(pageType || '').toUpperCase();
+    const sub = String(subText || '').toLowerCase();
+    if (pt.includes('ARTIST') || id.startsWith('UC')) return 'artist';
+    if (pt.includes('ALBUM') || id.startsWith('MPREb_')) return 'album';
+    if (pt.includes('PLAYLIST') || id.startsWith('VL') || id.startsWith('PL') || id.startsWith('RDCLAK')) return 'playlist';
+    if (sub.includes('artist')) return 'artist';
+    if (sub.includes('album') || sub.includes('ep') || sub.includes('single')) return 'album';
+    if (sub.includes('playlist')) return 'playlist';
+    return 'playlist';
+  }
+
   function walk(node) {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -47,29 +60,94 @@ function extractYtmItems(json) {
         resp?.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId ||
         resp?.navigationEndpoint?.watchEndpoint?.videoId;
 
-      if (videoId && !seen.has(videoId)) {
-        const cols = Array.isArray(resp.flexColumns) ? resp.flexColumns : [];
-        const title = getRunsText(cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs);
-        const subRuns = cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
-        const subParts = getRunsText(subRuns).split('•').map((s) => s.trim()).filter(Boolean);
-        const artist = subParts[0] || '';
-        const durPart = subParts.find((p) => /^\d+:\d{2}(:\d{2})?$/.test(p)) || '';
-        const thumbnail = getBestThumb(resp?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails);
+      const browseEp = resp?.navigationEndpoint?.browseEndpoint;
+      const browseId = browseEp?.browseId || '';
+      const pageType = browseEp?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '';
 
+      const cols = Array.isArray(resp.flexColumns) ? resp.flexColumns : [];
+      const title = getRunsText(cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs);
+      const subRuns = cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+      const subFull = getRunsText(subRuns);
+      const subParts = subFull.split('•').map((s) => s.trim()).filter(Boolean);
+      const artistRun = subRuns.find((r) => r?.navigationEndpoint?.browseEndpoint?.browseId?.startsWith('UC'));
+      const artistId = artistRun?.navigationEndpoint?.browseEndpoint?.browseId || '';
+      const durPart = subParts.find((p) => /^\d+:\d{2}(:\d{2})?$/.test(p)) || '';
+      const typeLabel = subParts[0]?.toLowerCase() || '';
+      const artist = (typeLabel === 'song' || typeLabel === 'video' || typeLabel === 'album' || typeLabel === 'playlist' || typeLabel === 'ep' || typeLabel === 'single')
+        ? (subParts[1] || subParts[0] || '')
+        : (subParts[0] || '');
+      const thumbnail = getBestThumb(resp?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails);
+
+      if (videoId && !seen.has(`v:${videoId}`)) {
         if (title) {
-          seen.add(videoId);
+          seen.add(`v:${videoId}`);
           out.push({
             id: videoId,
+            itemType: typeLabel === 'video' ? 'video' : 'song',
             title,
             artist,
+            artistId,
             durationText: durPart,
             duration: parseDurationText(durPart),
+            thumbnail,
+          });
+        }
+      } else if (browseId && !seen.has(`b:${browseId}`)) {
+        if (title) {
+          seen.add(`b:${browseId}`);
+          const itemType = inferBrowseType(browseId, pageType, subFull);
+          out.push({
+            id: browseId,
+            browseId,
+            itemType,
+            title,
+            artist: subFull,
+            artistId: itemType === 'artist' ? browseId : artistId,
+            durationText: '',
+            duration: 0,
             thumbnail,
           });
         }
       }
       return;
     }
+
+    const twoRow = node.musicTwoRowItemRenderer;
+    if (twoRow) {
+      const videoId = twoRow?.navigationEndpoint?.watchEndpoint?.videoId || '';
+      const browseEp = twoRow?.navigationEndpoint?.browseEndpoint;
+      const browseId = browseEp?.browseId || '';
+      const pageType = browseEp?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '';
+      const title = getRunsText(twoRow?.title?.runs);
+      const subFull = getRunsText(twoRow?.subtitle?.runs);
+      const thumbnail = getBestThumb(twoRow?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails);
+      if (videoId && title && !seen.has(`v:${videoId}`)) {
+        seen.add(`v:${videoId}`);
+        out.push({
+          id: videoId,
+          itemType: 'video',
+          title,
+          artist: subFull,
+          duration: 0,
+          thumbnail,
+        });
+      } else if (browseId && title && !seen.has(`b:${browseId}`)) {
+        seen.add(`b:${browseId}`);
+        const itemType = inferBrowseType(browseId, pageType, subFull);
+        out.push({
+          id: browseId,
+          browseId,
+          itemType,
+          title,
+          artist: subFull,
+          artistId: itemType === 'artist' ? browseId : '',
+          duration: 0,
+          thumbnail,
+        });
+      }
+      return;
+    }
+
     for (const key of Object.keys(node)) {
       if (key !== 'thumbnails') walk(node[key]);
     }
@@ -117,9 +195,19 @@ function extractYtWebItems(json) {
   return out;
 }
 
-async function searchYtmInnerTube(q, type, hl, gl) {
-  const params = type === 'video' ? 'EgWKAQIQAWoKEAkQChADEAQQBQ%3D%3D' : 'EgWKAQIIAWoKEAkQChADEAQQBQ%3D%3D';
-  const r = await fetch(INNERTUBE_YTM_URL, {
+const YTM_SEARCH_PARAMS = {
+  all: undefined,
+  song: 'EgWKAQIIAWoKEAkQChADEAQQBQ%3D%3D',
+  video: 'EgWKAQIQAWoKEAkQChADEAQQBQ%3D%3D',
+  videos: 'EgWKAQIQAWoKEAkQChADEAQQBQ%3D%3D',
+  album: 'EgWKAQIYAWoKEAkQChADEAQQBQ%3D%3D',
+  artist: 'EgWKAQIgAWoKEAkQChADEAQQBQ%3D%3D',
+  playlist: 'EgWKAQIoAWoKEAkQChADEAQQBQ%3D%3D',
+  community_playlist: 'EgeKAQQoAEABagoQAxAEEAoQCRAF',
+};
+
+async function browseYtm(browseId, hl = 'en', gl = 'IN') {
+  const r = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -131,9 +219,44 @@ async function searchYtmInnerTube(q, type, hl, gl) {
       context: {
         client: { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00', hl, gl },
       },
-      query: q,
-      params,
+      browseId,
     }),
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!r.ok) throw new Error(`YTM Browse HTTP ${r.status}`);
+  const data = await r.json();
+  const h =
+    data?.header?.musicImmersiveHeaderRenderer ||
+    data?.header?.musicDetailHeaderRenderer ||
+    data?.header?.musicResponsiveHeaderRenderer ||
+    {};
+  const title = getRunsText(h?.title?.runs);
+  const subtitle = getRunsText(h?.subtitle?.runs) || getRunsText(h?.description?.runs);
+  const thumbnail =
+    getBestThumb(h?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails) ||
+    getBestThumb(h?.foregroundThumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails);
+  const items = extractYtmItems(data);
+  return { title, subtitle, thumbnail, items };
+}
+
+async function searchYtmInnerTube(q, type, hl, gl) {
+  const params = YTM_SEARCH_PARAMS[type];
+  const body = {
+    context: {
+      client: { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00', hl, gl },
+    },
+    query: q,
+  };
+  if (params) body.params = params;
+  const r = await fetch(INNERTUBE_YTM_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      Origin: 'https://music.youtube.com',
+      Referer: 'https://music.youtube.com/',
+    },
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(6500),
   });
   if (!r.ok) throw new Error(`YTM HTTP ${r.status}`);
@@ -243,6 +366,54 @@ module.exports = async (req, res) => {
   const type = String(req.query?.type || 'song').toLowerCase();
   const hl = String(req.query?.hl || 'en').slice(0, 5);
   const gl = String(req.query?.gl || 'IN').slice(0, 2).toUpperCase();
+
+  const browseIdParam = String(req.query?.browseId || '').trim();
+  const artistNameParam = String(req.query?.artistName || '').trim();
+  if (browseIdParam || artistNameParam) {
+    try {
+      let targetBrowseId = browseIdParam;
+      let fallbackTitle = artistNameParam;
+      if (!targetBrowseId && artistNameParam) {
+        const cleanArt = artistNameParam.split(/,|&|•|\bfeat\.?\b|\bft\.?\b/i)[0].trim() || artistNameParam;
+        const artHits = await searchYtmInnerTube(cleanArt, 'artist', hl, gl).catch(() => []);
+        const firstArt = artHits.find((x) => x.itemType === 'artist' && x.browseId);
+        if (firstArt) {
+          targetBrowseId = firstArt.browseId;
+          fallbackTitle = firstArt.title || cleanArt;
+        }
+      }
+      if (targetBrowseId) {
+        const browsed = await browseYtm(targetBrowseId, hl, gl);
+        const tracks = browsed.items.filter((x) => x.itemType === 'song' || x.itemType === 'video');
+        const collections = browsed.items.filter((x) => x.itemType === 'album' || x.itemType === 'playlist');
+        const related = browsed.items.filter((x) => x.itemType === 'artist');
+        return res.status(200).json({
+          ok: true,
+          browseId: targetBrowseId,
+          title: browsed.title || fallbackTitle,
+          subtitle: browsed.subtitle || '',
+          thumbnail: browsed.thumbnail || tracks[0]?.thumbnail || '',
+          tracks,
+          collections,
+          related,
+        });
+      }
+      const songHits = await searchYtmInnerTube(fallbackTitle, 'song', hl, gl).catch(() => []);
+      return res.status(200).json({
+        ok: songHits.length > 0,
+        browseId: '',
+        title: fallbackTitle,
+        subtitle: 'Artist',
+        thumbnail: songHits[0]?.thumbnail || '',
+        tracks: songHits,
+        collections: [],
+        related: [],
+      });
+    } catch (e) {
+      return res.status(200).json({ ok: false, error: e.message, tracks: [], collections: [], related: [] });
+    }
+  }
+
   if (!q) return res.status(400).json({ ok: false, items: [], error: 'Missing query' });
 
   if (req.query?.web === '1') {

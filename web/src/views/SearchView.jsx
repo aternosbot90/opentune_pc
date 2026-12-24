@@ -18,9 +18,21 @@ function loadSearchHistory() {
 }
 
 export default function SearchView() {
-  const { currentTrack, playTrack, openVideo, downloadTrack, openTrackMenu, homeFeed, liked, recent, offlineTracks } = usePlayer();
+  const {
+    currentTrack,
+    playTrack,
+    openVideo,
+    openArtist,
+    openBrowseItem,
+    downloadTrack,
+    openTrackMenu,
+    homeFeed,
+    liked,
+    recent,
+    offlineTracks,
+  } = usePlayer();
   const [query, setQuery] = useState('');
-  const [type, setType] = useState('song');
+  const [type, setType] = useState('all');
   const [status, setStatus] = useState('');
   const [results, setResults] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
@@ -203,14 +215,22 @@ export default function SearchView() {
       )}
 
       <div className="chip-strip">
-        {['song', 'video'].map((t) => {
-          const active = type === t;
+        {[
+          { id: 'all', label: 'All' },
+          { id: 'song', label: 'Songs' },
+          { id: 'video', label: 'Videos' },
+          { id: 'album', label: 'Albums' },
+          { id: 'artist', label: 'Artists' },
+          { id: 'community_playlist', label: 'Community Playlists' },
+          { id: 'playlist', label: 'Playlists' },
+        ].map((cat) => {
+          const active = type === cat.id;
           return (
             <button
-              key={t}
+              key={cat.id}
               type="button"
               className={`mood-chip ${active ? 'active' : ''}`}
-              onClick={() => { setType(t); if (query.trim()) runSearch(query, t); }}
+              onClick={() => { setType(cat.id); if (query.trim()) runSearch(query, cat.id); }}
             >
               {active && (
                 <motion.span
@@ -219,7 +239,7 @@ export default function SearchView() {
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                 />
               )}
-              <span className="chip-label">{t === 'song' ? 'Songs' : 'Videos'}</span>
+              <span className="chip-label">{cat.label}</span>
             </button>
           );
         })}
@@ -229,40 +249,64 @@ export default function SearchView() {
       {!loading && status && <div className="muted small">{status}</div>}
 
       <div className="track-list">
-        {results.map((t, i) => (
-          <motion.div
-            key={`${t.id}-${i}`}
-            className={`track-row ${currentTrack?.id === t.id ? 'active-track' : ''}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, delay: Math.min(i * 0.02, 0.25) }}
-            whileTap={{ scale: 0.985 }}
-            {...getTrackMenuProps(t, openTrackMenu)}
-            onClick={() => (type === 'video' ? openVideo(t.id) : playTrack(t, results, i))}
-          >
-            <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
-            <div className="track-info">
-              <div className="track-title">{t.title}</div>
-              <div className="track-sub">{t.artist || ''}{t.duration ? ` • ${fmtTime(t.duration)}` : ''}</div>
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Download"
-              onClick={(e) => { e.stopPropagation(); downloadTrack(t); }}
+        {results.map((t, i) => {
+          const kind = t.itemType || (type === 'video' ? 'video' : 'song');
+          const isCollection = kind === 'album' || kind === 'playlist';
+          const isArtist = kind === 'artist';
+          const playableTracks = results.filter((x) => !x.itemType || x.itemType === 'song');
+          const playIdx = Math.max(0, playableTracks.findIndex((x) => x.id === t.id));
+          return (
+            <motion.div
+              key={`${t.id}-${i}`}
+              className={`track-row ${currentTrack?.id === t.id ? 'active-track' : ''}`}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, delay: Math.min(i * 0.02, 0.25) }}
+              whileTap={{ scale: 0.985 }}
+              {...(!isArtist && !isCollection ? getTrackMenuProps(t, openTrackMenu) : {})}
+              onClick={() => {
+                if (isArtist) return openArtist(t.title, t.browseId || t.id);
+                if (isCollection) return openBrowseItem(t);
+                if (kind === 'video') return openVideo(t.id);
+                return playTrack(t, playableTracks.length ? playableTracks : [t], playIdx);
+              }}
             >
-              <Download size={18} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="More options"
-              onClick={(e) => { e.stopPropagation(); openTrackMenu(t, e.clientX, e.clientY); }}
-            >
-              <MoreVertical size={18} />
-            </button>
-          </motion.div>
-        ))}
+              <ArtImage
+                src={t.thumbnail}
+                fallback={t.rawThumbnail}
+                alt={t.title}
+                style={isArtist ? { borderRadius: '50%' } : undefined}
+              />
+              <div className="track-info">
+                <div className="track-title">{t.title}</div>
+                <div className="track-sub">
+                  {t.artist || (isArtist ? 'Artist' : isCollection ? (kind === 'album' ? 'Album' : 'Playlist') : '')}
+                  {t.duration ? ` • ${fmtTime(t.duration)}` : ''}
+                </div>
+              </div>
+              {!isArtist && !isCollection && (
+                <>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Download"
+                    onClick={(e) => { e.stopPropagation(); downloadTrack(t); }}
+                  >
+                    <Download size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="More options"
+                    onClick={(e) => { e.stopPropagation(); openTrackMenu(t, e.clientX, e.clientY); }}
+                  >
+                    <MoreVertical size={18} />
+                  </button>
+                </>
+              )}
+            </motion.div>
+          );
+        })}
       </div>
     </div>
   );
