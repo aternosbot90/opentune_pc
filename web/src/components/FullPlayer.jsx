@@ -95,6 +95,21 @@ export default function FullPlayer() {
   const bestPartTimerRef = useRef(null);
   const customVideoRef = useRef(null);
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
+  const [lyrics, setLyrics] = useState({ trackId: '', lines: [], plain: '', provider: '', loading: false });
+  const [findLyricsOpen, setFindLyricsOpen] = useState(false);
+  const [findTitle, setFindTitle] = useState('');
+  const [findArtist, setFindArtist] = useState('');
+  const [findResults, setFindResults] = useState([]);
+  const [findSearching, setFindSearching] = useState(false);
+  const [editLyricsOpen, setEditLyricsOpen] = useState(false);
+  const [editLyricsText, setEditLyricsText] = useState('');
+  const [hinglishLoading, setHinglishLoading] = useState(false);
+  const [animatedCover, setAnimatedCover] = useState({ trackId: '', url: '', ready: false });
+  const animVideoRef = useRef(null);
+  const activeLineRef = useRef(null);
+
   // Compute Best Part (chorus jump) from synced lyrics and show for 5 seconds
   useEffect(() => {
     clearTimeout(bestPartTimerRef.current);
@@ -120,20 +135,6 @@ export default function FullPlayer() {
     bestPartTimerRef.current = setTimeout(() => setShowBestPart(false), 5000);
     return () => clearTimeout(bestPartTimerRef.current);
   }, [lyrics.trackId, lyrics.lines]);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
-  const [lyrics, setLyrics] = useState({ trackId: '', lines: [], plain: '', provider: '', loading: false });
-  const [findLyricsOpen, setFindLyricsOpen] = useState(false);
-  const [findTitle, setFindTitle] = useState('');
-  const [findArtist, setFindArtist] = useState('');
-  const [findResults, setFindResults] = useState([]);
-  const [findSearching, setFindSearching] = useState(false);
-  const [editLyricsOpen, setEditLyricsOpen] = useState(false);
-  const [editLyricsText, setEditLyricsText] = useState('');
-  const [hinglishLoading, setHinglishLoading] = useState(false);
-  const [animatedCover, setAnimatedCover] = useState({ trackId: '', url: '', ready: false });
-  const animVideoRef = useRef(null);
-  const activeLineRef = useRef(null);
 
   useEffect(() => {
     setNpVideo({ trackId: '', videoId: '', stream: null, loading: false, embed: false });
