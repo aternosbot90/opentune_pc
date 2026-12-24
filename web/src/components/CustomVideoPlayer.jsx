@@ -13,6 +13,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     onDurationChange,
     onPlayingChange,
     onEmbedFallback,
+    onVideoError,
   },
   ref
 ) {
@@ -216,6 +217,21 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
       if (!String(e.origin || '').includes('youtube.com')) return;
       try {
         const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (msg?.event === 'onError') {
+          const code = Number(msg?.info);
+          if ([2, 5, 100, 101, 150].includes(code)) {
+            if (onVideoError) {
+              onVideoError(code);
+            } else {
+              setEmbedError(
+                code === 101 || code === 150
+                  ? 'This video is unavailable in your region or embed-restricted.'
+                  : 'Video playback failed.'
+              );
+            }
+          }
+          return;
+        }
         if (msg?.event === 'infoDelivery' && msg?.info) {
           if (typeof msg.info.currentTime === 'number') onTimeUpdate?.(msg.info.currentTime);
           if (typeof msg.info.duration === 'number' && msg.info.duration > 0) onDurationChange?.(msg.info.duration);
@@ -384,7 +400,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         <iframe
           ref={ytIframeRef}
           title="Official Music Video"
-          src={`https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1${initialTime >= 3 ? `&start=${Math.floor(initialTime)}` : ''}`}
+          src={`https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}${initialTime >= 3 ? `&start=${Math.floor(initialTime)}` : ''}`}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen

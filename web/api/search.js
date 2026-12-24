@@ -482,6 +482,30 @@ module.exports = async (req, res) => {
   const hl = String(req.query?.hl || 'en').slice(0, 5);
   const gl = String(req.query?.gl || 'IN').slice(0, 2).toUpperCase();
 
+  if (req.query?.geo === '1') {
+    let country = String(req.headers['x-vercel-ip-country'] || '').trim().toUpperCase();
+    let city = String(req.headers['x-vercel-ip-city'] || '').trim();
+    let source = country ? 'vercel-ip' : '';
+    if (!country || country === 'XX') {
+      try {
+        const ipRes = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(3000) });
+        if (ipRes.ok) {
+          const ipJson = await ipRes.json().catch(() => ({}));
+          if (ipJson?.success && ipJson?.country_code) {
+            country = String(ipJson.country_code).toUpperCase();
+            city = ipJson.city || city;
+            source = 'ipwho.is';
+          }
+        }
+      } catch {}
+    }
+    if (!country || !/^[A-Z]{2}$/.test(country)) {
+      country = 'IN';
+      source = source || 'default';
+    }
+    return res.status(200).json({ ok: true, country, city, source });
+  }
+
   const browseIdParam = String(req.query?.browseId || '').trim();
   const artistNameParam = String(req.query?.artistName || '').trim();
   if (browseIdParam || artistNameParam) {

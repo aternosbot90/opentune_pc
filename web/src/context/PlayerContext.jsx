@@ -216,6 +216,7 @@ export function PlayerProvider({ children }) {
     skipSilence: localStorage.getItem(STORAGE_KEYS.skipSilence) === '1',
     persistentQueue: localStorage.getItem(STORAGE_KEYS.persistentQueue) !== '0',
     contentCountry: localStorage.getItem(STORAGE_KEYS.contentCountry) || 'IN',
+    autoRegion: localStorage.getItem(STORAGE_KEYS.autoRegion) === '1',
     contentLang: localStorage.getItem(STORAGE_KEYS.contentLang) || 'en',
     hideExplicit: localStorage.getItem(STORAGE_KEYS.hideExplicit) === '1',
     hideVideo: localStorage.getItem(STORAGE_KEYS.hideVideo) === '1',
@@ -296,6 +297,34 @@ export function PlayerProvider({ children }) {
     }
   }, [prefs, currentTrack?.thumbnail]);
 
+  const detectRegionByIp = useCallback(async (silent = false) => {
+    try {
+      const r = await fetch('/api/search?geo=1', { signal: AbortSignal.timeout(4500) });
+      if (!r.ok) return null;
+      const d = await r.json();
+      const code = String(d?.country || 'IN').toUpperCase();
+      if (/^[A-Z]{2}$/.test(code)) {
+        const prev = stateRef.current.prefs.contentCountry;
+        updatePref('contentCountry', code);
+        if (!silent) toast(`Region detected: ${code}${d?.city ? ` (${d.city})` : ''}`);
+        if (prev !== code) {
+          loadHomeFeed(stateRef.current.homeChip);
+        }
+        return code;
+      }
+    } catch {
+      if (!silent) toast('Could not detect region from IP');
+    }
+    return null;
+  }, [updatePref, toast, loadHomeFeed]);
+
+  useEffect(() => {
+    if (prefs.autoRegion) {
+      detectRegionByIp(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.autoRegion]);
+
   useEffect(() => {
     document.body.classList.toggle('is-playing', isPlaying);
     document.body.classList.toggle('has-mini-player', Boolean(currentTrack));
@@ -337,6 +366,7 @@ export function PlayerProvider({ children }) {
       skipSilence: STORAGE_KEYS.skipSilence,
       persistentQueue: STORAGE_KEYS.persistentQueue,
       contentCountry: STORAGE_KEYS.contentCountry,
+      autoRegion: STORAGE_KEYS.autoRegion,
       contentLang: STORAGE_KEYS.contentLang,
       hideExplicit: STORAGE_KEYS.hideExplicit,
       hideVideo: STORAGE_KEYS.hideVideo,
@@ -1880,7 +1910,7 @@ export function PlayerProvider({ children }) {
     wakeWordActive, toggleWakeWord, enrollWakeSample,
     miniModelInstalled, miniModelProgress, downloadMiniModel, deleteMiniModel,
     SPEECH_PACKS, installedSpeechPacks, speechDownload, downloadSpeechPack, deleteSpeechPack,
-    prefs, updatePref,
+    prefs, updatePref, detectRegionByIp,
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
     toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,

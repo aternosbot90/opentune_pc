@@ -30,6 +30,7 @@ export default function SearchView() {
     liked,
     recent,
     offlineTracks,
+    prefs,
   } = usePlayer();
   const [query, setQuery] = useState('');
   const [type, setType] = useState('all');
@@ -56,7 +57,7 @@ export default function SearchView() {
     }
     suggestTimerRef.current = setTimeout(async () => {
       try {
-        const r = await fetch(`/api/search?suggest=1&q=${encodeURIComponent(q)}`, {
+        const r = await fetch(`/api/search?suggest=1&q=${encodeURIComponent(q)}&gl=${encodeURIComponent(prefs?.contentCountry || 'IN')}&hl=${encodeURIComponent(prefs?.contentLang || 'en')}`, {
           signal: AbortSignal.timeout(5000),
         });
         if (r.ok) {
@@ -88,7 +89,10 @@ export default function SearchView() {
       return next;
     });
     try {
-      const res = await searchSongsPaged(q, searchType);
+      const res = await searchSongsPaged(q, searchType, {
+        gl: prefs?.contentCountry || 'IN',
+        hl: prefs?.contentLang || 'en',
+      });
       let nextItems = Array.isArray(res?.items) ? res.items : [];
       const nextCont = res?.continuation || '';
 
@@ -119,7 +123,11 @@ export default function SearchView() {
     if (!continuation || !activeQuery || loadingMore) return;
     setLoadingMore(true);
     try {
-      const res = await searchSongsPaged(activeQuery, type, { continuation });
+      const res = await searchSongsPaged(activeQuery, type, {
+        continuation,
+        gl: prefs?.contentCountry || 'IN',
+        hl: prefs?.contentLang || 'en',
+      });
       const more = Array.isArray(res?.items) ? res.items : [];
       const nextCont = res?.continuation || '';
       setResults((prev) => {

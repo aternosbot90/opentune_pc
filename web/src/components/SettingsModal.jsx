@@ -100,6 +100,9 @@ export default function SettingsModal() {
     setLoginOpen,
     prefs,
     updatePref,
+    detectRegionByIp,
+    loadHomeFeed,
+    homeChip,
     SPEECH_PACKS,
     installedSpeechPacks,
     speechDownload,
@@ -213,7 +216,7 @@ export default function SettingsModal() {
           id: 'content',
           Icon: Globe,
           title: 'Content',
-          subtitle: `Region (${prefs.contentCountry}) & Synced Lyrics`,
+          subtitle: `Region (${prefs.autoRegion ? `Auto • ${prefs.contentCountry}` : prefs.contentCountry}) & Synced Lyrics`,
           keywords: 'content language country explicit video lyrics lrclib netease kugou animation',
         },
         {
@@ -649,12 +652,38 @@ export default function SettingsModal() {
                     transition={{ duration: 0.16 }}
                     className="android-sgroup-card pad stack"
                   >
+                    <label className="toggle-row">
+                      <span>Auto-detect Region by IP</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(prefs.autoRegion)}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          updatePref('autoRegion', on);
+                          if (on) detectRegionByIp(false);
+                        }}
+                      />
+                    </label>
                     <label className="field-group">
-                      <span>Content Country</span>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span>Content Country / Region</span>
+                        <button
+                          type="button"
+                          className="pill-btn compact-pill"
+                          onClick={() => detectRegionByIp(false)}
+                        >
+                          Detect by IP
+                        </button>
+                      </div>
                       <StyledSelect
                         value={prefs.contentCountry}
                         options={COUNTRIES}
-                        onChange={(val) => updatePref('contentCountry', val)}
+                        onChange={(val) => {
+                          updatePref('autoRegion', false);
+                          updatePref('contentCountry', val);
+                          loadHomeFeed(homeChip);
+                          toast(`Region set to ${val}`);
+                        }}
                       />
                     </label>
                     <label className="field-group">

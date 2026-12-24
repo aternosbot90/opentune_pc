@@ -208,25 +208,53 @@ export default function FullPlayer() {
       return;
     }
 
-    setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: true, embed: false });
+    setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: true, embed: false, candidates: [], candidateIdx: 0 });
     try {
       const q = `${currentTrack.title} ${currentTrack.artist || ''} official video`.trim();
-      const vids = await searchSongs(q, 'video');
-      const vidId = vids?.[0]?.id || (!String(currentTrack.id || '').startsWith('itunes_') ? currentTrack.id : '');
+      const vids = await searchSongs(q, 'video', {
+        gl: prefs?.contentCountry || 'IN',
+        hl: prefs?.contentLang || 'en',
+      });
+      const candidateIds = (Array.isArray(vids) ? vids.map((v) => v?.id).filter(Boolean) : []);
+      if (!String(currentTrack.id || '').startsWith('itunes_') && currentTrack.id && !candidateIds.includes(currentTrack.id)) {
+        candidateIds.push(currentTrack.id);
+      }
+      const vidId = candidateIds[0] || '';
       if (!vidId) {
-        setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false });
+        setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false, candidates: [], candidateIdx: 0 });
         toast('Official video not found');
         return;
       }
       const res = await resolveVideoStreamClient(vidId);
 
       if (res?.ok && res.videoUrl) {
-        setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: res, loading: false, embed: false });
+        setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: res, loading: false, embed: false, candidates: candidateIds, candidateIdx: 0 });
       } else {
-        setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: null, loading: false, embed: true });
+        setNpVideo({ trackId: currentTrack.id, videoId: vidId, stream: null, loading: false, embed: true, candidates: candidateIds, candidateIdx: 0 });
       }
     } catch {
-      setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false });
+      setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false, candidates: [], candidateIdx: 0 });
+    }
+  };
+
+  const tryNextVideoCandidate = async () => {
+    const candidates = npVideo.candidates || [];
+    const nextIdx = (npVideo.candidateIdx || 0) + 1;
+    if (nextIdx >= candidates.length || nextIdx >= 5) {
+      toast('Video unavailable in your selected region — try Search Videos or switch Region in Settings');
+      return;
+    }
+    const nextId = candidates[nextIdx];
+    setNpVideo((prev) => ({ ...prev, videoId: nextId, stream: null, loading: true, embed: false, candidateIdx: nextIdx }));
+    try {
+      const res = await resolveVideoStreamClient(nextId);
+      if (res?.ok && res.videoUrl) {
+        setNpVideo((prev) => ({ ...prev, videoId: nextId, stream: res, loading: false, embed: false, candidateIdx: nextIdx }));
+      } else {
+        setNpVideo((prev) => ({ ...prev, videoId: nextId, stream: null, loading: false, embed: true, candidateIdx: nextIdx }));
+      }
+    } catch {
+      setNpVideo((prev) => ({ ...prev, videoId: nextId, stream: null, loading: false, embed: true, candidateIdx: nextIdx }));
     }
   };
 
@@ -785,6 +813,7 @@ export default function FullPlayer() {
                             onDurationChange={setVidDuration}
                             onPlayingChange={setVidPlaying}
                             onEmbedFallback={() => setNpVideo((prev) => ({ ...prev, embed: true }))}
+                            onVideoError={() => tryNextVideoCandidate()}
                           />
                         ) : (
                           <div className="muted small">Video unavailable for this track.</div>
