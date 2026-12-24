@@ -320,12 +320,53 @@ async function resolveVideoFromInvidious(videoId) {
   });
 }
 
+async function resolveVideoFromYoutubeJs(videoId) {
+  const yt = await getYtClient();
+  return new Promise((resolve) => {
+    const clients = ['ANDROID_VR', 'TV', 'IOS'];
+    let pending = clients.length;
+    let settled = false;
+    for (const client of clients) {
+      yt.getBasicInfo(videoId, { client })
+        .then((info) => {
+          if (settled) return;
+          const allFormats = [
+            ...(info?.streaming_data?.adaptive_formats || []),
+            ...(info?.streaming_data?.formats || []),
+          ];
+          const vFormats = allFormats.filter(
+            (f) => f?.url && f.has_video && !String(f.url).includes('.m3u8')
+          ).map((f) => ({
+            height: f.height || 0,
+            qualityLabel: f.quality_label || '',
+            url: f.url,
+            bitrate: f.bitrate || 0,
+          }));
+          const aFormats = allFormats
+            .filter((f) => f?.url && !f.has_video && String(f.mime_type || '').startsWith('audio/'))
+            .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+          const res = buildQualitiesMap(vFormats, aFormats[0]?.url || '', `youtubejs-${client}`);
+          if (res?.videoUrl) {
+            settled = true;
+            resolve(res);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          pending -= 1;
+          if (!settled && pending === 0) resolve(null);
+        });
+    }
+  });
+}
+
 async function resolveMultiQualityVideo(videoId) {
   const cached = videoStreamCache.get(videoId);
   if (cached && cached.expireAt > Date.now()) return cached.data;
 
   const data = await new Promise((resolve) => {
     const racers = [
+      resolveVideoFromYoutubeJs(videoId),
       resolveVideoFromVisionOS(videoId, 1080),
       resolveVideoFromPiped(videoId),
       resolveVideoFromInvidious(videoId),

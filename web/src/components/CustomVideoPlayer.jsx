@@ -230,6 +230,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           events: {
             onReady: (e) => {
               if (cancelled) return;
+              setBuffering(false);
               try {
                 e.target.setPlaybackRate(speed);
                 e.target.setPlaybackQuality?.(ytQuality);
@@ -279,10 +280,17 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           } catch {}
         }, 400);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setBuffering(false);
+      });
+
+    const clearTimer = setTimeout(() => {
+      if (!cancelled) setBuffering(false);
+    }, 2500);
 
     return () => {
       cancelled = true;
+      clearTimeout(clearTimer);
       clearInterval(pollId);
       try { ytPlayerRef.current?.destroy?.(); } catch {}
       ytPlayerRef.current = null;
