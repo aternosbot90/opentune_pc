@@ -31,6 +31,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -211,22 +212,33 @@ fun Modifier.frostedGlassSurface(
         val glassStyle = HazeStyle(
             backgroundColor = Color.Transparent,
             tint = HazeTint(glassTint),
-            blurRadius = 28.dp,
-            noiseFactor = 0.02f,
+            blurRadius = 24.dp,
+            noiseFactor = 0.025f,
         )
         this
             .clip(shape)
             .hazeEffect(state = hazeState, style = glassStyle) {
                 blurEnabled = true
+                inputScale = HazeInputScale.Fixed(0.35f)
             }
             .drawWithContent {
-                // Rustle-style specular top rim & subtle liquid glass refraction sheen
+                // Rustle-style specular top rim & liquid glass refraction sheen
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.28f),
-                        0.28f to Color.Transparent,
-                        0.75f to scrimColor.copy(alpha = 0.12f),
-                        1f to Color.White.copy(alpha = if (isDark) 0.06f else 0.12f),
+                        0f to Color.White.copy(alpha = if (isDark) 0.18f else 0.32f),
+                        0.26f to Color.Transparent,
+                        0.72f to scrimColor.copy(alpha = 0.14f),
+                        1f to Color.White.copy(alpha = if (isDark) 0.08f else 0.16f),
+                    )
+                )
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (isDark) 0.10f else 0.20f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.22f, 0f),
+                        radius = size.maxDimension.coerceAtLeast(1f) * 0.85f
                     )
                 )
                 drawContent()
