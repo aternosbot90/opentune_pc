@@ -245,8 +245,11 @@ import androidx.compose.ui.graphics.RectangleShape
 import com.arturo254.opentune.ui.component.frostedGlassSurface
 import com.arturo254.opentune.ui.theme.LocalFrostedGlass
 import com.arturo254.opentune.ui.component.LocalBackdrop
+import com.arturo254.opentune.ui.component.LocalHazeState
+import com.arturo254.opentune.ui.component.hazeSourceLayer
 import com.arturo254.opentune.ui.component.layerBackdrop
 import com.arturo254.opentune.ui.component.rememberBackdrop
+import com.arturo254.opentune.ui.component.rememberHaze
 import com.arturo254.opentune.ui.component.shimmer.ShimmerTheme
 import com.arturo254.opentune.ui.menu.YouTubeSongMenu
 import com.arturo254.opentune.ui.player.BottomSheetPlayer
@@ -663,6 +666,7 @@ class MainActivity : ComponentActivity() {
             val enableLiquidGlass by rememberPreference(EnableLiquidGlassKey, defaultValue = false)
             val disableBlur by rememberPreference(DisableBlurKey, defaultValue = false)
             val backdrop = rememberBackdrop()
+            val hazeState = rememberHaze()
             val isSystemInDarkTheme = isSystemInDarkTheme()
             val useDarkTheme =
                 remember(darkTheme, isSystemInDarkTheme, enableLiquidGlass) {
@@ -1272,6 +1276,7 @@ class MainActivity : ComponentActivity() {
                         LocalBottomSheetPageState provides bottomSheetPageState,
                         LocalMenuState provides menuState,
                         LocalBackdrop provides backdrop,
+                        LocalHazeState provides hazeState,
                     ) {
                         Row(
                             modifier = Modifier
@@ -1881,7 +1886,7 @@ class MainActivity : ComponentActivity() {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .let { if (enableLiquidGlass) it.layerBackdrop(backdrop) else it }
+                                        .let { if (enableLiquidGlass) it.layerBackdrop(backdrop).hazeSourceLayer(hazeState) else it }
                                 ) {
                                     var transitionDirection =
                                         AnimatedContentTransitionScope.SlideDirection.Left

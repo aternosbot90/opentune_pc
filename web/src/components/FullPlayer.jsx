@@ -89,7 +89,47 @@ export default function FullPlayer() {
   const [editLyricsOpen, setEditLyricsOpen] = useState(false);
   const [editLyricsText, setEditLyricsText] = useState('');
   const [hinglishLoading, setHinglishLoading] = useState(false);
+  const [animatedCover, setAnimatedCover] = useState({ trackId: '', url: '', ready: false });
+  const animVideoRef = useRef(null);
   const activeLineRef = useRef(null);
+
+  useEffect(() => {
+    const trackId = currentTrack?.id || '';
+    const title = currentTrack?.title || '';
+    const artist = currentTrack?.artist || '';
+    const album = currentTrack?.album || '';
+    if (!title && !album) {
+      setAnimatedCover({ trackId: '', url: '', ready: false });
+      return;
+    }
+    let cancelled = false;
+    const ac = new AbortController();
+    setAnimatedCover({ trackId, url: '', ready: false });
+    const params = new URLSearchParams({ title, artist, album });
+    fetch(`/api/animated-cover?${params.toString()}`, { signal: ac.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.url) {
+          setAnimatedCover({ trackId, url: data.url, ready: false });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      ac.abort();
+    };
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.album]);
+
+  useEffect(() => {
+    const v = animVideoRef.current;
+    if (!v || !animatedCover.url) return;
+    if (isPlaying) {
+      v.play().catch(() => {});
+    } else {
+      v.pause();
+    }
+  }, [isPlaying, animatedCover.url, overlay]);
 
   const devanagariToHinglish = (str) => {
     const map = {
@@ -301,7 +341,7 @@ export default function FullPlayer() {
                       <motion.div
                         animate={{ scale: isPlaying ? 1 : 0.91 }}
                         transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}
+                        className="np-art-frame"
                       >
                         <ArtImage
                           src={currentTrack.thumbnail}
@@ -310,6 +350,20 @@ export default function FullPlayer() {
                           className="np-art"
                           loading="eager"
                         />
+                        {animatedCover.url && animatedCover.trackId === currentTrack.id && (
+                          <video
+                            ref={animVideoRef}
+                            src={animatedCover.url}
+                            className={`np-art np-animated-cover${animatedCover.ready ? ' ready' : ''}`}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            preload="auto"
+                            onLoadedData={() => setAnimatedCover((prev) => ({ ...prev, ready: true }))}
+                            onError={() => setAnimatedCover({ trackId: currentTrack.id, url: '', ready: false })}
+                          />
+                        )}
                       </motion.div>
                     </motion.div>
                   )}

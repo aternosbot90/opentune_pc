@@ -7,9 +7,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -28,12 +31,18 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import kotlin.math.sign
 import com.kyant.backdrop.backdrops.layerBackdrop as nativeBackdrop
 
 typealias PlatformBackdrop = LayerBackdrop
 
 val LocalBackdrop = staticCompositionLocalOf<PlatformBackdrop?> { null }
+val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 
 /** Radio de desenfoque por defecto del vidrio (dp). */
 private val DefaultGlassBlurRadius = 8.dp
@@ -51,7 +60,13 @@ fun rememberBackdrop(): PlatformBackdrop = rememberLayerBackdrop {
     drawContent()
 }
 
+@Composable
+fun rememberHaze(): HazeState = remember { HazeState() }
+
 fun Modifier.layerBackdrop(backdrop: PlatformBackdrop): Modifier = this.nativeBackdrop(backdrop)
+
+fun Modifier.hazeSourceLayer(hazeState: HazeState?): Modifier =
+    if (hazeState != null) this.hazeSource(state = hazeState) else this
 
 /**
  * Dibuja una superficie de vidrio líquido sobre [backdrop].
@@ -166,12 +181,14 @@ fun Modifier.frostedGlassSurface(
     if (!frostedGlass.isEnabled) return this
 
     val backdrop = LocalBackdrop.current
+    val hazeState = LocalHazeState.current
     val fallback = customFallbackColor ?: frostedGlass.fallbackSurfaceColor
     // El velo se adapta al tema: oscuro sobre tema oscuro, claro sobre tema claro.
     val scheme = MaterialTheme.colorScheme
-    val scrimColor = if (scheme.surface.luminance() < 0.5f) Color.Black else Color.White
+    val isDark = scheme.surface.luminance() < 0.5f
+    val scrimColor = if (isDark) Color.Black else Color.White
 
-    return if (frostedGlass.isBlurSupported && backdrop != null) {
+    return if (frostedGlass.isBlurSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdrop != null) {
         this.drawBackdropCustomShape(
             backdrop = backdrop,
             luminanceAnimation = luminanceAnimation,
@@ -183,6 +200,43 @@ fun Modifier.frostedGlassSurface(
             scrimColor = scrimColor,
             borderStroke = frostedGlass.borderStroke,
         )
+    } else if (frostedGlass.isBlurSupported && hazeState != null) {
+        // Android 8.0–11 (API 26–30): Rustle-style deep frosted blur + liquid glass specular refraction.
+        val tintAlpha = if (isDark) 0.36f else 0.48f
+        val glassStyle = HazeStyle(
+            backgroundColor = fallback.copy(alpha = 0.54f),
+            tint = HazeTint(scrimColor.copy(alpha = tintAlpha)),
+            blurRadius = (blurRadius * 3.0f).coerceAtLeast(24.dp),
+            noiseFactor = 0.03f,
+        )
+        this
+            .clip(shape)
+            .hazeEffect(state = hazeState, style = glassStyle) {
+                blurEnabled = true
+            }
+            .drawWithContent {
+                // Rustle-style specular top rim & liquid glass refraction gradient
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = if (isDark) 0.20f else 0.34f),
+                        0.28f to Color.Transparent,
+                        0.72f to scrimColor.copy(alpha = 0.16f),
+                        1f to Color.White.copy(alpha = if (isDark) 0.08f else 0.16f),
+                    )
+                )
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (isDark) 0.11f else 0.20f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.22f, 0f),
+                        radius = size.maxDimension.coerceAtLeast(1f) * 0.9f
+                    )
+                )
+                drawContent()
+            }
+            .border(frostedGlass.borderStroke, shape)
     } else {
         this
             .clip(shape)

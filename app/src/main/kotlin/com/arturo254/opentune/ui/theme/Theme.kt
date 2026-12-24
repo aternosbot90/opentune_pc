@@ -67,7 +67,7 @@ data class ThemeSeedPalette(
 
 data class FrostedGlassTokens(
     val isEnabled: Boolean,
-    val isBlurSupported: Boolean, // Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !disableBlur
+    val isBlurSupported: Boolean, // Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !disableBlur
     val surfaceAlpha: Float = 0.82f,
     val borderStrokeWidthDp: Float = 1.0f,
     val borderTopAlpha: Float = 0.22f,
@@ -100,7 +100,7 @@ fun resolveFrostedGlassTokens(
     disableBlur: Boolean = false,
     fallbackColor: Color = Color(0xFF121212),
 ): FrostedGlassTokens {
-    val blurSupported = isEnabled && sdkInt >= Build.VERSION_CODES.S && !disableBlur
+    val blurSupported = isEnabled && sdkInt >= Build.VERSION_CODES.O && !disableBlur
     return FrostedGlassTokens(
         isEnabled = isEnabled,
         isBlurSupported = blurSupported,
