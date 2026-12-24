@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { HOME_CHIPS, STORAGE_KEYS, loadJson, saveJson } from '../lib/constants';
 import {
   applyMonetPalette,
