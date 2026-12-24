@@ -26,6 +26,7 @@ export default function LibraryView() {
     setActivePlaylistId,
     accountName,
     googleToken,
+    spotifyToken,
     ytCookie,
     syncing,
     syncError,
@@ -38,6 +39,7 @@ export default function LibraryView() {
     downloadPlaylist,
     importSpotify,
     syncGoogleLibrary,
+    syncSpotifyLibrary,
     syncYtPlaylists,
     setIsShuffle,
     setSettingsOpen,
@@ -135,6 +137,7 @@ export default function LibraryView() {
             disabled={syncing}
             onClick={() => {
               if (googleToken) syncGoogleLibrary(googleToken);
+              else if (spotifyToken) syncSpotifyLibrary(spotifyToken);
               else if (ytCookie) syncYtPlaylists(ytCookie);
               else setLoginOpen(true);
             }}
@@ -152,7 +155,7 @@ export default function LibraryView() {
         </div>
       </div>
 
-      {(syncError || (accountName && !googleToken && !ytCookie)) && (
+      {(syncError || (accountName && !googleToken && !spotifyToken && !ytCookie)) && (
         <div className="glass-card pad stack" style={{ borderColor: 'rgba(250,45,72,0.35)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
             <AlertCircle size={18} style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 2 }} />

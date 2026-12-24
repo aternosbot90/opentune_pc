@@ -183,6 +183,7 @@ export function PlayerProvider({ children }) {
   const [accountAvatar, setAccountAvatar] = useState(() => localStorage.getItem('opentune_web_account_avatar') || '');
   const [ytCookie, setYtCookie] = useState(() => localStorage.getItem(STORAGE_KEYS.ytCookie) || '');
   const [googleToken, setGoogleToken] = useState(() => localStorage.getItem('opentune_web_google_token') || '');
+  const [spotifyToken, setSpotifyToken] = useState(() => localStorage.getItem('opentune_web_spotify_token') || '');
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState('');
 
@@ -1303,12 +1304,14 @@ export function PlayerProvider({ children }) {
     setAccountAvatar('');
     setYtCookie('');
     setGoogleToken('');
+    setSpotifyToken('');
     localStorage.removeItem(STORAGE_KEYS.accountName);
     localStorage.removeItem('opentune_web_account_email');
     localStorage.removeItem('opentune_web_account_handle');
     localStorage.removeItem('opentune_web_account_avatar');
     localStorage.removeItem(STORAGE_KEYS.ytCookie);
     localStorage.removeItem('opentune_web_google_token');
+    localStorage.removeItem('opentune_web_spotify_token');
     toast('Signed out');
   }, [toast]);
 
@@ -1599,6 +1602,191 @@ export function PlayerProvider({ children }) {
       return { ok: false };
     }
   }, [saveAccount, syncGoogleLibrary, toast]);
+
+  const syncSpotifyLibrary = useCallback(async (tokenOverride = '') => {
+    const token = tokenOverride || spotifyToken || localStorage.getItem('opentune_web_spotify_token') || '';
+    if (!token) return;
+    setSyncing(true);
+    setSyncError('');
+    toast('Syncing your Spotify playlists & liked songs...');
+    try {
+      const pRes = await fetch('https://api.spotify.com/v1/me/playlists?limit=30', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!pRes.ok) throw new Error(`Spotify sync HTTP ${pRes.status}`);
+      const pd = await pRes.json();
+      const rawPls = Array.isArray(pd.items) ? pd.items : [];
+      const fetchedPlaylists = [];
+
+      for (const pl of rawPls.slice(0, 20)) {
+        try {
+          const tRes = await fetch(`https://api.spotify.com/v1/playlists/${encodeURIComponent(pl.id)}/tracks?limit=50`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!tRes.ok) continue;
+          const td = await tRes.json();
+          const tracks = (td.items || [])
+            .map((it) => it?.track)
+            .filter((tr) => tr?.id && tr?.name)
+            .map((tr) => normalizeTrack({
+              id: `itunes_sp_${tr.id}`,
+              title: tr.name,
+              artist: (tr.artists || []).map((a) => a.name).join(', '),
+              album: tr.album?.name || '',
+              duration: Math.round((tr.duration_ms || 0) / 1000),
+              thumbnail: tr.album?.images?.[0]?.url || '/icon.png',
+              rawThumbnail: tr.album?.images?.[0]?.url || '/icon.png',
+            }));
+          fetchedPlaylists.push({
+            id: `sp_${pl.id}`,
+            name: pl.name || 'Spotify Playlist',
+            tracks,
+          });
+        } catch {}
+      }
+
+      if (fetchedPlaylists.length) {
+        setPlaylists((prev) => {
+          const map = new Map(prev.map((p) => [p.id, p]));
+          fetchedPlaylists.forEach((fp) => map.set(fp.id, fp));
+          const next = Array.from(map.values());
+          saveJson(STORAGE_KEYS.playlists, next);
+          return next;
+        });
+      }
+
+      let likedAdded = 0;
+      try {
+        const lRes = await fetch('https://api.spotify.com/v1/me/tracks?limit=50', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (lRes.ok) {
+          const ld = await lRes.json();
+          const likedTracks = (ld.items || [])
+            .map((it) => it?.track)
+            .filter((tr) => tr?.id && tr?.name)
+            .map((tr) => normalizeTrack({
+              id: `itunes_sp_${tr.id}`,
+              title: tr.name,
+              artist: (tr.artists || []).map((a) => a.name).join(', '),
+              album: tr.album?.name || '',
+              duration: Math.round((tr.duration_ms || 0) / 1000),
+              thumbnail: tr.album?.images?.[0]?.url || '/icon.png',
+              rawThumbnail: tr.album?.images?.[0]?.url || '/icon.png',
+            }));
+          if (likedTracks.length) {
+            setLiked((prev) => {
+              const seen = new Set(prev.map((x) => x.id));
+              const extra = likedTracks.filter((x) => !seen.has(x.id));
+              likedAdded = extra.length;
+              const next = [...extra, ...prev];
+              saveJson(STORAGE_KEYS.liked, next);
+              return next;
+            });
+          }
+        }
+      } catch {}
+
+      toast(`Synced ${fetchedPlaylists.length} Spotify playlists${likedAdded ? ` & ${likedAdded} liked songs` : ''}!`);
+    } catch (e) {
+      setSyncError(e.message);
+      toast(`Spotify sync failed: ${e.message}`);
+    } finally {
+      setSyncing(false);
+    }
+  }, [spotifyToken, toast]);
+
+  const loginWithSpotifyToken = useCallback(async (accessToken) => {
+    const token = String(accessToken || '').trim();
+    if (!token) return { ok: false };
+    try {
+      setSpotifyToken(token);
+      localStorage.setItem('opentune_web_spotify_token', token);
+      const r = await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ spotifyToken: token }),
+      });
+      const d = r.ok ? await r.json() : null;
+      if (!d?.ok) throw new Error(d?.error || 'Could not load Spotify profile');
+      saveAccount(d.name || 'Spotify User', '', {
+        email: d.email || '',
+        handle: d.handle || '',
+        avatar: d.avatar || '',
+      });
+      syncSpotifyLibrary(token);
+      return { ok: true, data: d };
+    } catch (e) {
+      toast(`Spotify sign in failed: ${e.message}`);
+      return { ok: false, error: e.message };
+    }
+  }, [saveAccount, syncSpotifyLibrary, toast]);
+
+  const loginWithSpotifyCookie = useCallback(async (rawCookie) => {
+    const clean = String(rawCookie || '').trim();
+    if (!clean) return { ok: false, error: 'Paste your Spotify sp_dc cookie first' };
+    try {
+      const r = await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ spotifyCookie: clean }),
+      });
+      const d = r.ok ? await r.json() : null;
+      if (!d?.ok || !d?.spotifyToken) {
+        const err = d?.error || 'Spotify sign in failed';
+        toast(err);
+        return { ok: false, error: err };
+      }
+      setSpotifyToken(d.spotifyToken);
+      localStorage.setItem('opentune_web_spotify_token', d.spotifyToken);
+      saveAccount(d.name || 'Spotify User', '', {
+        email: d.email || '',
+        handle: d.handle || '',
+        avatar: d.avatar || '',
+      });
+      syncSpotifyLibrary(d.spotifyToken);
+      return { ok: true, data: d };
+    } catch (e) {
+      toast(`Spotify sign in failed: ${e.message}`);
+      return { ok: false, error: e.message };
+    }
+  }, [saveAccount, syncSpotifyLibrary, toast]);
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search || '');
+    const code = sp.get('code');
+    const state = sp.get('state');
+    if (!code || state !== 'spotify_pkce') return;
+    const verifier = sessionStorage.getItem('opentune_sp_verifier') || '';
+    const cid = sessionStorage.getItem('opentune_sp_client_id') || localStorage.getItem('opentune_web_spotify_client_id') || import.meta.env.VITE_SPOTIFY_CLIENT_ID || '';
+    window.history.replaceState(null, '', window.location.pathname);
+    if (!verifier || !cid) return;
+    (async () => {
+      try {
+        const res = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: cid,
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: `${window.location.origin}/`,
+            code_verifier: verifier,
+          }),
+        });
+        const data = await res.json();
+        if (data?.access_token) {
+          await loginWithSpotifyToken(data.access_token);
+        } else {
+          toast(data?.error_description || 'Spotify login failed');
+        }
+      } catch (e) {
+        toast(`Spotify login error: ${e.message}`);
+      } finally {
+        sessionStorage.removeItem('opentune_sp_verifier');
+      }
+    })();
+  }, [loginWithSpotifyToken, toast]);
 
   useEffect(() => {
     const hash = window.location.hash || '';
@@ -2197,7 +2385,7 @@ export function PlayerProvider({ children }) {
     currentTime, duration, seekTo,
     currentVideoId, setCurrentVideoId,
     sleepEndAt, sleepMinutesLeft, startSleepTimer,
-    liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie, googleToken, syncing, syncError, setSyncError,
+    liked, playlists, recent, playCount, accountName, accountEmail, accountHandle, accountAvatar, ytCookie, googleToken, spotifyToken, syncing, syncError, setSyncError,
     homeFeed, homeLoading, homeChip, loadHomeFeed,
     voiceState, setVoiceState, triggerVoiceMic, runOfflineCommand,
     wakeWordActive, toggleWakeWord, enrollWakeSample,
@@ -2208,7 +2396,7 @@ export function PlayerProvider({ children }) {
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll, registerInlineVideo, syncInlineVideo, resumeAudioAt,
     toggleLike, savePlaylist, createPlaylistModal, openCreatePlaylist, closeCreatePlaylist, createPlaylistWithSync, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue, moveQueueItem, removeFromQueue,
     trackMenu, openTrackMenu, closeTrackMenu, playNextInQueue, addToQueue,
-    openVideo, openArtist, openBrowseItem, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
+    openVideo, openArtist, openBrowseItem, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithSpotifyToken, loginWithSpotifyCookie, syncSpotifyLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
     downloadTrack: (t) => enqueueDownload(t || currentTrack),
   };

@@ -71,6 +71,50 @@ module.exports = async (req, res) => {
     ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}))
     : {};
 
+  // Handle Spotify OAuth token or sp_dc cookie sign-in
+  const spotifyToken = String(body.spotifyToken || '').trim();
+  const spotifyCookieRaw = String(body.spotifyCookie || '').trim();
+  if (spotifyToken || spotifyCookieRaw) {
+    try {
+      let spAccess = spotifyToken;
+      if (!spAccess && spotifyCookieRaw) {
+        const spDcMatch = spotifyCookieRaw.match(/sp_dc=([^;\s]+)/i);
+        const spDcVal = spDcMatch ? spDcMatch[1] : spotifyCookieRaw.replace(/^sp_dc=/i, '').trim();
+        const tokRes = await fetch('https://open.spotify.com/get_access_token?reason=transport&productType=web_player', {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            Cookie: `sp_dc=${spDcVal}`,
+            Accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!tokRes.ok) throw new Error(`Spotify token HTTP ${tokRes.status}`);
+        const tokData = await tokRes.json().catch(() => ({}));
+        spAccess = tokData?.accessToken || '';
+        if (!spAccess || tokData?.isAnonymous) {
+          throw new Error('Spotify cookie expired or invalid — please sign in to open.spotify.com and copy sp_dc again');
+        }
+      }
+
+      const meRes = await fetch('https://api.spotify.com/v1/me', {
+        headers: { Authorization: `Bearer ${spAccess}` },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!meRes.ok) throw new Error(`Spotify Profile HTTP ${meRes.status}`);
+      const me = await meRes.json();
+      return res.status(200).json({
+        ok: true,
+        spotifyToken: spAccess,
+        name: me.display_name || me.id || 'Spotify User',
+        email: me.email || '',
+        handle: me.id ? `@${me.id}` : '',
+        avatar: me.images?.[0]?.url || '',
+      });
+    } catch (e) {
+      return res.status(200).json({ ok: false, error: e.message });
+    }
+  }
+
   // Handle Google OAuth Access Token sign-in
   const accessToken = String(body.accessToken || '').trim();
   if (accessToken) {
