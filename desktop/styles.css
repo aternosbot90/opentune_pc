@@ -10103,3 +10103,83 @@ body[data-ui-theme="impeccable"] .track-card,
 body[data-ui-theme="impeccable"] .album-card {
   border-radius: 28px !important;
 }
+
+/* Apply active UI themes to all M3E dialogs (Song Info, Edit Lyrics, Lyrics Finder, etc.) */
+body[data-ui-theme="rustle"] m3e-dialog.app-dialog,
+body[data-ui-theme="rustle-black"] m3e-dialog.app-dialog {
+  --m3e-dialog-container-color: rgba(24, 15, 18, 0.92);
+  --m3e-dialog-header-container-color: rgba(24, 15, 18, 0.92);
+  --m3e-dialog-shape: 28px;
+}
+body[data-ui-theme="rustle-black"] m3e-dialog.app-dialog {
+  --m3e-dialog-container-color: #0d0d0f;
+  --m3e-dialog-header-container-color: #0d0d0f;
+}
+
+body[data-ui-theme="glassmorphism"] m3e-dialog.app-dialog {
+  --m3e-dialog-container-color: rgba(24, 26, 36, 0.82);
+  --m3e-dialog-header-container-color: rgba(24, 26, 36, 0.82);
+  --m3e-dialog-shape: 28px;
+}
+body[data-ui-theme="glassmorphism"] m3e-dialog.app-dialog::part(dialog),
+body[data-ui-theme="glassmorphism"] m3e-dialog.app-dialog::part(surface) {
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 18px 46px rgba(0, 0, 0, 0.52);
+}
+
+body[data-ui-theme="hairline"] m3e-dialog.app-dialog {
+  --m3e-dialog-container-color: #09090c;
+  --m3e-dialog-header-container-color: #09090c;
+  --m3e-dialog-shape: 12px;
+}
+body[data-ui-theme="hairline"] m3e-dialog.app-dialog::part(dialog),
+body[data-ui-theme="hairline"] m3e-dialog.app-dialog::part(surface) {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+}
+body[data-ui-theme="hairline"] .song-info-hero,
+body[data-ui-theme="hairline"] .song-info-stat-card,
+body[data-ui-theme="hairline"] .song-info-approval-card,
+body[data-ui-theme="hairline"] .song-info-meta-card,
+body[data-ui-theme="hairline"] .lyrics-edit-offset-card,
+body[data-ui-theme="hairline"] .lyrics-finder-result-item {
+  background: #0d0d12 !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+body[data-ui-theme="spectral"] m3e-dialog.app-dialog {
+  --m3e-dialog-container-color: #131222;
+  --m3e-dialog-header-container-color: #131222;
+  --m3e-dialog-shape: 26px;
+}
+body[data-ui-theme="spectral"] m3e-dialog.app-dialog::part(dialog),
+body[data-ui-theme="spectral"] m3e-dialog.app-dialog::part(surface) {
+  border: 1px solid rgba(255, 77, 141, 0.32);
+  box-shadow: 0 14px 44px rgba(99, 102, 241, 0.28);
+}
+body[data-ui-theme="spectral"] .song-info-hero,
+body[data-ui-theme="spectral"] .song-info-stat-card,
+body[data-ui-theme="spectral"] .song-info-approval-card,
+body[data-ui-theme="spectral"] .song-info-meta-card,
+body[data-ui-theme="spectral"] .lyrics-edit-offset-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(140, 90, 255, 0.09)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+body[data-ui-theme="impeccable"] m3e-dialog.app-dialog {
+  --m3e-dialog-container-color: #18181c;
+  --m3e-dialog-header-container-color: #18181c;
+  --m3e-dialog-shape: 28px;
+}
+body[data-ui-theme="impeccable"] .song-info-hero,
+body[data-ui-theme="impeccable"] .song-info-stat-card,
+body[data-ui-theme="impeccable"] .song-info-approval-card,
+body[data-ui-theme="impeccable"] .song-info-meta-card,
+body[data-ui-theme="impeccable"] .lyrics-edit-offset-card {
+  border-radius: 22px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
