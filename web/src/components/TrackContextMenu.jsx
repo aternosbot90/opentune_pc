@@ -113,10 +113,14 @@ export default function TrackContextMenu() {
         background: isMobile ? 'rgba(0,0,0,0.58)' : 'rgba(0,0,0,0.18)',
       }}
       onClick={() => {
-        if (Date.now() - openedAtRef.current < 380) return;
+        if (window.__opentuneMenuTouchActive || Date.now() - openedAtRef.current < 450) return;
         closeTrackMenu();
       }}
-      onContextMenu={(e) => { e.preventDefault(); closeTrackMenu(); }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (window.__opentuneMenuTouchActive || Date.now() - openedAtRef.current < 450) return;
+        closeTrackMenu();
+      }}
     >
       <div
         style={{

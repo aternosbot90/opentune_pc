@@ -1,60 +1,80 @@
+// Module-level long-press state so React re-renders never lose the active timer or click-suppression flag
+const activePress = {
+  timer: null,
+  trackId: null,
+  startX: 0,
+  startY: 0,
+  didLongPress: false,
+  suppressClickUntil: 0,
+};
+
+function clearPressTimer() {
+  if (activePress.timer) {
+    clearTimeout(activePress.timer);
+    activePress.timer = null;
+  }
+}
+
 export function getTrackMenuProps(track, openTrackMenu) {
   if (!track || typeof openTrackMenu !== 'function') return {};
-  let pressTimer = null;
-  let startX = 0;
-  let startY = 0;
-  let didLongPress = false;
 
   return {
     onContextMenu: (e) => {
       e.preventDefault();
       e.stopPropagation();
+      // Ignore native mobile touch contextmenu if our long-press already handled/suppressed it
+      if (Date.now() < activePress.suppressClickUntil || activePress.didLongPress) {
+        return;
+      }
       openTrackMenu(track, e.clientX, e.clientY);
     },
     onTouchStart: (e) => {
       const t = e.touches?.[0];
       if (!t) return;
-      didLongPress = false;
-      startX = t.clientX;
-      startY = t.clientY;
-      clearTimeout(pressTimer);
-      pressTimer = setTimeout(() => {
-        pressTimer = null;
-        didLongPress = true;
+      clearPressTimer();
+      activePress.didLongPress = false;
+      activePress.trackId = track.id;
+      activePress.startX = t.clientX;
+      activePress.startY = t.clientY;
+      activePress.timer = setTimeout(() => {
+        activePress.timer = null;
+        activePress.didLongPress = true;
+        activePress.suppressClickUntil = Date.now() + 2000;
+        window.__opentuneMenuTouchActive = true;
         try { navigator.vibrate?.(15); } catch {}
-        openTrackMenu(track, startX, startY);
+        openTrackMenu(track, activePress.startX, activePress.startY);
       }, 420);
     },
     onTouchMove: (e) => {
-      if (!pressTimer) return;
+      if (!activePress.timer) return;
       const t = e.touches?.[0];
       if (!t) return;
-      if (Math.abs(t.clientX - startX) > 12 || Math.abs(t.clientY - startY) > 12) {
-        clearTimeout(pressTimer);
-        pressTimer = null;
+      if (Math.abs(t.clientX - activePress.startX) > 12 || Math.abs(t.clientY - activePress.startY) > 12) {
+        clearPressTimer();
       }
     },
-    onTouchEnd: (e) => {
-      if (pressTimer) {
-        clearTimeout(pressTimer);
-        pressTimer = null;
-      }
-      if (didLongPress) {
-        e.preventDefault();
+    onTouchEnd: () => {
+      clearPressTimer();
+      if (activePress.didLongPress) {
+        activePress.suppressClickUntil = Date.now() + 450;
+        setTimeout(() => {
+          window.__opentuneMenuTouchActive = false;
+          activePress.didLongPress = false;
+        }, 250);
       }
     },
     onTouchCancel: () => {
-      if (pressTimer) {
-        clearTimeout(pressTimer);
-        pressTimer = null;
+      clearPressTimer();
+      if (!activePress.didLongPress) {
+        window.__opentuneMenuTouchActive = false;
       }
-      didLongPress = false;
     },
     onClickCapture: (e) => {
-      if (didLongPress) {
-        didLongPress = false;
+      if (activePress.didLongPress || Date.now() < activePress.suppressClickUntil) {
         e.preventDefault();
         e.stopPropagation();
+        activePress.didLongPress = false;
+        activePress.suppressClickUntil = 0;
       }
     },
   };
