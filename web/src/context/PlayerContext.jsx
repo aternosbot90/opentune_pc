@@ -241,6 +241,9 @@ export function PlayerProvider({ children }) {
   const ytHostRef = useRef(null);
   const engineRef = useRef('audio');
   const inlineVideoCtrlRef = useRef(null);
+  const shuffleHistoryRef = useRef([]);
+  const shuffleForwardRef = useRef([]);
+  const [nextShuffleIdx, setNextShuffleIdx] = useState(-1);
   const toastTimerRef = useRef(null);
   const stateRef = useRef({});
   stateRef.current = { queue, queueIndex, currentTrack, isShuffle, repeatMode, prefs, aiConfig, sleepEndAt };
@@ -373,7 +376,12 @@ export function PlayerProvider({ children }) {
         gl: stateRef.current.prefs.contentCountry,
         hl: stateRef.current.prefs.contentLang,
       });
-      if (items.length) setHomeFeed(items);
+      if (items.length) {
+        setHomeFeed(items);
+        setTimeout(() => {
+          items.slice(0, 3).forEach((t) => prefetchAudioStream(t, stateRef.current.prefs.audioQuality));
+        }, 350);
+      }
     } catch {
       toast('Could not load home feed');
     } finally {
@@ -567,6 +575,10 @@ export function PlayerProvider({ children }) {
       if (normalized[idx]) normalized[idx] = track;
       setQueue(normalized);
       setQueueIndex(idx);
+      shuffleHistoryRef.current = [];
+      shuffleForwardRef.current = [];
+    } else if (typeof idx === 'number' && idx >= 0 && stateRef.current.queue?.[idx]?.id === track.id) {
+      setQueueIndex(idx);
     }
     setCurrentTrack(track);
     setCurrentTime(0);
@@ -642,8 +654,10 @@ export function PlayerProvider({ children }) {
         if (playSeqRef.current !== seq) { el.pause(); return; }
         setIsPlaying(true);
         autoCachePlayedTrack(track, url);
-        const upcoming = Array.isArray(newQueue) ? newQueue[idx + 1] : stateRef.current.queue?.[stateRef.current.queueIndex + 1];
-        if (upcoming) prefetchAudioStream(upcoming, stateRef.current.prefs.audioQuality);
+        const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
+        const curI = Array.isArray(newQueue) ? idx : (typeof idx === 'number' && idx >= 0 ? idx : stateRef.current.queueIndex);
+        if (qList?.[curI + 1]) prefetchAudioStream(qList[curI + 1], stateRef.current.prefs.audioQuality);
+        if (qList?.[curI + 2]) prefetchAudioStream(qList[curI + 2], stateRef.current.prefs.audioQuality);
         return;
       }
     } catch {}
@@ -661,8 +675,10 @@ export function PlayerProvider({ children }) {
         if (playSeqRef.current !== seq) { el.pause(); return; }
         setIsPlaying(true);
         autoCachePlayedTrack(track);
-        const upcoming = Array.isArray(newQueue) ? newQueue[idx + 1] : stateRef.current.queue?.[stateRef.current.queueIndex + 1];
-        if (upcoming) prefetchAudioStream(upcoming, stateRef.current.prefs.audioQuality);
+        const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
+        const curI = Array.isArray(newQueue) ? idx : (typeof idx === 'number' && idx >= 0 ? idx : stateRef.current.queueIndex);
+        if (qList?.[curI + 1]) prefetchAudioStream(qList[curI + 1], stateRef.current.prefs.audioQuality);
+        if (qList?.[curI + 2]) prefetchAudioStream(qList[curI + 2], stateRef.current.prefs.audioQuality);
         return;
       }
     } catch {}
@@ -762,6 +778,51 @@ export function PlayerProvider({ children }) {
     if (shouldPlay) setIsPlaying(true);
   }, []);
 
+  const pickNextShuffleIdx = useCallback((qLen, curIdx, historyArr) => {
+    if (qLen <= 1) return -1;
+    const recentSet = new Set(historyArr.slice(-(qLen - 1)));
+    recentSet.add(curIdx);
+    const pool = [];
+    for (let i = 0; i < qLen; i++) {
+      if (!recentSet.has(i)) pool.push(i);
+    }
+    if (pool.length === 0) {
+      for (let i = 0; i < qLen; i++) {
+        if (i !== curIdx) pool.push(i);
+      }
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }, []);
+
+  useEffect(() => {
+    if (!isShuffle || queue.length <= 1) {
+      setNextShuffleIdx(-1);
+      return;
+    }
+    if (shuffleForwardRef.current.length > 0) {
+      const peek = shuffleForwardRef.current[shuffleForwardRef.current.length - 1];
+      if (peek >= 0 && peek < queue.length && peek !== queueIndex) {
+        setNextShuffleIdx(peek);
+        prefetchAudioStream(queue[peek], stateRef.current.prefs.audioQuality);
+        return;
+      }
+    }
+    const candidate = pickNextShuffleIdx(queue.length, queueIndex, shuffleHistoryRef.current);
+    setNextShuffleIdx(candidate);
+    if (candidate >= 0 && queue[candidate]) {
+      prefetchAudioStream(queue[candidate], stateRef.current.prefs.audioQuality);
+    }
+  }, [isShuffle, queue, queueIndex, pickNextShuffleIdx]);
+
+  const nextUpIndex = useMemo(() => {
+    if (!queue.length) return -1;
+    if (repeatMode === 'one') return queueIndex;
+    if (isShuffle && queue.length > 1) return nextShuffleIdx;
+    if (queueIndex + 1 < queue.length) return queueIndex + 1;
+    if (repeatMode === 'all') return 0;
+    return -1;
+  }, [queue.length, queueIndex, repeatMode, isShuffle, nextShuffleIdx]);
+
   const playNext = useCallback(() => {
     const { queue: q, queueIndex: qi, isShuffle: sh, repeatMode: rm } = stateRef.current;
     if (!q.length) return;
@@ -771,13 +832,26 @@ export function PlayerProvider({ children }) {
       else audioRef.current?.play?.().catch(() => {});
       return;
     }
-    let nextIdx = sh ? Math.floor(Math.random() * q.length) : qi + 1;
-    if (nextIdx >= q.length) {
+    let nextIdx = qi + 1;
+    if (sh && q.length > 1) {
+      if (qi >= 0 && qi < q.length) {
+        shuffleHistoryRef.current = [...shuffleHistoryRef.current.slice(-99), qi];
+      }
+      if (shuffleForwardRef.current.length > 0) {
+        const fwd = shuffleForwardRef.current.pop();
+        nextIdx = (fwd >= 0 && fwd < q.length && fwd !== qi) ? fwd : pickNextShuffleIdx(q.length, qi, shuffleHistoryRef.current);
+      } else if (nextShuffleIdx >= 0 && nextShuffleIdx < q.length && nextShuffleIdx !== qi) {
+        nextIdx = nextShuffleIdx;
+      } else {
+        nextIdx = pickNextShuffleIdx(q.length, qi, shuffleHistoryRef.current);
+      }
+    }
+    if (nextIdx >= q.length || nextIdx < 0) {
       if (rm === 'all') nextIdx = 0;
       else return;
     }
-    playTrack(q[nextIdx], q, nextIdx);
-  }, [playTrack, seekTo]);
+    playTrack(q[nextIdx], null, nextIdx);
+  }, [playTrack, seekTo, nextShuffleIdx, pickNextShuffleIdx]);
 
   playNextRef.current = playNext;
 
@@ -786,10 +860,20 @@ export function PlayerProvider({ children }) {
       seekTo(0);
       return;
     }
-    const { queue: q, queueIndex: qi } = stateRef.current;
+    const { queue: q, queueIndex: qi, isShuffle: sh } = stateRef.current;
     if (!q.length) return;
+    if (sh && shuffleHistoryRef.current.length > 0) {
+      const prevIdx = shuffleHistoryRef.current.pop();
+      if (prevIdx >= 0 && prevIdx < q.length) {
+        if (qi >= 0 && qi < q.length) {
+          shuffleForwardRef.current.push(qi);
+        }
+        playTrack(q[prevIdx], null, prevIdx);
+        return;
+      }
+    }
     const prevIdx = Math.max(0, qi - 1);
-    playTrack(q[prevIdx], q, prevIdx);
+    playTrack(q[prevIdx], null, prevIdx);
   }, [currentTime, playTrack, seekTo]);
 
   useEffect(() => {
@@ -1028,10 +1112,43 @@ export function PlayerProvider({ children }) {
   }, [toast]);
 
   const clearQueue = useCallback(() => {
+    shuffleHistoryRef.current = [];
+    shuffleForwardRef.current = [];
     setQueue(currentTrack ? [currentTrack] : []);
     setQueueIndex(currentTrack ? 0 : -1);
     toast('Queue cleared');
   }, [currentTrack, toast]);
+
+  const moveQueueItem = useCallback((fromIdx, toIdx) => {
+    setQueue((prev) => {
+      if (fromIdx < 0 || toIdx < 0 || fromIdx >= prev.length || toIdx >= prev.length || fromIdx === toIdx) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      setQueueIndex((cur) => {
+        if (cur === fromIdx) return toIdx;
+        if (fromIdx < cur && toIdx >= cur) return cur - 1;
+        if (fromIdx > cur && toIdx <= cur) return cur + 1;
+        return cur;
+      });
+      return next;
+    });
+  }, []);
+
+  const removeFromQueue = useCallback((idx) => {
+    setQueue((prev) => {
+      if (idx < 0 || idx >= prev.length) return prev;
+      const next = prev.filter((_, i) => i !== idx);
+      setQueueIndex((cur) => {
+        if (next.length === 0) return -1;
+        if (idx < cur) return cur - 1;
+        if (idx === cur) return Math.min(cur, next.length - 1);
+        return cur;
+      });
+      return next;
+    });
+    toast('Removed from queue');
+  }, [toast]);
 
   const cycleRepeat = useCallback(() => {
     setRepeatMode((prev) => {
@@ -2037,7 +2154,7 @@ export function PlayerProvider({ children }) {
     loginOpen, setLoginOpen,
     toastMsg, toast, online, offlineMode, setOfflineMode, offlineTracks, removeOfflineTrack,
     downloadQueue, enqueueDownload, downloadPlaylist, clearDownloadQueue, retryFailedDownloads,
-    queue, queueIndex, currentTrack, isPlaying, isShuffle, setIsShuffle, repeatMode, cycleRepeat,
+    queue, queueIndex, nextUpIndex, currentTrack, isPlaying, isShuffle, setIsShuffle, repeatMode, cycleRepeat,
     currentTime, duration, seekTo,
     currentVideoId, setCurrentVideoId,
     sleepEndAt, sleepMinutesLeft, startSleepTimer,
@@ -2050,7 +2167,7 @@ export function PlayerProvider({ children }) {
     prefs, updatePref, detectRegionByIp,
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll, registerInlineVideo, syncInlineVideo, resumeAudioAt,
-    toggleLike, savePlaylist, createPlaylistModal, openCreatePlaylist, closeCreatePlaylist, createPlaylistWithSync, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
+    toggleLike, savePlaylist, createPlaylistModal, openCreatePlaylist, closeCreatePlaylist, createPlaylistWithSync, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue, moveQueueItem, removeFromQueue,
     trackMenu, openTrackMenu, closeTrackMenu, playNextInQueue, addToQueue,
     openVideo, openArtist, openBrowseItem, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,

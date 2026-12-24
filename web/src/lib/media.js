@@ -338,36 +338,33 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
   }
 
   const task = (async () => {
-    // Race all fast sources in parallel (browser Saavn CDN + /api/audio + Piped)
+    const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu'];
+    // Race ALL fast sources in parallel (/api/audio + Saavn + every Piped + every Invidious)
     const fastUrl = await raceFirstString([
       fetch(
         `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${encodeURIComponent(quality)}`,
-        { signal: AbortSignal.timeout(7000) }
+        { signal: AbortSignal.timeout(5000) }
       )
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => (d?.ok && d.url ? d.url : ''))
         .catch(() => ''),
       resolveSaavnStream(track.title, track.artist, quality).catch(() => ''),
-      pipedFetch(`/streams/${encodeURIComponent(track.id)}`)
-        .then((data) => {
-          const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
-          if (!streams.length) return '';
-          streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-          return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
+      ...PIPED_INSTANCES.map((base) =>
+        fetch(`${base}/streams/${encodeURIComponent(track.id)}`, {
+          signal: AbortSignal.timeout(3500),
         })
-        .catch(() => ''),
-    ]);
-
-    if (fastUrl) {
-      saveStreamUrlCache(cacheKey, fastUrl);
-      return fastUrl;
-    }
-
-    const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu'];
-    const invUrl = await raceFirstString(
-      invInstances.map((base) =>
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
+            if (!streams.length) return '';
+            streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+            return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
+          })
+          .catch(() => '')
+      ),
+      ...invInstances.map((base) =>
         fetch(`${base}/api/v1/videos/${encodeURIComponent(track.id)}`, {
-          signal: AbortSignal.timeout(4500),
+          signal: AbortSignal.timeout(3500),
         })
           .then((r) => (r.ok ? r.json() : null))
           .then((d) => {
@@ -377,12 +374,12 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
             return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
           })
           .catch(() => '')
-      )
-    );
+      ),
+    ]);
 
-    if (invUrl) {
-      saveStreamUrlCache(cacheKey, invUrl);
-      return invUrl;
+    if (fastUrl) {
+      saveStreamUrlCache(cacheKey, fastUrl);
+      return fastUrl;
     }
 
     throw new Error('No audio stream available');

@@ -86,26 +86,33 @@ function pickSquareAvcVariant(masterPlaylistText = '', masterUrl = '') {
 
     const codecsMatch = line.match(/CODECS="([^"]+)"/i);
     const codecs = codecsMatch ? codecsMatch[1] : '';
-    if (!/avc1/i.test(codecs)) continue;
+    const isAvc = /avc1/i.test(codecs);
 
     const resMatch = line.match(/RESOLUTION=(\d+)x(\d+)/i);
     const w = resMatch ? parseInt(resMatch[1], 10) : 0;
     const h = resMatch ? parseInt(resMatch[2], 10) : 0;
-    if (!w || Math.abs(w - h) > 16) continue;
+    if (!w) continue;
+    const isSquare = Math.abs(w - h) <= 24;
 
     try {
-      candidates.push({ width: w, url: new URL(nextUri, masterUrl).href });
+      candidates.push({ width: w, isAvc, isSquare, url: new URL(nextUri, masterUrl).href });
     } catch (_) {}
   }
 
   if (candidates.length === 0) return null;
-  const preferred = candidates
+  const squareAvc = candidates.filter((c) => c.isSquare && c.isAvc);
+  const pool = squareAvc.length > 0
+    ? squareAvc
+    : candidates.filter((c) => c.isAvc).length > 0
+      ? candidates.filter((c) => c.isAvc)
+      : candidates;
+  const preferred = pool
     .filter((c) => c.width >= 480 && c.width <= 1080)
     .sort((a, b) => Math.abs(768 - a.width) - Math.abs(768 - b.width));
   if (preferred.length > 0) return preferred[0].url;
 
-  candidates.sort((a, b) => b.width - a.width);
-  return candidates[0].url;
+  pool.sort((a, b) => b.width - a.width);
+  return pool[0].url;
 }
 
 async function resolveMp4FromMasterM3u8(masterUrl) {
@@ -146,23 +153,25 @@ async function lookupAnimatedCoverUrl({ title = '', artist = '', album = '' } = 
 
   for (const q of searches) {
     if (!q.term) continue;
-    try {
-      const apiUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(q.term)}&entity=${q.entity}&limit=4`;
-      const res = await fetchWithTimeout(apiUrl, { headers: HTTP_HEADERS }, 6500);
-      if (!res.ok) continue;
-      const json = await res.json();
-      const hit = pickBestItunesHit(json?.results, cleanTitle, cleanArtist, cleanAlbum);
-      if (!hit?.collectionViewUrl) continue;
+    for (const country of ['US', 'IN']) {
+      try {
+        const apiUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(q.term)}&entity=${q.entity}&country=${country}&limit=4`;
+        const res = await fetchWithTimeout(apiUrl, { headers: HTTP_HEADERS }, 6500);
+        if (!res.ok) continue;
+        const json = await res.json();
+        const hit = pickBestItunesHit(json?.results, cleanTitle, cleanArtist, cleanAlbum);
+        if (!hit?.collectionViewUrl) continue;
 
-      const pageRes = await fetchWithTimeout(hit.collectionViewUrl, { headers: HTTP_HEADERS }, 7500);
-      if (!pageRes.ok) continue;
-      const html = await pageRes.text();
-      const masterM3u8 = extractMasterM3u8FromHtml(html);
-      if (!masterM3u8) continue;
+        const pageRes = await fetchWithTimeout(hit.collectionViewUrl, { headers: HTTP_HEADERS }, 7500);
+        if (!pageRes.ok) continue;
+        const html = await pageRes.text();
+        const masterM3u8 = extractMasterM3u8FromHtml(html);
+        if (!masterM3u8) continue;
 
-      const mp4Url = await resolveMp4FromMasterM3u8(masterM3u8);
-      if (mp4Url) return mp4Url;
-    } catch (_) {}
+        const mp4Url = await resolveMp4FromMasterM3u8(masterM3u8);
+        if (mp4Url) return mp4Url;
+      } catch (_) {}
+    }
   }
 
   return null;

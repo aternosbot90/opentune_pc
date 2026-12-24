@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   Download,
   FileText,
@@ -58,6 +60,7 @@ export default function FullPlayer() {
     seekTo,
     queue,
     queueIndex,
+    nextUpIndex,
     liked,
     playlists,
     prefs,
@@ -75,6 +78,8 @@ export default function FullPlayer() {
     addTrackToPlaylist,
     openCreatePlaylist,
     clearQueue,
+    moveQueueItem,
+    removeFromQueue,
     downloadTrack,
     setActiveView,
     openArtist,
@@ -124,6 +129,7 @@ export default function FullPlayer() {
   }, [overlay, currentTrack?.id, registerInlineVideo, resumeAudioAt]);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editQueue, setEditQueue] = useState(false);
   const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
   const [lyrics, setLyrics] = useState({ trackId: '', lines: [], plain: '', provider: '', loading: false });
   const [findLyricsOpen, setFindLyricsOpen] = useState(false);
@@ -186,6 +192,12 @@ export default function FullPlayer() {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack?.id]);
+
+  useEffect(() => {
+    if (playerOpen && overlay === 'none' && animatedCover.url && animVideoRef.current) {
+      animVideoRef.current.play?.().catch(() => {});
+    }
+  }, [playerOpen, overlay, animatedCover.url, animatedCover.ready]);
 
   const loadComments = async (sortOrder = trackMeta.sort) => {
     if (!currentTrack?.id || String(currentTrack.id).startsWith('itunes_')) return;
@@ -568,7 +580,14 @@ export default function FullPlayer() {
                             muted
                             playsInline
                             preload="auto"
-                            onLoadedData={() => setAnimatedCover((prev) => ({ ...prev, ready: true }))}
+                            onLoadedData={() => {
+                              setAnimatedCover((prev) => ({ ...prev, ready: true }));
+                              animVideoRef.current?.play?.().catch(() => {});
+                            }}
+                            onCanPlay={() => {
+                              setAnimatedCover((prev) => ({ ...prev, ready: true }));
+                              animVideoRef.current?.play?.().catch(() => {});
+                            }}
                             onError={() => setAnimatedCover({ trackId: currentTrack.id, url: '', ready: false })}
                           />
                         )}
@@ -951,35 +970,88 @@ export default function FullPlayer() {
                       exit={{ opacity: 0, y: -14 }}
                       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      <div className="np-queue-stats glass-card">
+                      <div className="np-queue-stats glass-card" style={{ gap: 8 }}>
                         <span>{queue.length} songs</span>
+                        {nextUpIndex >= 0 && queue[nextUpIndex] && (
+                          <span className="muted" style={{ flex: 1, textAlign: 'center', fontSize: '0.76rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            Next: {queue[nextUpIndex].title}
+                          </span>
+                        )}
                         <span className="muted">{fmtTime(totalQueueSec)}</span>
                       </div>
-                      <div className="np-queue-modes">
+                      <div className="np-queue-modes" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
                         <button type="button" className={`q-mode-btn ${isShuffle ? 'active' : ''}`} onClick={() => setIsShuffle((s) => !s)} aria-label="Shuffle">
                           <Shuffle size={18} />
                         </button>
                         <button type="button" className={`q-mode-btn ${repeatMode !== 'none' ? 'active' : ''}`} onClick={cycleRepeat} aria-label="Repeat">
                           {repeatMode === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
                         </button>
+                        <button
+                          type="button"
+                          className={`q-mode-btn ${editQueue ? 'active' : ''}`}
+                          onClick={() => setEditQueue((e) => !e)}
+                          aria-label="Edit Queue"
+                          title="Edit Queue"
+                        >
+                          <Pencil size={17} />
+                        </button>
                         <button type="button" className="q-mode-btn" onClick={clearQueue} aria-label="Clear Queue">
                           <Trash2 size={18} />
                         </button>
                       </div>
                       <div className="np-queue-scroll">
-                        {queue.length > 0 ? queue.map((t, i) => (
-                          <div
-                            key={`${t.id}-${i}`}
-                            className={`track-row ${i === queueIndex ? 'active-track' : ''}`}
-                            onClick={() => playTrack(t, queue, i)}
-                          >
-                            <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
-                            <div className="track-info">
-                              <div className="track-title">{t.title}</div>
-                              <div className="track-sub">{t.artist || ''}{t.duration ? ` • ${fmtTime(t.duration)}` : ''}</div>
+                        {queue.length > 0 ? queue.map((t, i) => {
+                          const isNow = i === queueIndex;
+                          const isNext = !isNow && i === nextUpIndex;
+                          return (
+                            <div
+                              key={`${t.id}-${i}`}
+                              className={`track-row ${isNow ? 'active-track' : ''}`}
+                              style={isNow ? { border: '1px solid var(--accent)', background: 'var(--accent-soft)' } : undefined}
+                              onClick={() => !editQueue && playTrack(t, null, i)}
+                            >
+                              <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
+                              <div className="track-info">
+                                <div className="track-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</span>
+                                  {isNow && <span className="lyrics-provider-badge" style={{ flexShrink: 0 }}>Playing</span>}
+                                  {isNext && <span className="lyrics-provider-badge" style={{ flexShrink: 0 }}>Up Next</span>}
+                                </div>
+                                <div className="track-sub">{t.artist || ''}{t.duration ? ` • ${fmtTime(t.duration)}` : ''}</div>
+                              </div>
+                              {editQueue && (
+                                <div className="btn-row" style={{ gap: 2, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    type="button"
+                                    className="icon-btn tiny"
+                                    aria-label="Move up"
+                                    disabled={i === 0}
+                                    onClick={() => moveQueueItem(i, i - 1)}
+                                  >
+                                    <ArrowUp size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn tiny"
+                                    aria-label="Move down"
+                                    disabled={i === queue.length - 1}
+                                    onClick={() => moveQueueItem(i, i + 1)}
+                                  >
+                                    <ArrowDown size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn tiny"
+                                    aria-label="Remove from queue"
+                                    onClick={() => removeFromQueue(i)}
+                                  >
+                                    <X size={15} />
+                                  </button>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        )) : <div className="muted small">Queue is empty.</div>}
+                          );
+                        }) : <div className="muted small">Queue is empty.</div>}
                       </div>
                     </motion.div>
                   )}
