@@ -71,6 +71,34 @@ module.exports = async (req, res) => {
     ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}))
     : {};
 
+  // Fallback: fetch public/editorial Spotify playlist tracks via embed page when Dev Mode API restricts /tracks
+  const spotifyPlaylistId = String(body.spotifyPlaylistId || '').trim();
+  if (spotifyPlaylistId) {
+    try {
+      const emRes = await fetch(`https://open.spotify.com/embed/playlist/${encodeURIComponent(spotifyPlaylistId)}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!emRes.ok) throw new Error(`Spotify embed HTTP ${emRes.status}`);
+      const html = await emRes.text();
+      const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+      if (!m) throw new Error('No embed data');
+      const nextData = JSON.parse(m[1]);
+      const entity = nextData?.props?.pageProps?.state?.data?.entity || {};
+      const trackList = Array.isArray(entity.trackList) ? entity.trackList : [];
+      const tracks = trackList.map((t, idx) => ({
+        id: `itunes_sp_${t.uri ? t.uri.split(':').pop() : `${spotifyPlaylistId}_${idx}`}`,
+        title: t.title || 'Unknown',
+        artist: t.subtitle || '',
+        duration: Math.round((t.duration || 0) / 1000),
+        thumbnail: entity.coverArt?.sources?.[0]?.url || '/icon.png',
+      }));
+      return res.status(200).json({ ok: true, title: entity.name || '', tracks });
+    } catch (e) {
+      return res.status(200).json({ ok: false, tracks: [], error: e.message });
+    }
+  }
+
   // Handle Spotify OAuth token or sp_dc cookie sign-in
   const spotifyToken = String(body.spotifyToken || '').trim();
   const spotifyCookieRaw = String(body.spotifyCookie || '').trim();
