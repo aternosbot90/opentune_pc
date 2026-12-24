@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, CheckCircle2, Disc3, Download, ExternalLink, HardDriveDownload, History, ListMusic, Music2, Play, RefreshCw, Shuffle, Trash2, User } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Disc3, Download, ExternalLink, HardDriveDownload, History, ListMusic, Music2, Play, RefreshCw, Search, Shuffle, Trash2, User } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { getTrackMenuProps } from '../lib/trackMenuProps';
 import ArtImage from '../components/ArtImage';
@@ -45,6 +45,7 @@ export default function LibraryView() {
   } = usePlayer();
 
   const [filter, setFilter] = useState('all');
+  const [libQuery, setLibQuery] = useState('');
   const [spInput, setSpInput] = useState('');
   const detailPl = useMemo(() => {
     if (!activePlaylistId) return null;
@@ -63,8 +64,28 @@ export default function LibraryView() {
   });
   const topArtists = Object.entries(artistCounts).sort((a, b) => b[1] - a[1]);
 
+  const qNorm = libQuery.trim().toLowerCase();
+  const filteredPlaylists = qNorm
+    ? playlists.filter((p) => String(p.name || '').toLowerCase().includes(qNorm))
+    : playlists;
+  const filteredOffline = qNorm
+    ? offlineTracks.filter((t) => `${t.title || ''} ${t.artist || ''}`.toLowerCase().includes(qNorm))
+    : offlineTracks;
+  const filteredArtists = qNorm
+    ? topArtists.filter(([name]) => name.toLowerCase().includes(qNorm))
+    : topArtists;
+
   return (
     <div className="view-stack">
+      <div className="search-bar" style={{ marginBottom: 2 }}>
+        <Search size={17} className="muted" />
+        <input
+          type="search"
+          placeholder="Filter playlists, liked songs, artists..."
+          value={libQuery}
+          onChange={(e) => setLibQuery(e.target.value)}
+        />
+      </div>
       <div className="chip-strip">
         {FILTERS.map(({ id, label, Icon }) => {
           const active = filter === id;
@@ -210,7 +231,7 @@ export default function LibraryView() {
         <>
           {(filter === 'all' || filter === 'playlists') && (
             <div className="android-pl-list">
-              {playlists.map((p, i) => (
+              {filteredPlaylists.map((p, i) => (
                 <motion.div
                   key={p.id}
                   className="android-pl-card"
@@ -297,8 +318,8 @@ export default function LibraryView() {
                 <div className="muted small">Tap the download icon on any song or playlist to cache it in your browser for offline playback.</div>
               ) : (
                 <div className="track-list">
-                  {offlineTracks.map((t, ti) => (
-                    <div key={`off-${t.id}`} className="track-row" onClick={() => playTrack(t, offlineTracks, ti)}>
+                  {filteredOffline.map((t, ti) => (
+                    <div key={`off-${t.id}`} className="track-row" onClick={() => playTrack(t, filteredOffline, ti)}>
                       <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
                       <div className="track-info">
                         <div className="track-title">{t.title}</div>

@@ -10,6 +10,7 @@ import {
   Languages,
   ListMusic,
   ListPlus,
+  MessageSquare,
   Mic,
   Moon,
   MoreHorizontal,
@@ -27,6 +28,7 @@ import {
   SkipForward,
   Sliders,
   Sparkles,
+  ThumbsUp,
   Trash2,
   Video,
   X,
@@ -87,6 +89,7 @@ export default function FullPlayer() {
   const [vidTime, setVidTime] = useState(0);
   const [vidDuration, setVidDuration] = useState(0);
   const [vidPlaying, setVidPlaying] = useState(false);
+  const [trackMeta, setTrackMeta] = useState({ trackId: '', views: 0, likes: 0, comments: [], loadingComments: false, sort: 'top' });
   const customVideoRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
@@ -109,8 +112,56 @@ export default function FullPlayer() {
     setVidDuration(0);
     setVidPlaying(false);
     if (overlay === 'video') setOverlay('none');
+    if (!currentTrack?.id || String(currentTrack.id).startsWith('itunes_')) {
+      setTrackMeta({ trackId: '', views: 0, likes: 0, comments: [], loadingComments: false, sort: 'top' });
+      return;
+    }
+    let cancelled = false;
+    setTrackMeta({ trackId: currentTrack.id, views: 0, likes: 0, comments: [], loadingComments: false, sort: 'top' });
+    fetch(`/api/comments?id=${encodeURIComponent(currentTrack.id)}&statsOnly=1`, { signal: AbortSignal.timeout(5000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.ok) return;
+        setTrackMeta((prev) => (prev.trackId === currentTrack.id ? { ...prev, views: d.views || 0, likes: d.likes || 0 } : prev));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack?.id]);
+
+  const loadComments = async (sortOrder = trackMeta.sort) => {
+    if (!currentTrack?.id || String(currentTrack.id).startsWith('itunes_')) return;
+    const tid = currentTrack.id;
+    setTrackMeta((prev) => ({ ...prev, sort: sortOrder, loadingComments: true }));
+    try {
+      const r = await fetch(`/api/comments?id=${encodeURIComponent(tid)}&sort=${encodeURIComponent(sortOrder)}`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      const d = r.ok ? await r.json() : null;
+      setTrackMeta((prev) => (
+        prev.trackId === tid
+          ? {
+              ...prev,
+              views: d?.views || prev.views,
+              likes: d?.likes || prev.likes,
+              comments: Array.isArray(d?.comments) ? d.comments : [],
+              loadingComments: false,
+            }
+          : prev
+      ));
+    } catch {
+      setTrackMeta((prev) => ({ ...prev, loadingComments: false }));
+    }
+  };
+
+  const fmtCompact = (n) => {
+    const num = Number(n || 0);
+    if (!num) return '';
+    if (num >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`;
+    if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (num >= 1_000) return `${(num / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+    return String(num);
+  };
 
   const toggleInlineVideo = async () => {
     if (overlay === 'video') {
@@ -701,6 +752,74 @@ export default function FullPlayer() {
                     </motion.div>
                   )}
 
+                  {overlay === 'comments' && (
+                    <motion.div
+                      key="stage-comments"
+                      className="np-overlay-stage"
+                      initial={{ opacity: 0, y: 18 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -14 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <div className="np-overlay-head">
+                        <div>
+                          <strong>Comments</strong>
+                          {trackMeta.comments.length > 0 && (
+                            <span className="lyrics-provider-badge">{trackMeta.comments.length}</span>
+                          )}
+                        </div>
+                        <div className="btn-row wrap">
+                          {['top', 'newest'].map((s) => (
+                            <button
+                              key={s}
+                              type="button"
+                              className={`pill-btn compact-pill ${trackMeta.sort === s ? 'active' : ''}`}
+                              onClick={() => loadComments(s)}
+                            >
+                              {s === 'top' ? 'Top' : 'Newest'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="np-queue-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {trackMeta.loadingComments ? (
+                          <div className="muted small">Loading comments...</div>
+                        ) : trackMeta.comments.length > 0 ? (
+                          trackMeta.comments.map((c, idx) => (
+                            <div
+                              key={`${c.id}-${idx}`}
+                              className="glass-card"
+                              style={{ padding: '10px 12px', display: 'flex', gap: 10, alignItems: 'flex-start' }}
+                            >
+                              <img
+                                src={c.authorAvatar || '/icon.png'}
+                                alt=""
+                                style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                              />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: '0.78rem' }}>
+                                  <strong style={{ color: 'var(--text-primary)' }}>{c.author}</strong>
+                                  {c.publishedTime && <span className="muted">{c.publishedTime}</span>}
+                                  {c.isPinned && <span className="lyrics-provider-badge">Pinned</span>}
+                                </div>
+                                <div style={{ fontSize: '0.84rem', marginTop: 3, lineHeight: 1.4, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                                  {c.text}
+                                </div>
+                                {c.likeCount && c.likeCount !== '0' && (
+                                  <div className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', marginTop: 5 }}>
+                                    <ThumbsUp size={11} /> {c.likeCount}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="muted small">No comments available for this track.</div>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+
                   {overlay === 'queue' && (
                     <motion.div
                       key="stage-queue"
@@ -798,11 +917,19 @@ export default function FullPlayer() {
               </div>
               <div className="time-row">
                 <span>{fmtTime(overlay === 'video' ? vidTime : currentTime)}</span>
-                {prefs.showCodecOnPlayer && (
-                  <span className="quality-badge">
-                    {overlay === 'video' ? 'VIDEO' : String(currentTrack.id).startsWith('itunes_') ? 'AAC PREVIEW' : 'OPUS HQ'}
-                  </span>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  {prefs.showCodecOnPlayer && (
+                    <span className="quality-badge">
+                      {overlay === 'video' ? 'VIDEO' : String(currentTrack.id).startsWith('itunes_') ? 'AAC PREVIEW' : 'OPUS HQ'}
+                    </span>
+                  )}
+                  {trackMeta.views > 0 && (
+                    <span className="quality-badge">{fmtCompact(trackMeta.views)} views</span>
+                  )}
+                  {trackMeta.likes > 0 && (
+                    <span className="quality-badge">{fmtCompact(trackMeta.likes)} likes</span>
+                  )}
+                </div>
                 <span>{fmtTime(overlay === 'video' ? (vidDuration || duration) : duration)}</span>
               </div>
 
@@ -870,7 +997,7 @@ export default function FullPlayer() {
                 </button>
               </div>
 
-              {/* Bottom Bar: Queue / Download / Lyrics */}
+              {/* Bottom Bar: Queue / Download / Comments / Lyrics */}
               <div className="player-bottom-bar">
                 <button type="button" className={`player-bar-btn ${overlay === 'queue' ? 'active' : ''}`} onClick={() => toggleOverlay('queue')}>
                   <ListMusic size={18} />
@@ -878,6 +1005,20 @@ export default function FullPlayer() {
                 </button>
                 <button type="button" className="icon-btn glass-icon" aria-label="Download song" onClick={() => downloadTrack(currentTrack)}>
                   <Download size={19} />
+                </button>
+                <button
+                  type="button"
+                  className={`player-bar-btn ${overlay === 'comments' ? 'active' : ''}`}
+                  onClick={() => {
+                    const opening = overlay !== 'comments';
+                    toggleOverlay('comments');
+                    if (opening && trackMeta.comments.length === 0) {
+                      loadComments(trackMeta.sort);
+                    }
+                  }}
+                >
+                  <MessageSquare size={18} />
+                  <span>Comments</span>
                 </button>
                 <button type="button" className={`player-bar-btn ${overlay === 'lyrics' ? 'active' : ''}`} onClick={() => toggleOverlay('lyrics')}>
                   <FileText size={18} />
