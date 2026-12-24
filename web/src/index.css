@@ -301,14 +301,23 @@ body.no-glass .ambient-bg { display: none; }
 .hero-slide-title { font-size: 1.04rem; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hero-slide-artist { font-size: 0.82rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 
-/* Speed Dial 3-row Grid */
+/* Speed Dial Responsive Grid (fills full width with zero right-side gap) */
 .speed-dial-grid {
-  display: grid; grid-auto-flow: column;
-  grid-template-rows: repeat(3, 1fr);
-  grid-auto-columns: 118px; gap: 10px;
-  overflow-x: auto; padding-bottom: 4px; scrollbar-width: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
 }
-.speed-dial-grid::-webkit-scrollbar { display: none; }
+@media (min-width: 560px) {
+  .speed-dial-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 768px) {
+  .speed-dial-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
 .sd-tile {
   position: relative; aspect-ratio: 1; border-radius: 16px;
   overflow: hidden; cursor: pointer; background: #1b1315;
