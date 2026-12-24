@@ -253,47 +253,82 @@ export async function resolveSaavnStream(title, artist, quality = 'auto') {
   }
 }
 
+const streamUrlCache = new Map();
+const inflightStreamMap = new Map();
+
 export async function getAudioStreamUrl(track, quality = 'auto') {
-  try {
-    const r = await fetch(
-      `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}`,
-      { signal: AbortSignal.timeout(8000) }
-    );
-    if (r.ok) {
-      const d = await r.json();
-      if (d?.ok && d.url) return d.url;
-    }
-  } catch {}
-
-  const saavnUrl = await resolveSaavnStream(track.title, track.artist, quality);
-  if (saavnUrl) return saavnUrl;
-
-  try {
-    const data = await pipedFetch(`/streams/${encodeURIComponent(track.id)}`);
-    const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
-    if (streams.length) {
-      streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-      return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
-    }
-  } catch {}
-
-  const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu'];
-  for (const base of invInstances) {
-    try {
-      const r = await fetch(`${base}/api/v1/videos/${encodeURIComponent(track.id)}`, {
-        signal: AbortSignal.timeout(5500),
-      });
-      if (!r.ok) continue;
-      const d = await r.json();
-      const streams = (d?.adaptiveFormats || []).filter((f) => f?.url && String(f.type || '').startsWith('audio/'));
-      if (streams.length) {
-        streams.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
-        return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
-      }
-    } catch {}
+  if (!track?.id) throw new Error('No audio stream available');
+  const cacheKey = `${track.id}:${quality}`;
+  const cached = streamUrlCache.get(cacheKey);
+  if (cached && cached.expireAt > Date.now()) {
+    return cached.url;
+  }
+  if (inflightStreamMap.has(cacheKey)) {
+    return await inflightStreamMap.get(cacheKey);
   }
 
-  throw new Error('No audio stream available');
+  const task = (async () => {
+    try {
+      const r = await fetch(
+        `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${encodeURIComponent(quality)}`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      if (r.ok) {
+        const d = await r.json();
+        if (d?.ok && d.url) {
+          streamUrlCache.set(cacheKey, { url: d.url, expireAt: Date.now() + 20 * 60 * 1000 });
+          return d.url;
+        }
+      }
+    } catch {}
+
+    const saavnUrl = await resolveSaavnStream(track.title, track.artist, quality);
+    if (saavnUrl) {
+      streamUrlCache.set(cacheKey, { url: saavnUrl, expireAt: Date.now() + 20 * 60 * 1000 });
+      return saavnUrl;
+    }
+
+    try {
+      const data = await pipedFetch(`/streams/${encodeURIComponent(track.id)}`);
+      const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
+      if (streams.length) {
+        streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+        const url = quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
+        streamUrlCache.set(cacheKey, { url, expireAt: Date.now() + 20 * 60 * 1000 });
+        return url;
+      }
+    } catch {}
+
+    const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu'];
+    for (const base of invInstances) {
+      try {
+        const r = await fetch(`${base}/api/v1/videos/${encodeURIComponent(track.id)}`, {
+          signal: AbortSignal.timeout(4500),
+        });
+        if (!r.ok) continue;
+        const d = await r.json();
+        const streams = (d?.adaptiveFormats || []).filter((f) => f?.url && String(f.type || '').startsWith('audio/'));
+        if (streams.length) {
+          streams.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+          const url = quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
+          streamUrlCache.set(cacheKey, { url, expireAt: Date.now() + 20 * 60 * 1000 });
+          return url;
+        }
+      } catch {}
+    }
+
+    throw new Error('No audio stream available');
+  })().finally(() => {
+    inflightStreamMap.delete(cacheKey);
+  });
+
+  inflightStreamMap.set(cacheKey, task);
+  return await task;
+}
+
+export function prefetchAudioStream(track, quality = 'auto') {
+  if (!track?.id || String(track.id).startsWith('itunes_')) return;
+  getAudioStreamUrl(track, quality).catch(() => {});
 }
 
 export function parseLrc(raw) {

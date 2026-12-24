@@ -89,16 +89,40 @@ async function resolveFromInnerTube(videoId, quality = 'auto') {
   return { url: formats[0].url, mimeType: formats[0].mimeType || 'audio/mp4', source: 'youtube' };
 }
 
+const audioStreamCache = new Map();
+
+function raceFirstTruthy(promises) {
+  return new Promise((resolve) => {
+    let pending = promises.length;
+    if (pending === 0) return resolve(null);
+    let settled = false;
+    for (const p of promises) {
+      Promise.resolve(p)
+        .then((val) => {
+          if (!settled && val?.url) {
+            settled = true;
+            resolve(val);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          pending -= 1;
+          if (!settled && pending === 0) resolve(null);
+        });
+    }
+  });
+}
+
 async function resolveFromPiped(videoId) {
-  for (const base of PIPED_INSTANCES) {
-    try {
+  return raceFirstTruthy(
+    PIPED_INSTANCES.map(async (base) => {
       const r = await fetch(`${base}/streams/${encodeURIComponent(videoId)}`, {
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(3500),
       });
-      if (!r.ok) continue;
+      if (!r.ok) return null;
       const d = await r.json();
       const streams = Array.isArray(d?.audioStreams) ? d.audioStreams : [];
-      if (!streams.length) continue;
+      if (!streams.length) return null;
       streams.sort((a, b) => {
         const aMp4 = String(a.mimeType || '').includes('mp4') ? 1 : 0;
         const bMp4 = String(b.mimeType || '').includes('mp4') ? 1 : 0;
@@ -106,21 +130,20 @@ async function resolveFromPiped(videoId) {
         return (b.bitrate || 0) - (a.bitrate || 0);
       });
       return { url: streams[0].url, mimeType: streams[0].mimeType || 'audio/mp4', source: 'piped' };
-    } catch {}
-  }
-  return null;
+    })
+  );
 }
 
 async function resolveFromInvidious(videoId) {
-  for (const base of INVIDIOUS_INSTANCES) {
-    try {
+  return raceFirstTruthy(
+    INVIDIOUS_INSTANCES.map(async (base) => {
       const r = await fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, {
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(3500),
       });
-      if (!r.ok) continue;
+      if (!r.ok) return null;
       const d = await r.json();
       const streams = (d?.adaptiveFormats || []).filter((f) => f?.url && String(f.type || '').startsWith('audio/'));
-      if (!streams.length) continue;
+      if (!streams.length) return null;
       streams.sort((a, b) => {
         const aMp4 = String(a.type || '').includes('audio/mp4') ? 1 : 0;
         const bMp4 = String(b.type || '').includes('audio/mp4') ? 1 : 0;
@@ -128,9 +151,8 @@ async function resolveFromInvidious(videoId) {
         return Number(b.bitrate || 0) - Number(a.bitrate || 0);
       });
       return { url: streams[0].url, mimeType: streams[0].type || 'audio/mp4', source: 'invidious' };
-    } catch {}
-  }
-  return null;
+    })
+  );
 }
 
 function saavnMatches(reqTitle, reqArtist, candidateTitle, candidateArtists) {
@@ -262,15 +284,32 @@ module.exports = async (req, res) => {
     if (proxy && directUrl && /^https:\/\/[a-z0-9.-]+\.(googlevideo\.com|saavncdn\.com)\//i.test(directUrl)) {
       stream = { url: directUrl, mimeType: 'audio/mp4', source: 'direct' };
     }
+    const cacheKey = `${videoId}:${quality}`;
     if (!stream?.url && videoId) {
-      stream =
-        (await resolveFromYoutubeJs(videoId, quality).catch(() => null)) ||
-        (await resolveFromInnerTube(videoId, quality).catch(() => null)) ||
-        (await resolveFromPiped(videoId).catch(() => null)) ||
-        (await resolveFromInvidious(videoId).catch(() => null));
+      const cached = audioStreamCache.get(cacheKey);
+      if (cached && cached.expireAt > Date.now()) {
+        stream = cached.stream;
+      }
     }
-    if (!stream?.url && title) {
-      stream = await resolveFromSaavn(title, artist).catch(() => null);
+    if (!stream?.url && (videoId || title)) {
+      const racers = [];
+      if (videoId) {
+        racers.push(resolveFromYoutubeJs(videoId, quality));
+        racers.push(resolveFromInnerTube(videoId, quality));
+        racers.push(resolveFromPiped(videoId));
+        racers.push(resolveFromInvidious(videoId));
+      }
+      if (title) {
+        racers.push(resolveFromSaavn(title, artist));
+      }
+      stream = await raceFirstTruthy(racers);
+      if (stream?.url && videoId) {
+        audioStreamCache.set(cacheKey, { stream, expireAt: Date.now() + 20 * 60 * 1000 });
+        if (audioStreamCache.size > 300) {
+          const firstKey = audioStreamCache.keys().next().value;
+          audioStreamCache.delete(firstKey);
+        }
+      }
     }
 
     if (!stream?.url) {

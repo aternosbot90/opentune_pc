@@ -11,6 +11,7 @@ import {
   hexToRgb,
   loadYtIframeApi,
   normalizeTrack,
+  prefetchAudioStream,
   removeOfflineTrack,
   searchSongs,
 } from '../lib/media';
@@ -607,6 +608,8 @@ export function PlayerProvider({ children }) {
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
         setIsPlaying(true);
+        const upcoming = Array.isArray(newQueue) ? newQueue[idx + 1] : stateRef.current.queue?.[stateRef.current.queueIndex + 1];
+        if (upcoming) prefetchAudioStream(upcoming, stateRef.current.prefs.audioQuality);
         return;
       }
     } catch {}
@@ -623,6 +626,8 @@ export function PlayerProvider({ children }) {
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
         setIsPlaying(true);
+        const upcoming = Array.isArray(newQueue) ? newQueue[idx + 1] : stateRef.current.queue?.[stateRef.current.queueIndex + 1];
+        if (upcoming) prefetchAudioStream(upcoming, stateRef.current.prefs.audioQuality);
         return;
       }
     } catch {}
