@@ -1,19 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Search } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { searchSongs } from '../lib/media';
+import { resolveVideoStreamClient, searchSongs } from '../lib/media';
 import ArtImage from '../components/ArtImage';
 import CustomVideoPlayer from '../components/CustomVideoPlayer';
 
 const webVideoStreamCache = new Map();
 
 export default function VideoView() {
-  const { currentTrack, currentVideoId, setCurrentVideoId, pauseAll } = usePlayer();
+  const { currentTrack, currentVideoId, setCurrentVideoId, pauseAll, prefs, toast } = usePlayer();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [directStream, setDirectStream] = useState(null);
   const [useEmbedFallback, setUseEmbedFallback] = useState(false);
+  const failedIdsRef = useRef(new Set());
   const videoRef = useRef(null);
   const audioRef = useRef(null);
 
@@ -21,10 +22,14 @@ export default function VideoView() {
     const clean = String(q || '').trim();
     if (!clean) return;
     setLoading(true);
+    failedIdsRef.current.clear();
     try {
-      const items = await searchSongs(clean, 'videos');
-      setResults(items.slice(0, 10));
-      if (items[0] && !currentVideoId) {
+      const items = await searchSongs(clean, 'videos', {
+        gl: prefs?.contentCountry || 'IN',
+        hl: prefs?.contentLang || 'en',
+      });
+      setResults(items);
+      if (items[0]) {
         pauseAll();
         setCurrentVideoId(items[0].id);
       }
@@ -60,8 +65,7 @@ export default function VideoView() {
       return;
     }
 
-    fetch(`/api/audio?id=${encodeURIComponent(watchId)}&video=1`)
-      .then((r) => (r.ok ? r.json() : null))
+    resolveVideoStreamClient(watchId)
       .then((d) => {
         if (cancelled) return;
         if (d?.ok && d.videoUrl) {
@@ -136,6 +140,25 @@ export default function VideoView() {
             stream={directStream}
             embedFallback={useEmbedFallback}
             onEmbedFallback={() => setUseEmbedFallback(true)}
+            onVideoError={async () => {
+              failedIdsRef.current.add(watchId);
+              let pool = results;
+              if ((!pool || pool.length <= 1) && (query.trim() || currentTrack?.title)) {
+                const q = query.trim() || `${currentTrack?.title || ''} ${currentTrack?.artist || ''} video`.trim();
+                pool = await searchSongs(q, 'videos', {
+                  gl: prefs?.contentCountry || 'IN',
+                  hl: prefs?.contentLang || 'en',
+                }).catch(() => []);
+                if (pool.length) setResults(pool);
+              }
+              const next = (pool || []).find((it) => it?.id && !failedIdsRef.current.has(it.id));
+              if (next && failedIdsRef.current.size < 5) {
+                pauseAll();
+                setCurrentVideoId(next.id);
+              } else {
+                toast('Video unavailable in your region — try another result below or switch Region in Settings');
+              }
+            }}
           />
         ) : (
           <div className="muted small" style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
