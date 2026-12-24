@@ -25,7 +25,7 @@ export default function HomeView() {
     playTrack,
     downloadTrack,
     openTrackMenu,
-    savePlaylist,
+    openCreatePlaylist,
     setActiveView,
     setActivePlaylistId,
     setSettingsOpen,
@@ -236,7 +236,7 @@ export default function HomeView() {
           <button
             type="button"
             className="pill-btn"
-            onClick={() => { const n = prompt('New playlist name:'); if (n?.trim()) savePlaylist(n.trim(), []); }}
+            onClick={() => openCreatePlaylist([])}
           >
             New
           </button>

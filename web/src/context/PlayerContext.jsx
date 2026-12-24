@@ -93,6 +93,7 @@ export function PlayerProvider({ children }) {
   const [playerOpen, setPlayerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [createPlaylistModal, setCreatePlaylistModal] = useState({ open: false, initialTracks: [] });
   const [toastMsg, setToastMsg] = useState('');
   const [online, setOnline] = useState(() => navigator.onLine !== false);
   const [offlineMode, setOfflineModeState] = useState(() => localStorage.getItem('opentune_web_offline_mode') === '1');
@@ -812,6 +813,84 @@ export function PlayerProvider({ children }) {
     });
   }, [currentTrack, toast]);
 
+  const openCreatePlaylist = useCallback((initialTracks = []) => {
+    setCreatePlaylistModal({ open: true, initialTracks: Array.isArray(initialTracks) ? initialTracks : [] });
+  }, []);
+
+  const closeCreatePlaylist = useCallback(() => {
+    setCreatePlaylistModal({ open: false, initialTracks: [] });
+  }, []);
+
+  const createPlaylistWithSync = useCallback(async ({
+    name,
+    description = '',
+    privacy = 'private',
+    syncToAccount = true,
+    tracks = [],
+  }) => {
+    const cleanName = String(name || '').trim() || 'OpenTune Mix';
+    const normTracks = (Array.isArray(tracks) ? tracks : []).map(normalizeTrack).filter(Boolean);
+    let playlistId = `pl_${Date.now()}`;
+    let syncedToYt = false;
+    let ytSyncErr = '';
+
+    if (syncToAccount && googleToken) {
+      try {
+        const res = await fetch(
+          `https://www.googleapis.com/youtube/v3/playlists?part=snippet,status&access_token=${encodeURIComponent(googleToken)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              snippet: { title: cleanName, description: description || '' },
+              status: { privacyStatus: privacy || 'private' },
+            }),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.id) {
+          ytSyncErr = data?.error?.message || `HTTP ${res.status}`;
+        } else {
+          playlistId = `yt_${data.id}`;
+          syncedToYt = true;
+          for (const tr of normTracks) {
+            if (!tr?.id || String(tr.id).startsWith('itunes_')) continue;
+            await fetch(
+              `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&access_token=${encodeURIComponent(googleToken)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  snippet: {
+                    playlistId: data.id,
+                    resourceId: { kind: 'youtube#video', videoId: tr.id },
+                  },
+                }),
+              }
+            ).catch(() => {});
+          }
+        }
+      } catch (e) {
+        ytSyncErr = e.message;
+      }
+    }
+
+    const pl = { id: playlistId, name: cleanName, tracks: normTracks };
+    setPlaylists((prev) => {
+      const next = [pl, ...prev];
+      saveJson(STORAGE_KEYS.playlists, next);
+      return next;
+    });
+    if (syncedToYt) {
+      toast(`Created "${cleanName}" & synced to YouTube`);
+    } else if (ytSyncErr) {
+      toast(`Saved "${cleanName}" locally (YouTube sync: ${ytSyncErr})`);
+    } else {
+      toast(`Saved "${cleanName}" (${normTracks.length} songs)`);
+    }
+    return pl;
+  }, [googleToken, toast]);
+
   const savePlaylist = useCallback((name, tracks = []) => {
     const cleanName = name?.trim() || 'OpenTune Mix';
     const pl = { id: `pl_${Date.now()}`, name: cleanName, tracks: tracks.map(normalizeTrack).filter(Boolean) };
@@ -824,7 +903,7 @@ export function PlayerProvider({ children }) {
     return pl;
   }, [toast]);
 
-  const addTrackToPlaylist = useCallback((playlistId, track = currentTrack) => {
+  const addTrackToPlaylist = useCallback(async (playlistId, track = currentTrack) => {
     if (!track?.id) return;
     const norm = normalizeTrack(track);
     setPlaylists((prev) => {
@@ -836,8 +915,30 @@ export function PlayerProvider({ children }) {
       saveJson(STORAGE_KEYS.playlists, next);
       return next;
     });
+    if (String(playlistId).startsWith('yt_') && googleToken && !String(norm.id).startsWith('itunes_')) {
+      const ytId = String(playlistId).slice(3);
+      try {
+        const res = await fetch(
+          `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&access_token=${encodeURIComponent(googleToken)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              snippet: {
+                playlistId: ytId,
+                resourceId: { kind: 'youtube#video', videoId: norm.id },
+              },
+            }),
+          }
+        );
+        if (res.ok) {
+          toast(`Added "${track.title}" & synced to YouTube`);
+          return;
+        }
+      } catch {}
+    }
     toast(`Added "${track.title}" to playlist`);
-  }, [currentTrack, toast]);
+  }, [currentTrack, googleToken, toast]);
 
   const deletePlaylist = useCallback((idx) => {
     setPlaylists((prev) => {
@@ -1913,7 +2014,7 @@ export function PlayerProvider({ children }) {
     prefs, updatePref, detectRegionByIp,
     aiConfig, saveAiConfig,
     playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll,
-    toggleLike, savePlaylist, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
+    toggleLike, savePlaylist, createPlaylistModal, openCreatePlaylist, closeCreatePlaylist, createPlaylistWithSync, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue,
     trackMenu, openTrackMenu, closeTrackMenu, playNextInQueue, addToQueue,
     openVideo, openArtist, openBrowseItem, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,

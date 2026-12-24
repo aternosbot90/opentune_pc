@@ -8,6 +8,7 @@ import MiniPlayer from './components/MiniPlayer';
 import FullPlayer from './components/FullPlayer';
 import SettingsModal from './components/SettingsModal';
 import LoginModal from './components/LoginModal';
+import CreatePlaylistModal from './components/CreatePlaylistModal';
 import VoiceOverlay from './components/VoiceOverlay';
 import DownloadQueuePill from './components/DownloadQueuePill';
 import TrackContextMenu from './components/TrackContextMenu';
@@ -123,6 +124,7 @@ function AppShell() {
       <FullPlayer />
       <SettingsModal />
       <LoginModal />
+      <CreatePlaylistModal />
       <VoiceOverlay />
       <DownloadQueuePill />
       <TrackContextMenu />

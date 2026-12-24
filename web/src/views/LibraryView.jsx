@@ -30,7 +30,7 @@ export default function LibraryView() {
     syncing,
     syncError,
     playTrack,
-    savePlaylist,
+    openCreatePlaylist,
     openTrackMenu,
     deletePlaylist,
     downloadTrack,
@@ -131,7 +131,7 @@ export default function LibraryView() {
           <button
             type="button"
             className="pill-btn"
-            onClick={() => { const n = prompt('New playlist name:'); if (n?.trim()) savePlaylist(n.trim(), []); }}
+            onClick={() => openCreatePlaylist([])}
           >
             New
           </button>

@@ -73,7 +73,7 @@ export default function FullPlayer() {
     playPrev,
     toggleLike,
     addTrackToPlaylist,
-    savePlaylist,
+    openCreatePlaylist,
     clearQueue,
     downloadTrack,
     setActiveView,
@@ -1182,8 +1182,8 @@ export default function FullPlayer() {
                           type="button"
                           className="primary-btn compact"
                           onClick={() => {
-                            const n = prompt('New playlist name:');
-                            if (n?.trim()) { savePlaylist(n.trim(), [currentTrack]); setMenuOpen(false); }
+                            setMenuOpen(false);
+                            openCreatePlaylist(currentTrack ? [currentTrack] : []);
                           }}
                         >
                           + Create new playlist
