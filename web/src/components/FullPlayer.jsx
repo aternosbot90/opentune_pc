@@ -436,24 +436,27 @@ export default function FullPlayer() {
 
   return (
     <AnimatePresence>
-      {playerOpen && currentTrack && (
+      {currentTrack && (playerOpen || overlay === 'video') && (
         <motion.div
           key="player-sheet-backdrop"
           className="sheet-backdrop player-sheet-backdrop"
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+          animate={{ opacity: playerOpen ? 1 : 0 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22 }}
+          style={{ pointerEvents: playerOpen ? 'auto' : 'none' }}
+          aria-hidden={!playerOpen}
           onClick={(e) => { if (e.target === e.currentTarget) setPlayerOpen(false); }}
         >
           <motion.div
             key="player-card"
             className="sheet-card player-card"
             initial={{ y: '100%' }}
-            animate={{ y: 0 }}
+            animate={{ y: playerOpen ? 0 : '100%' }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            drag="y"
+            style={{ pointerEvents: playerOpen ? 'auto' : 'none' }}
+            drag={playerOpen ? 'y' : false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.35 }}
             onDragEnd={(_, info) => {
