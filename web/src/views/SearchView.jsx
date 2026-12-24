@@ -248,6 +248,105 @@ export default function SearchView() {
       {loading && <div className="muted small">Searching YouTube Music...</div>}
       {!loading && status && <div className="muted small">{status}</div>}
 
+      {!loading && results.length === 0 && !query.trim() && (
+        <div className="view-stack" style={{ gap: 16 }}>
+          {history.length > 0 && (
+            <div className="glass-card pad stack" style={{ gap: 8 }}>
+              <div className="section-head">
+                <strong>Recent Searches</strong>
+                <button
+                  type="button"
+                  className="pill-btn compact-pill"
+                  onClick={() => {
+                    setHistory([]);
+                    localStorage.removeItem(SEARCH_HIST_KEY);
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {history.map((h) => (
+                  <div
+                    key={`hist-chip-${h}`}
+                    className="mood-chip"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', cursor: 'pointer' }}
+                    onClick={() => runSearch(h, type)}
+                  >
+                    <History size={13} className="muted" />
+                    <span style={{ fontSize: '0.84rem' }}>{h}</span>
+                    <button
+                      type="button"
+                      className="icon-btn tiny"
+                      aria-label={`Remove ${h}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setHistory((prev) => {
+                          const next = prev.filter((x) => x !== h);
+                          localStorage.setItem(SEARCH_HIST_KEY, JSON.stringify(next));
+                          return next;
+                        });
+                      }}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <div className="section-head"><h3>Browse Moods &amp; Genres</h3></div>
+            <div className="chip-strip">
+              {[
+                'Trending Music',
+                'Bollywood Romantic',
+                'Punjabi Hits',
+                'English Pop',
+                'Lo-Fi Chill',
+                'Workout Phonk',
+                'Party Mix',
+                '90s Classics',
+              ].map((mood) => (
+                <button
+                  key={mood}
+                  type="button"
+                  className="mood-chip"
+                  onClick={() => runSearch(mood, type)}
+                >
+                  <span className="chip-label">{mood}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {([...(recent || []), ...(homeFeed || [])].length > 0) && (
+            <div>
+              <div className="section-head"><h3>Recommended Songs &amp; Albums</h3></div>
+              <div className="pick-row">
+                {[...(recent || []), ...(homeFeed || [])]
+                  .filter((t, i, arr) => t?.id && arr.findIndex((x) => x.id === t.id) === i)
+                  .slice(0, 12)
+                  .map((t, idx, list) => (
+                    <button
+                      key={`rec-${t.id}`}
+                      type="button"
+                      className="pick-card"
+                      {...getTrackMenuProps(t, openTrackMenu)}
+                      onClick={() => playTrack(t, list, idx)}
+                    >
+                      <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
+                      <div className="pick-title">{t.title}</div>
+                      <div className="pick-sub">{t.artist || ''}</div>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="track-list">
         {results.map((t, i) => {
           const kind = t.itemType || (type === 'video' ? 'video' : 'song');
