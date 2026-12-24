@@ -279,17 +279,78 @@ module.exports = async (req, res) => {
   }
 
   if (req.query?.suggest === '1') {
+    let suggestions = [];
+    let topResults = [];
+
+    // 1. Primary: YouTube Music get_search_suggestions (returns music queries + Top Results tracks)
     try {
-      const r = await fetch(
-        `https://suggestqueries-clients6.youtube.com/complete/search?client=firefox&ds=yt&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&q=${encodeURIComponent(q)}`,
-        { signal: AbortSignal.timeout(4000) }
-      );
-      const arr = await r.json();
-      const suggestions = Array.isArray(arr?.[1]) ? arr[1].map((s) => String(s || '').trim()).filter(Boolean).slice(0, 10) : [];
-      return res.status(200).json({ ok: true, suggestions });
-    } catch {
-      return res.status(200).json({ ok: true, suggestions: [] });
+      const ytmRes = await fetch('https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'Origin': 'https://music.youtube.com',
+          'Referer': 'https://music.youtube.com/',
+        },
+        body: JSON.stringify({
+          input: q,
+          context: {
+            client: {
+              clientName: 'WEB_REMIX',
+              clientVersion: '1.20241118.01.00',
+              hl,
+              gl,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (ytmRes.ok) {
+        const ytmJson = await ytmRes.json().catch(() => ({}));
+        const contents = Array.isArray(ytmJson?.contents) ? ytmJson.contents : [];
+        for (const section of contents) {
+          const items = section?.searchSuggestionsSectionRenderer?.contents || [];
+          for (const entry of items) {
+            const sugText = getRunsText(entry?.searchSuggestionRenderer?.suggestion?.runs);
+            if (sugText && !suggestions.includes(sugText)) {
+              suggestions.push(sugText);
+            }
+          }
+        }
+        topResults = extractYtmItems(ytmJson).slice(0, 5);
+      }
+    } catch {}
+
+    // 2. Fallback/supplement: YouTube autocomplete + quick top songs if needed
+    if (suggestions.length < 4) {
+      try {
+        const r = await fetch(
+          `https://suggestqueries-clients6.youtube.com/complete/search?client=firefox&ds=yt&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&q=${encodeURIComponent(q)}`,
+          { signal: AbortSignal.timeout(3500) }
+        );
+        const arr = await r.json();
+        if (Array.isArray(arr?.[1])) {
+          for (const s of arr[1]) {
+            const clean = String(s || '').trim();
+            if (clean && !suggestions.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+              suggestions.push(clean);
+            }
+          }
+        }
+      } catch {}
     }
+
+    if (topResults.length === 0 && q.length >= 2) {
+      try {
+        topResults = (await searchYtmInnerTube(q, 'song', hl, gl)).slice(0, 4);
+      } catch {}
+    }
+
+    return res.status(200).json({
+      ok: true,
+      suggestions: suggestions.slice(0, 8),
+      topResults: topResults.slice(0, 5),
+    });
   }
 
   const steps = [
