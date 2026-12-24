@@ -198,11 +198,28 @@ async function resolveFromSaavn(title, artist) {
 
 const videoStreamCache = new Map();
 
-async function resolveVideoFromVisionOS(videoId, maxHeight = 720) {
-  const cacheKey = `${videoId}:${maxHeight}`;
-  const cached = videoStreamCache.get(cacheKey);
-  if (cached && cached.expireAt > Date.now()) return cached.data;
+function buildQualitiesMap(videoFormats, bestAudioUrl, source) {
+  const byHeight = new Map();
+  for (const f of videoFormats) {
+    const h = Number(f.height) || parseInt(String(f.qualityLabel || '').replace(/\D+/g, ''), 10) || 0;
+    if (!h || !f.url) continue;
+    const prev = byHeight.get(h);
+    if (!prev || (Number(f.bitrate) || 0) > (Number(prev.bitrate) || 0)) {
+      byHeight.set(h, { height: h, label: `${h}p`, videoUrl: f.url, audioUrl: bestAudioUrl || '', bitrate: Number(f.bitrate) || 0, source });
+    }
+  }
+  const list = [...byHeight.values()].sort((a, b) => b.height - a.height);
+  if (!list.length) return null;
+  const preferred = list.find((x) => x.height <= 720) || list[list.length - 1];
+  return {
+    videoUrl: preferred.videoUrl,
+    audioUrl: preferred.audioUrl,
+    source,
+    qualities: list.map(({ height, label, videoUrl, audioUrl }) => ({ height, label, videoUrl, audioUrl })),
+  };
+}
 
+async function resolveVideoFromVisionOS(videoId, maxHeight = 1080) {
   const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
     method: 'POST',
     headers: {
@@ -239,21 +256,101 @@ async function resolveVideoFromVisionOS(videoId, maxHeight = 720) {
 
   const vCandidates = adaptive
     .filter((f) => f?.url && String(f.mimeType || '').startsWith('video/mp4') && String(f.mimeType || '').includes('avc1'))
-    .filter((f) => Number(f.height) > 0 && Number(f.height) <= maxHeight && (Number(f.height) <= 720 || !f.fps || Number(f.fps) <= 30))
-    .sort((a, b) => (Number(b.height) - Number(a.height)) || ((Number(a.fps) || 30) - (Number(b.fps) || 30)));
+    .filter((f) => Number(f.height) > 0 && Number(f.height) <= maxHeight);
   const aCandidates = adaptive
     .filter((f) => f?.url && (String(f.mimeType || '').startsWith('audio/mp4') || String(f.mimeType || '').startsWith('audio/webm')))
     .sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
 
-  let data = null;
-  if (vCandidates[0]?.url && aCandidates[0]?.url) {
-    data = { videoUrl: vCandidates[0].url, audioUrl: aCandidates[0].url, source: 'visionos' };
-  } else {
-    const mux = muxed.filter((f) => f?.url && String(f.mimeType || '').startsWith('video/')).sort((a, b) => (Number(b.height) || 0) - (Number(a.height) || 0))[0];
-    if (mux?.url) data = { videoUrl: mux.url, audioUrl: '', source: 'visionos-muxed' };
+  if (vCandidates.length && aCandidates[0]?.url) {
+    return buildQualitiesMap(vCandidates, aCandidates[0].url, 'visionos');
   }
+  const mux = muxed.filter((f) => f?.url && String(f.mimeType || '').startsWith('video/'));
+  return buildQualitiesMap(mux, '', 'visionos-muxed');
+}
+
+async function resolveVideoFromPiped(videoId) {
+  return new Promise((resolve) => {
+    let pending = PIPED_INSTANCES.length;
+    let settled = false;
+    for (const base of PIPED_INSTANCES) {
+      fetch(`${base}/streams/${encodeURIComponent(videoId)}`, { signal: AbortSignal.timeout(4000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (settled || !d) return;
+          const vStreams = (d.videoStreams || []).filter((s) => s?.url && String(s.mimeType || '').includes('mp4'));
+          const aStreams = (d.audioStreams || []).filter((s) => s?.url).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+          const res = buildQualitiesMap(vStreams, aStreams[0]?.url || '', 'piped');
+          if (res?.videoUrl) {
+            settled = true;
+            resolve(res);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          pending -= 1;
+          if (!settled && pending === 0) resolve(null);
+        });
+    }
+  });
+}
+
+async function resolveVideoFromInvidious(videoId) {
+  return new Promise((resolve) => {
+    let pending = INVIDIOUS_INSTANCES.length;
+    let settled = false;
+    for (const base of INVIDIOUS_INSTANCES) {
+      fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, { signal: AbortSignal.timeout(4000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (settled || !d) return;
+          const adaptive = Array.isArray(d.adaptiveFormats) ? d.adaptiveFormats : [];
+          const vStreams = adaptive.filter((s) => s?.url && String(s.type || '').startsWith('video/mp4'));
+          const aStreams = adaptive.filter((s) => s?.url && String(s.type || '').startsWith('audio/')).sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+          const res = buildQualitiesMap(vStreams, aStreams[0]?.url || '', 'invidious');
+          if (res?.videoUrl) {
+            settled = true;
+            resolve(res);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          pending -= 1;
+          if (!settled && pending === 0) resolve(null);
+        });
+    }
+  });
+}
+
+async function resolveMultiQualityVideo(videoId) {
+  const cached = videoStreamCache.get(videoId);
+  if (cached && cached.expireAt > Date.now()) return cached.data;
+
+  const data = await new Promise((resolve) => {
+    const racers = [
+      resolveVideoFromVisionOS(videoId, 1080),
+      resolveVideoFromPiped(videoId),
+      resolveVideoFromInvidious(videoId),
+    ];
+    let pending = racers.length;
+    let settled = false;
+    for (const p of racers) {
+      Promise.resolve(p)
+        .then((val) => {
+          if (!settled && val?.videoUrl) {
+            settled = true;
+            resolve(val);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          pending -= 1;
+          if (!settled && pending === 0) resolve(null);
+        });
+    }
+  });
+
   if (data) {
-    videoStreamCache.set(cacheKey, { data, expireAt: Date.now() + 45 * 60 * 1000 });
+    videoStreamCache.set(videoId, { data, expireAt: Date.now() + 45 * 60 * 1000 });
   }
   return data;
 }
@@ -274,7 +371,7 @@ module.exports = async (req, res) => {
 
   try {
     if (wantVideo && videoId) {
-      const vid = await resolveVideoFromVisionOS(videoId, 720).catch(() => null);
+      const vid = await resolveMultiQualityVideo(videoId).catch(() => null);
       if (vid?.videoUrl) {
         return res.status(200).json({ ok: true, ...vid });
       }

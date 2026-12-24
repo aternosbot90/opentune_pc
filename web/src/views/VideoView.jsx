@@ -3,6 +3,7 @@ import { ExternalLink, Search } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { searchSongs } from '../lib/media';
 import ArtImage from '../components/ArtImage';
+import CustomVideoPlayer from '../components/CustomVideoPlayer';
 
 const webVideoStreamCache = new Map();
 
@@ -129,28 +130,17 @@ export default function VideoView() {
       </form>
 
       <div className="video-frame-wrap glass-card">
-        {directStream?.videoUrl && !useEmbedFallback ? (
-          <>
-            <video
-              ref={videoRef}
-              src={directStream.videoUrl}
-              controls
-              autoPlay
-              playsInline
-              style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
-              onError={() => setUseEmbedFallback(true)}
-            />
-            {directStream.audioUrl && (
-              <audio ref={audioRef} src={directStream.audioUrl} preload="auto" />
-            )}
-          </>
-        ) : (
-          <iframe
-            title="Official Music Video"
-            src={watchId && useEmbedFallback ? `https://www.youtube.com/embed/${encodeURIComponent(watchId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1&fs=1` : ''}
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
+        {watchId ? (
+          <CustomVideoPlayer
+            videoId={watchId}
+            stream={directStream}
+            embedFallback={useEmbedFallback}
+            onEmbedFallback={() => setUseEmbedFallback(true)}
           />
+        ) : (
+          <div className="muted small" style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
+            Search and select a video to play.
+          </div>
         )}
       </div>
 

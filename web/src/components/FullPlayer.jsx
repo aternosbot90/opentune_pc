@@ -37,6 +37,7 @@ import { EQ_PRESETS } from '../lib/constants';
 import { fetchLyricsData, fmtTime, searchAllLyricsProviders, searchSongs } from '../lib/media';
 import AiBotIcon from './AiBotIcon';
 import ArtImage from './ArtImage';
+import CustomVideoPlayer from './CustomVideoPlayer';
 import SeekSlider from './SeekSlider';
 import StyledSelect from './StyledSelect';
 
@@ -83,8 +84,10 @@ export default function FullPlayer() {
 
   const [overlay, setOverlay] = useState('none'); // 'none' | 'lyrics' | 'queue' | 'video'
   const [npVideo, setNpVideo] = useState({ trackId: '', videoId: '', stream: null, loading: false, embed: false });
-  const npVideoRef = useRef(null);
-  const npVideoAudioRef = useRef(null);
+  const [vidTime, setVidTime] = useState(0);
+  const [vidDuration, setVidDuration] = useState(0);
+  const [vidPlaying, setVidPlaying] = useState(false);
+  const customVideoRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSub, setMenuSub] = useState('root'); // 'root' | 'sleep' | 'playlist' | 'speed' | 'details'
   const [lyrics, setLyrics] = useState({ trackId: '', lines: [], plain: '', provider: '', loading: false });
@@ -102,6 +105,9 @@ export default function FullPlayer() {
 
   useEffect(() => {
     setNpVideo({ trackId: '', videoId: '', stream: null, loading: false, embed: false });
+    setVidTime(0);
+    setVidDuration(0);
+    setVidPlaying(false);
     if (overlay === 'video') setOverlay('none');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack?.id]);
@@ -112,6 +118,8 @@ export default function FullPlayer() {
       return;
     }
     if (!currentTrack) return;
+    setVidTime(currentTime || 0);
+    setVidDuration(duration || 0);
     setOverlay('video');
     pauseAll();
 
@@ -142,29 +150,6 @@ export default function FullPlayer() {
       setNpVideo({ trackId: currentTrack.id, videoId: '', stream: null, loading: false, embed: false });
     }
   };
-
-  useEffect(() => {
-    const v = npVideoRef.current;
-    const a = npVideoAudioRef.current;
-    if (!v || !a || !npVideo.stream?.audioUrl) return;
-    const onPlay = () => { a.currentTime = v.currentTime; a.play().catch(() => {}); };
-    const onPause = () => { a.pause(); };
-    const onSeeked = () => { a.currentTime = v.currentTime; };
-    const onRate = () => { a.playbackRate = v.playbackRate; };
-    const onVol = () => { a.volume = v.volume; a.muted = v.muted; };
-    v.addEventListener('play', onPlay);
-    v.addEventListener('pause', onPause);
-    v.addEventListener('seeked', onSeeked);
-    v.addEventListener('ratechange', onRate);
-    v.addEventListener('volumechange', onVol);
-    return () => {
-      v.removeEventListener('play', onPlay);
-      v.removeEventListener('pause', onPause);
-      v.removeEventListener('seeked', onSeeked);
-      v.removeEventListener('ratechange', onRate);
-      v.removeEventListener('volumechange', onVol);
-    };
-  }, [npVideo.stream]);
 
   useEffect(() => {
     const trackId = currentTrack?.id || '';
@@ -694,36 +679,20 @@ export default function FullPlayer() {
                           <Search size={12} /> Search Videos
                         </button>
                       </div>
-                      <div style={{ flex: 1, minHeight: 200, borderRadius: 14, overflow: 'hidden', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <div style={{ flex: 1, minHeight: 210, borderRadius: 14, overflow: 'hidden', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {npVideo.loading ? (
                           <div className="muted small">Fetching official video...</div>
-                        ) : npVideo.stream?.videoUrl && !npVideo.embed ? (
-                          <>
-                            <video
-                              ref={npVideoRef}
-                              src={npVideo.stream.videoUrl}
-                              controls
-                              autoPlay
-                              playsInline
-                              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                              onLoadedMetadata={(e) => {
-                                if (currentTime > 1 && currentTime < (e.currentTarget.duration || 9999)) {
-                                  try { e.currentTarget.currentTime = currentTime; } catch {}
-                                }
-                              }}
-                              onError={() => setNpVideo((prev) => ({ ...prev, embed: true }))}
-                            />
-                            {npVideo.stream.audioUrl && (
-                              <audio ref={npVideoAudioRef} src={npVideo.stream.audioUrl} preload="auto" />
-                            )}
-                          </>
-                        ) : npVideo.videoId ? (
-                          <iframe
-                            title="Official Music Video"
-                            src={`https://www.youtube.com/embed/${encodeURIComponent(npVideo.videoId)}?autoplay=1&start=${Math.floor(currentTime || 0)}&rel=0&modestbranding=1&playsinline=1&fs=1`}
-                            style={{ width: '100%', height: '100%', border: 0 }}
-                            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                            allowFullScreen
+                        ) : (npVideo.stream?.videoUrl || npVideo.videoId) ? (
+                          <CustomVideoPlayer
+                            ref={customVideoRef}
+                            videoId={npVideo.videoId}
+                            stream={npVideo.stream}
+                            embedFallback={npVideo.embed}
+                            initialTime={currentTime}
+                            onTimeUpdate={setVidTime}
+                            onDurationChange={setVidDuration}
+                            onPlayingChange={setVidPlaying}
+                            onEmbedFallback={() => setNpVideo((prev) => ({ ...prev, embed: true }))}
                           />
                         ) : (
                           <div className="muted small">Video unavailable for this track.</div>
@@ -814,21 +783,27 @@ export default function FullPlayer() {
               {/* Styled Seekbar */}
               <div onPointerDownCapture={(e) => e.stopPropagation()}>
                 <SeekSlider
-                  currentTime={currentTime}
-                  duration={duration}
+                  currentTime={overlay === 'video' ? vidTime : currentTime}
+                  duration={overlay === 'video' ? (vidDuration || duration) : duration}
                   style={prefs.sliderStyle}
-                  isPlaying={isPlaying}
-                  onSeek={seekTo}
+                  isPlaying={overlay === 'video' ? vidPlaying : isPlaying}
+                  onSeek={(sec) => {
+                    if (overlay === 'video' && customVideoRef.current) {
+                      customVideoRef.current.seekTo(sec);
+                    } else {
+                      seekTo(sec);
+                    }
+                  }}
                 />
               </div>
               <div className="time-row">
-                <span>{fmtTime(currentTime)}</span>
+                <span>{fmtTime(overlay === 'video' ? vidTime : currentTime)}</span>
                 {prefs.showCodecOnPlayer && (
                   <span className="quality-badge">
-                    {String(currentTrack.id).startsWith('itunes_') ? 'AAC PREVIEW' : 'OPUS HQ'}
+                    {overlay === 'video' ? 'VIDEO' : String(currentTrack.id).startsWith('itunes_') ? 'AAC PREVIEW' : 'OPUS HQ'}
                   </span>
                 )}
-                <span>{fmtTime(duration)}</span>
+                <span>{fmtTime(overlay === 'video' ? (vidDuration || duration) : duration)}</span>
               </div>
 
               {/* V8 Up Next Strip */}
@@ -854,11 +829,17 @@ export default function FullPlayer() {
                 </motion.button>
                 <motion.button
                   type="button" whileTap={{ scale: 0.9 }}
-                  className={`play-fab ${isPlaying ? 'playing' : ''}`}
-                  aria-label={isPlaying ? 'Pause' : 'Play'}
-                  onClick={togglePlayback}
+                  className={`play-fab ${(overlay === 'video' ? vidPlaying : isPlaying) ? 'playing' : ''}`}
+                  aria-label={(overlay === 'video' ? vidPlaying : isPlaying) ? 'Pause' : 'Play'}
+                  onClick={() => {
+                    if (overlay === 'video' && customVideoRef.current) {
+                      customVideoRef.current.togglePlay();
+                    } else {
+                      togglePlayback();
+                    }
+                  }}
                 >
-                  {isPlaying ? <Pause size={34} fill="currentColor" /> : <Play size={34} fill="currentColor" style={{ marginLeft: 3 }} />}
+                  {(overlay === 'video' ? vidPlaying : isPlaying) ? <Pause size={34} fill="currentColor" /> : <Play size={34} fill="currentColor" style={{ marginLeft: 3 }} />}
                 </motion.button>
                 <motion.button type="button" whileTap={{ scale: 0.88 }} className="ctrl-btn large-sq" aria-label="Next" onClick={playNext}>
                   <SkipForward size={25} fill="currentColor" />
