@@ -353,8 +353,59 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
   if (continuation) {
     return fetchYtmSearchPage({ context }, continuation);
   }
+
+  const rawQuery = String(q || '').trim();
+  const cleanQuery = rawQuery.startsWith('@') ? rawQuery.replace(/^@+/, '').trim() || rawQuery : rawQuery;
+
+  // Match desktop/ytmusic.js: for 'all' search, query untyped + song + album + artist + playlist in parallel
+  if (type === 'all') {
+    const [untypedRes, songRes, albumRes, artistRes, playlistRes] = await Promise.allSettled([
+      fetchYtmSearchPage({ context, query: cleanQuery }),
+      fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.song }),
+      fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.album }),
+      fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.artist }),
+      fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.playlist }),
+    ]);
+
+    const merged = [];
+    const seen = new Set();
+    const pushUnique = (items, forceType = null) => {
+      if (!Array.isArray(items)) return;
+      for (const it of items) {
+        if (!it || !it.id) continue;
+        const item = forceType ? { ...it, itemType: forceType } : it;
+        const key = `${item.itemType || 'song'}:${item.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(item);
+        }
+      }
+    };
+
+    const untypedItems = untypedRes.status === 'fulfilled' ? (untypedRes.value?.items || []) : [];
+    // 1. Top Result from untyped first
+    pushUnique(untypedItems.filter((x) => x.isTopResult));
+    // 2. Real Songs from the Songs tab (just like desktop)
+    if (songRes.status === 'fulfilled') pushUnique(songRes.value?.items, 'song');
+    // 3. Videos / extra items from untyped
+    pushUnique(untypedItems.filter((x) => !x.isTopResult && x.itemType === 'video'));
+    // 4. Albums, Artists, Playlists from their dedicated tabs
+    if (albumRes.status === 'fulfilled') pushUnique(albumRes.value?.items, 'album');
+    if (artistRes.status === 'fulfilled') pushUnique(artistRes.value?.items, 'artist');
+    if (playlistRes.status === 'fulfilled') pushUnique(playlistRes.value?.items, 'playlist');
+    // 5. Any remaining untyped items
+    pushUnique(untypedItems.filter((x) => !x.isTopResult));
+
+    const nextCont =
+      (songRes.status === 'fulfilled' && songRes.value?.continuation) ||
+      (untypedRes.status === 'fulfilled' && untypedRes.value?.continuation) ||
+      '';
+
+    return { items: merged, continuation: nextCont };
+  }
+
   const params = YTM_SEARCH_PARAMS[type];
-  const body = { context, query: q };
+  const body = { context, query: cleanQuery };
   if (params) body.params = params;
   const page1 = await fetchYtmSearchPage(body);
   let allItems = page1.items;
