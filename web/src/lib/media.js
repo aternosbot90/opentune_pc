@@ -146,7 +146,8 @@ export async function pipedFetch(path) {
 export async function searchSongs(query, type = 'song', opts = {}) {
   const q = String(query || '').trim();
   if (!q) return [];
-  const normType = type === 'videos' || type === 'video' ? 'video' : 'song';
+  const rawType = String(type || 'song').toLowerCase();
+  const normType = rawType === 'videos' ? 'video' : rawType;
   const gl = opts.gl || 'IN';
   const hl = opts.hl || 'en';
 

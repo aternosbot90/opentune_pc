@@ -197,12 +197,12 @@ function extractYtWebItems(json) {
 
 const YTM_SEARCH_PARAMS = {
   all: undefined,
-  song: 'EgWKAQIIAWoKEAkQChADEAQQBQ%3D%3D',
-  video: 'EgWKAQIQAWoKEAkQChADEAQQBQ%3D%3D',
-  videos: 'EgWKAQIQAWoKEAkQChADEAQQBQ%3D%3D',
-  album: 'EgWKAQIYAWoKEAkQChADEAQQBQ%3D%3D',
-  artist: 'EgWKAQIgAWoKEAkQChADEAQQBQ%3D%3D',
-  playlist: 'EgWKAQIoAWoKEAkQChADEAQQBQ%3D%3D',
+  song: 'EgWKAQIIAWoKEAkQChADEAQQBQ==',
+  video: 'EgWKAQIQAWoKEAkQChADEAQQBQ==',
+  videos: 'EgWKAQIQAWoKEAkQChADEAQQBQ==',
+  album: 'EgWKAQIYAWoKEAkQChADEAQQBQ==',
+  artist: 'EgWKAQIgAWoKEAkQChADEAQQBQ==',
+  playlist: 'EgWKAQIoAWoKEAkQChADEAQQBQ==',
   community_playlist: 'EgeKAQQoAEABagoQAxAEEAoQCRAF',
 };
 
@@ -524,13 +524,16 @@ module.exports = async (req, res) => {
     });
   }
 
-  const steps = [
-    { name: 'ytmusic', fn: () => searchYtmInnerTube(q, type, hl, gl) },
-    { name: 'ytweb', fn: () => searchYtWebInnerTube(type === 'song' ? `${q} audio` : q, hl, gl) },
-    { name: 'ythtml', fn: () => searchYtHtml(type === 'song' ? `${q} song` : q) },
-    { name: 'invidious', fn: () => searchInvidious(type === 'song' ? `${q} song` : q) },
-    { name: 'piped', fn: () => searchPipedServer(q, type) },
-  ];
+  const isCollectionOrArtist = ['album', 'artist', 'playlist', 'community_playlist'].includes(type);
+  const steps = isCollectionOrArtist
+    ? [{ name: 'ytmusic', fn: () => searchYtmInnerTube(q, type, hl, gl) }]
+    : [
+        { name: 'ytmusic', fn: () => searchYtmInnerTube(q, type, hl, gl) },
+        { name: 'ytweb', fn: () => searchYtWebInnerTube(type === 'song' ? `${q} audio` : q, hl, gl) },
+        { name: 'ythtml', fn: () => searchYtHtml(type === 'song' ? `${q} song` : q) },
+        { name: 'invidious', fn: () => searchInvidious(type === 'song' ? `${q} song` : q) },
+        { name: 'piped', fn: () => searchPipedServer(q, type) },
+      ];
 
   let lastErr = '';
   for (const step of steps) {
