@@ -253,8 +253,58 @@ export async function resolveSaavnStream(title, artist, quality = 'auto') {
   }
 }
 
-const streamUrlCache = new Map();
+const STREAM_URL_STORAGE_KEY = 'opentune_web_stream_cache_v1';
+const PLAYED_CACHE_IDS_KEY = 'opentune_web_played_cache_ids_v1';
+const MAX_AUTO_CACHED_TRACKS = 60;
+
+const streamUrlCache = (() => {
+  const map = new Map();
+  try {
+    const raw = JSON.parse(localStorage.getItem(STREAM_URL_STORAGE_KEY) || '{}');
+    const now = Date.now();
+    for (const [k, v] of Object.entries(raw)) {
+      if (v?.url && v.expireAt > now) map.set(k, v);
+    }
+  } catch {}
+  return map;
+})();
 const inflightStreamMap = new Map();
+
+function saveStreamUrlCache(key, url) {
+  const entry = { url, expireAt: Date.now() + 15 * 60 * 1000 };
+  streamUrlCache.set(key, entry);
+  try {
+    const obj = {};
+    const now = Date.now();
+    let count = 0;
+    for (const [k, v] of streamUrlCache.entries()) {
+      if (v?.expireAt > now && count++ < 120) obj[k] = v;
+    }
+    localStorage.setItem(STREAM_URL_STORAGE_KEY, JSON.stringify(obj));
+  } catch {}
+}
+
+function raceFirstString(promises) {
+  return new Promise((resolve) => {
+    let pending = promises.length;
+    if (!pending) return resolve('');
+    let settled = false;
+    for (const p of promises) {
+      Promise.resolve(p)
+        .then((val) => {
+          if (!settled && typeof val === 'string' && val.startsWith('http')) {
+            settled = true;
+            resolve(val);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          pending -= 1;
+          if (!settled && pending === 0) resolve('');
+        });
+    }
+  });
+}
 
 export async function getAudioStreamUrl(track, quality = 'auto') {
   if (!track?.id) throw new Error('No audio stream available');
@@ -268,53 +318,51 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
   }
 
   const task = (async () => {
-    try {
-      const r = await fetch(
+    // Race all fast sources in parallel (browser Saavn CDN + /api/audio + Piped)
+    const fastUrl = await raceFirstString([
+      fetch(
         `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${encodeURIComponent(quality)}`,
-        { signal: AbortSignal.timeout(8000) }
-      );
-      if (r.ok) {
-        const d = await r.json();
-        if (d?.ok && d.url) {
-          streamUrlCache.set(cacheKey, { url: d.url, expireAt: Date.now() + 20 * 60 * 1000 });
-          return d.url;
-        }
-      }
-    } catch {}
+        { signal: AbortSignal.timeout(7000) }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => (d?.ok && d.url ? d.url : ''))
+        .catch(() => ''),
+      resolveSaavnStream(track.title, track.artist, quality).catch(() => ''),
+      pipedFetch(`/streams/${encodeURIComponent(track.id)}`)
+        .then((data) => {
+          const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
+          if (!streams.length) return '';
+          streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+          return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
+        })
+        .catch(() => ''),
+    ]);
 
-    const saavnUrl = await resolveSaavnStream(track.title, track.artist, quality);
-    if (saavnUrl) {
-      streamUrlCache.set(cacheKey, { url: saavnUrl, expireAt: Date.now() + 20 * 60 * 1000 });
-      return saavnUrl;
+    if (fastUrl) {
+      saveStreamUrlCache(cacheKey, fastUrl);
+      return fastUrl;
     }
 
-    try {
-      const data = await pipedFetch(`/streams/${encodeURIComponent(track.id)}`);
-      const streams = Array.isArray(data?.audioStreams) ? data.audioStreams : [];
-      if (streams.length) {
-        streams.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-        const url = quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
-        streamUrlCache.set(cacheKey, { url, expireAt: Date.now() + 20 * 60 * 1000 });
-        return url;
-      }
-    } catch {}
-
     const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu'];
-    for (const base of invInstances) {
-      try {
-        const r = await fetch(`${base}/api/v1/videos/${encodeURIComponent(track.id)}`, {
+    const invUrl = await raceFirstString(
+      invInstances.map((base) =>
+        fetch(`${base}/api/v1/videos/${encodeURIComponent(track.id)}`, {
           signal: AbortSignal.timeout(4500),
-        });
-        if (!r.ok) continue;
-        const d = await r.json();
-        const streams = (d?.adaptiveFormats || []).filter((f) => f?.url && String(f.type || '').startsWith('audio/'));
-        if (streams.length) {
-          streams.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
-          const url = quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
-          streamUrlCache.set(cacheKey, { url, expireAt: Date.now() + 20 * 60 * 1000 });
-          return url;
-        }
-      } catch {}
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            const streams = (d?.adaptiveFormats || []).filter((f) => f?.url && String(f.type || '').startsWith('audio/'));
+            if (!streams.length) return '';
+            streams.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+            return quality === 'low' ? streams[streams.length - 1].url : streams[0].url;
+          })
+          .catch(() => '')
+      )
+    );
+
+    if (invUrl) {
+      saveStreamUrlCache(cacheKey, invUrl);
+      return invUrl;
     }
 
     throw new Error('No audio stream available');
@@ -329,6 +377,65 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
 export function prefetchAudioStream(track, quality = 'auto') {
   if (!track?.id || String(track.id).startsWith('itunes_')) return;
   getAudioStreamUrl(track, quality).catch(() => {});
+}
+
+const autoCachingInflight = new Set();
+
+export async function autoCachePlayedTrack(track, streamUrl = '') {
+  if (!track?.id || String(track.id).startsWith('itunes_') || !('caches' in window)) return;
+  const id = String(track.id);
+  if (autoCachingInflight.has(id)) return;
+  autoCachingInflight.add(id);
+
+  try {
+    const cache = await caches.open(OFFLINE_AUDIO_CACHE);
+    const cacheKey = `/offline-audio/${encodeURIComponent(id)}`;
+    const existing = await cache.match(cacheKey);
+    if (existing) return;
+
+    const candidates = [];
+    if (streamUrl && /^https:\/\/[a-z0-9.-]+\.saavncdn\.com\//i.test(streamUrl)) {
+      candidates.push(streamUrl);
+    }
+    candidates.push(
+      `/api/audio?id=${encodeURIComponent(id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=low&proxy=1`
+    );
+
+    for (const url of candidates) {
+      try {
+        const resp = await fetch(url, { signal: AbortSignal.timeout(25000) });
+        if (!resp.ok) continue;
+        const ct = resp.headers.get('content-type') || 'audio/mp4';
+        if (ct.includes('text/html') || ct.includes('application/json')) continue;
+        const blob = await resp.blob();
+        if (!blob || blob.size < 32768) continue;
+
+        await cache.put(
+          cacheKey,
+          new Response(blob, {
+            status: 200,
+            headers: { 'Content-Type': ct, 'Content-Length': String(blob.size) },
+          })
+        );
+
+        try {
+          const ids = JSON.parse(localStorage.getItem(PLAYED_CACHE_IDS_KEY) || '[]');
+          const next = [id, ...(Array.isArray(ids) ? ids.filter((x) => x !== id) : [])];
+          while (next.length > MAX_AUTO_CACHED_TRACKS) {
+            const evictId = next.pop();
+            if (evictId && !isTrackCached(evictId)) {
+              await cache.delete(`/offline-audio/${encodeURIComponent(evictId)}`);
+            }
+          }
+          localStorage.setItem(PLAYED_CACHE_IDS_KEY, JSON.stringify(next));
+        } catch {}
+        return;
+      } catch {}
+    }
+  } catch {
+  } finally {
+    autoCachingInflight.delete(id);
+  }
 }
 
 export function parseLrc(raw) {

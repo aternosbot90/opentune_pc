@@ -26,13 +26,13 @@ async function getYtClient() {
 
 async function resolveFromYoutubeJs(videoId, quality = 'auto') {
   const yt = await getYtClient();
-  for (const client of ['ANDROID_VR', 'TV', 'ANDROID', 'IOS']) {
-    try {
+  return raceFirstTruthy(
+    ['ANDROID_VR', 'TV', 'IOS'].map(async (client) => {
       const info = await yt.getBasicInfo(videoId, { client });
       const formats = (info?.streaming_data?.adaptive_formats || []).filter(
         (f) => f?.url && String(f.mime_type || '').startsWith('audio/')
       );
-      if (!formats.length) continue;
+      if (!formats.length) return null;
       formats.sort((a, b) => {
         const aMp4 = String(a.mime_type || '').includes('audio/mp4') ? 1 : 0;
         const bMp4 = String(b.mime_type || '').includes('audio/mp4') ? 1 : 0;
@@ -45,9 +45,8 @@ async function resolveFromYoutubeJs(videoId, quality = 'auto') {
         contentLength: Number(formats[0].content_length || 0),
         source: 'youtubejs',
       };
-    } catch {}
-  }
-  return null;
+    })
+  );
 }
 
 async function resolveFromInnerTube(videoId, quality = 'auto') {

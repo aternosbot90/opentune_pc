@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { HOME_CHIPS, STORAGE_KEYS, loadJson, saveJson } from '../lib/constants';
 import {
   applyMonetPalette,
+  autoCachePlayedTrack,
   clearMonetOverrides,
   downloadTrack,
   extractArtColors,
@@ -608,6 +609,7 @@ export function PlayerProvider({ children }) {
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
         setIsPlaying(true);
+        autoCachePlayedTrack(track, url);
         const upcoming = Array.isArray(newQueue) ? newQueue[idx + 1] : stateRef.current.queue?.[stateRef.current.queueIndex + 1];
         if (upcoming) prefetchAudioStream(upcoming, stateRef.current.prefs.audioQuality);
         return;
@@ -626,6 +628,7 @@ export function PlayerProvider({ children }) {
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
         setIsPlaying(true);
+        autoCachePlayedTrack(track);
         const upcoming = Array.isArray(newQueue) ? newQueue[idx + 1] : stateRef.current.queue?.[stateRef.current.queueIndex + 1];
         if (upcoming) prefetchAudioStream(upcoming, stateRef.current.prefs.audioQuality);
         return;
