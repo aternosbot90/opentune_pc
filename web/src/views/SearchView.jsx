@@ -96,12 +96,12 @@ export default function SearchView() {
       let nextItems = Array.isArray(res?.items) ? res.items : [];
       const nextCont = res?.continuation || '';
 
-      // Guarantee any Top Result shown in the live suggestion box for this query also appears in All
-      if (searchType === 'all' && topResults.length > 0 && q.toLowerCase().includes(query.trim().toLowerCase())) {
+      // Guarantee any Top Result shown in the live suggestion box for this query also appears in All / Songs
+      if ((searchType === 'all' || searchType === 'song') && topResults.length > 0 && q.toLowerCase().includes(query.trim().toLowerCase())) {
         const existingIds = new Set(nextItems.map((it) => it.id));
         const missingTop = topResults
-          .filter((tr) => tr?.id && !existingIds.has(tr.id))
-          .map((tr) => ({ ...tr, isTopResult: true }));
+          .filter((tr) => tr?.id && !existingIds.has(tr.id) && (searchType === 'all' || !tr.itemType || tr.itemType === 'song'))
+          .map((tr) => (searchType === 'all' ? { ...tr, isTopResult: true } : tr));
         if (missingTop.length > 0) {
           nextItems = [...missingTop, ...nextItems];
         }

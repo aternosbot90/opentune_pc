@@ -365,6 +365,32 @@ async function fetchYtmSearchPage(body, continuation = '') {
   };
 }
 
+async function fetchYtmSuggestTopItems(q, hl, gl) {
+  try {
+    const r = await fetch('https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Origin: 'https://music.youtube.com',
+        Referer: 'https://music.youtube.com/',
+      },
+      body: JSON.stringify({
+        input: q,
+        context: {
+          client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl, gl },
+        },
+      }),
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!r.ok) return [];
+    const j = await r.json().catch(() => ({}));
+    return extractYtmItems(j).filter((x) => x && x.id && x.itemType !== 'video');
+  } catch {
+    return [];
+  }
+}
+
 async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
   const context = {
     client: { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00', hl, gl },
@@ -376,14 +402,15 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
   const rawQuery = String(q || '').trim();
   const cleanQuery = rawQuery.startsWith('@') ? rawQuery.replace(/^@+/, '').trim() || rawQuery : rawQuery;
 
-  // Match desktop/ytmusic.js: for 'all' search, query untyped + song + album + artist + playlist in parallel
+  // Match desktop/ytmusic.js: for 'all' search, query untyped + song + album + artist + playlist + suggest in parallel
   if (type === 'all') {
-    const [untypedRes, songRes, albumRes, artistRes, playlistRes] = await Promise.allSettled([
+    const [untypedRes, songRes, albumRes, artistRes, playlistRes, suggestItems] = await Promise.allSettled([
       fetchYtmSearchPage({ context, query: cleanQuery }),
       fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.song }),
       fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.album }),
       fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.artist }),
       fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.playlist }),
+      fetchYtmSuggestTopItems(cleanQuery, hl, gl),
     ]);
 
     const merged = [];
@@ -404,11 +431,15 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
     const untypedItems = untypedRes.status === 'fulfilled' ? (untypedRes.value?.items || []) : [];
     // 1. Top Result from untyped first
     pushUnique(untypedItems.filter((x) => x.isTopResult));
-    // 2. Real Songs from the Songs tab (just like desktop)
+    // 2. Official Top Results from get_search_suggestions (ensures songs visible in suggestions always appear)
+    if (suggestItems.status === 'fulfilled') {
+      pushUnique(suggestItems.value.filter((x) => x.itemType === 'song'), 'song');
+    }
+    // 3. Real Songs from the Songs tab (just like desktop)
     if (songRes.status === 'fulfilled') pushUnique(songRes.value?.items, 'song');
-    // 3. Videos / extra items from untyped (only true videos, never polluting Songs with UGC titles)
+    // 4. Videos / extra items from untyped (only true videos, never polluting Songs with UGC titles)
     pushUnique(untypedItems.filter((x) => !x.isTopResult && x.itemType === 'video'));
-    // 4. Albums, Artists, Playlists from their dedicated tabs
+    // 5. Albums, Artists, Playlists from their dedicated tabs
     if (albumRes.status === 'fulfilled') pushUnique(albumRes.value?.items, 'album');
     if (artistRes.status === 'fulfilled') pushUnique(artistRes.value?.items, 'artist');
     if (playlistRes.status === 'fulfilled') pushUnique(playlistRes.value?.items, 'playlist');
@@ -424,8 +455,27 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
   const params = YTM_SEARCH_PARAMS[type];
   const body = { context, query: cleanQuery };
   if (params) body.params = params;
-  const page1 = await fetchYtmSearchPage(body);
-  let allItems = page1.items;
+  const [page1, suggestTop] = await Promise.all([
+    fetchYtmSearchPage(body),
+    type === 'song' ? fetchYtmSuggestTopItems(cleanQuery, hl, gl) : Promise.resolve([]),
+  ]);
+  let allItems = [];
+  const seenIds = new Set();
+  if (type === 'song' && Array.isArray(suggestTop)) {
+    for (const s of suggestTop) {
+      if (s?.id && s.itemType === 'song' && !seenIds.has(`song:${s.id}`)) {
+        seenIds.add(`song:${s.id}`);
+        allItems.push(s);
+      }
+    }
+  }
+  for (const it of page1.items) {
+    const k = `${it.itemType || 'song'}:${it.id}`;
+    if (!seenIds.has(k)) {
+      seenIds.add(k);
+      allItems.push(it);
+    }
+  }
   let nextCont = page1.continuation;
 
   // Automatically fetch one extra continuation page so initial results are ~40 instead of capped at 20

@@ -2,6 +2,7 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "regions": ["bom1"],
   "routes": [
     { "src": "/branding/?", "dest": "/branding/index.html" },
     { "src": "/branding/privacy", "dest": "/branding/privacy.html" },
