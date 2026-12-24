@@ -21,6 +21,7 @@ export default function AiView() {
     currentTrack,
     prefs,
     playTrack,
+    addToQueue,
     savePlaylist,
     triggerVoiceMic,
     runOfflineCommand,
@@ -113,13 +114,55 @@ export default function AiView() {
       }
     }
     try {
-      const reply = await callAi(aiConfig, [
-        { role: 'system', content: 'You are OpenTune AI, a concise music assistant. Keep replies short and helpful.' },
+      const rawReply = await callAi(aiConfig, [
+        {
+          role: 'system',
+          content:
+            'You are OpenTune AI, a concise music assistant that can control the OpenTune player. ' +
+            'When the user asks to play a song, reply briefly and append [ACTION:PLAY|<song title and artist>] at the end. ' +
+            'When the user asks to queue/add a song next, append [ACTION:QUEUE|<song title and artist>]. ' +
+            'When the user asks to pause, resume, skip/next, previous, shuffle, repeat, or like the song, append [ACTION:CMD|<command>]. ' +
+            'Keep replies short and helpful.',
+        },
         { role: 'user', content: clean },
       ], 0.7);
-      setMessages((m) => [...m, { role: 'assistant', content: reply }]);
-      if (aiConfig.voiceReplies && 'speechSynthesis' in window) {
-        try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(reply.slice(0, 220))); } catch {}
+
+      let displayReply = String(rawReply || '').trim();
+      const actionPlay = displayReply.match(/\[ACTION:PLAY\|([^\]]+)\]/i);
+      const actionQueue = displayReply.match(/\[ACTION:QUEUE\|([^\]]+)\]/i);
+      const actionCmd = displayReply.match(/\[ACTION:CMD\|([^\]]+)\]/i);
+      displayReply = displayReply.replace(/\[ACTION:[^\]]+\]/gi, '').trim();
+
+      if (actionCmd?.[1]) {
+        runOfflineCommand(actionCmd[1].trim());
+      } else if (actionPlay?.[1] || actionQueue?.[1]) {
+        const songQ = (actionPlay?.[1] || actionQueue?.[1]).trim();
+        const hits = (offlineMode || !online)
+          ? (offlineTracks || []).filter((t) => `${t.title} ${t.artist || ''}`.toLowerCase().includes(songQ.toLowerCase()))
+          : await searchSongs(songQ, 'song', { gl: prefs?.contentCountry || 'IN', hl: prefs?.contentLang || 'en' }).catch(() => []);
+        if (hits[0]) {
+          if (actionQueue?.[1]) addToQueue(hits[0]);
+          else playTrack(hits[0], hits, 0);
+        } else {
+          displayReply += ` (Could not find "${songQ}" to play)`;
+        }
+      } else {
+        // Fallback: if LLM wrote `Playing "Song Title" by Artist` without an ACTION tag, still execute it!
+        const quotedPlay = displayReply.match(/(?:now\s+)?playing\s+"([^"]+)"(?:\s+by\s+([^\n.!?]+))?/i);
+        if (quotedPlay?.[1]) {
+          const songQ = `${quotedPlay[1]} ${quotedPlay[2] || ''}`.trim();
+          const hits = (offlineMode || !online)
+            ? (offlineTracks || []).filter((t) => `${t.title} ${t.artist || ''}`.toLowerCase().includes(quotedPlay[1].toLowerCase()))
+            : await searchSongs(songQ, 'song', { gl: prefs?.contentCountry || 'IN', hl: prefs?.contentLang || 'en' }).catch(() => []);
+          if (hits[0]) {
+            playTrack(hits[0], hits, 0);
+          }
+        }
+      }
+
+      setMessages((m) => [...m, { role: 'assistant', content: displayReply || 'Done!' }]);
+      if (aiConfig.voiceReplies && 'speechSynthesis' in window && displayReply) {
+        try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(displayReply.slice(0, 220))); } catch {}
       }
     } catch (e) {
       toast(`AI error: ${e.message}`);
