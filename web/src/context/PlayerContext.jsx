@@ -1730,6 +1730,7 @@ export function PlayerProvider({ children }) {
       setSpotifyToken(token);
       localStorage.setItem('opentune_web_spotify_token', token);
       let d = null;
+      let meErr = '';
       try {
         const meRes = await fetch('https://api.spotify.com/v1/me', {
           headers: { Authorization: `Bearer ${token}` },
@@ -1743,6 +1744,9 @@ export function PlayerProvider({ children }) {
             handle: me.id ? `@${me.id}` : '',
             avatar: me.images?.[0]?.url || '',
           };
+        } else {
+          const txt = await meRes.text().catch(() => '');
+          meErr = `Spotify ${meRes.status}${txt ? `: ${txt.slice(0, 120)}` : ''}`;
         }
       } catch {}
       if (!d) {
@@ -1754,11 +1758,14 @@ export function PlayerProvider({ children }) {
         d = r.ok ? await r.json() : null;
       }
       if (!d?.ok) {
-        d = { ok: true, name: 'Spotify User', email: '', handle: '', avatar: '' };
+        const errText = d?.error || meErr || 'Spotify access blocked — check Developer Dashboard User Management or use sp_dc cookie';
+        setSyncError(errText);
+        toast(errText);
+        d = { ok: true, name: 'Spotify User', email: '', handle: '@spotify', avatar: '' };
       }
       saveAccount(d.name || 'Spotify User', '', {
         email: d.email || '',
-        handle: d.handle || '',
+        handle: d.handle || '@spotify',
         avatar: d.avatar || '',
       });
       await syncSpotifyLibrary(token);
@@ -1807,11 +1814,13 @@ export function PlayerProvider({ children }) {
     if (!code || state !== 'spotify_pkce') return;
     if (spotifyPkceCodeRef.current === code) return;
     spotifyPkceCodeRef.current = code;
-    const verifier = sessionStorage.getItem('opentune_sp_verifier') || '';
-    const savedCid = localStorage.getItem('opentune_web_spotify_client_id') || '';
-    const cid = sessionStorage.getItem('opentune_sp_client_id') || (savedCid === 'b2031379052d4bbe9e68d19057cd0fe8' ? '' : savedCid) || import.meta.env.VITE_SPOTIFY_CLIENT_ID || '4f128d3c495f4e508fc6c5c74f14cfea';
+    const verifier = sessionStorage.getItem('opentune_sp_verifier') || localStorage.getItem('opentune_sp_verifier') || '';
+    const cid = '4f128d3c495f4e508fc6c5c74f14cfea';
     window.history.replaceState(null, '', window.location.pathname);
-    if (!verifier || !cid) return;
+    if (!verifier) {
+      toast('Spotify login session expired — please try Continue with Spotify again');
+      return;
+    }
     (async () => {
       try {
         const res = await fetch('https://accounts.spotify.com/api/token', {
@@ -1829,12 +1838,13 @@ export function PlayerProvider({ children }) {
         if (data?.access_token) {
           await loginWithSpotifyToken(data.access_token);
         } else {
-          toast(data?.error_description || 'Spotify login failed');
+          toast(data?.error_description || data?.error || 'Spotify login failed');
         }
       } catch (e) {
         toast(`Spotify login error: ${e.message}`);
       } finally {
         sessionStorage.removeItem('opentune_sp_verifier');
+        localStorage.removeItem('opentune_sp_verifier');
       }
     })();
   }, [loginWithSpotifyToken, toast]);

@@ -123,10 +123,12 @@ export default function SettingsModal() {
     accountAvatar,
     ytCookie,
     googleToken,
+    spotifyToken,
     syncing,
     syncError,
     signOut,
     syncGoogleLibrary,
+    syncSpotifyLibrary,
     syncYtPlaylists,
     importYtPlaylist,
     importSpotify,
@@ -756,7 +758,7 @@ export default function SettingsModal() {
                             {accountHandle || accountEmail || 'Sign in to YouTube Music or set up your profile'}
                           </div>
                         </div>
-                        {(accountName || ytCookie) && (
+                        {(accountName || ytCookie || googleToken || spotifyToken) && (
                           <button type="button" className="icon-btn" title="Sign Out" onClick={signOut}>
                             <LogOut size={18} />
                           </button>
@@ -765,20 +767,26 @@ export default function SettingsModal() {
 
                       <div className="btn-row wrap">
                         <button type="button" className="primary-btn" onClick={() => setLoginOpen(true)}>
-                          <LogIn size={16} /> {accountName ? 'Reconnect / Switch Account' : 'Sign In with YouTube / Google'}
+                          <LogIn size={16} /> {accountName ? 'Switch Account' : 'Sign In with Google / Spotify'}
                         </button>
-                        {(ytCookie || googleToken || accountName) && (
+                        {(ytCookie || googleToken || spotifyToken) && (
                           <button
                             type="button"
                             className="secondary-btn compact"
                             disabled={syncing}
                             onClick={() => {
                               if (googleToken) syncGoogleLibrary(googleToken);
+                              else if (spotifyToken) syncSpotifyLibrary(spotifyToken);
                               else if (ytCookie) syncYtPlaylists(ytCookie);
                               else setLoginOpen(true);
                             }}
                           >
                             <RefreshCw size={15} className={syncing ? 'spin' : ''} /> {syncing ? 'Syncing...' : 'Sync Library'}
+                          </button>
+                        )}
+                        {(accountName || ytCookie || googleToken || spotifyToken) && (
+                          <button type="button" className="secondary-btn compact" onClick={signOut}>
+                            <LogOut size={14} /> Sign Out
                           </button>
                         )}
                       </div>

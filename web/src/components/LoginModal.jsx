@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, ExternalLink, LogIn, User, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
+const SPOTIFY_CLIENT_ID = '4f128d3c495f4e508fc6c5c74f14cfea';
+
 function loadGsiScript() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -51,13 +53,7 @@ export default function LoginModal() {
       localStorage.getItem('opentune_web_google_client_id') ||
       '941749544293-d0ck8s8ma9tuqcs4ac7qaclflgeuc21q.apps.googleusercontent.com'
   );
-  const [spotifyClientId, setSpotifyClientId] = useState(() => {
-    const saved = localStorage.getItem('opentune_web_spotify_client_id') || '';
-    const cleanSaved = saved === 'b2031379052d4bbe9e68d19057cd0fe8' ? '' : saved;
-    return import.meta.env.VITE_SPOTIFY_CLIENT_ID || cleanSaved || '4f128d3c495f4e508fc6c5c74f14cfea';
-  });
   const [spotifyCookie, setSpotifyCookie] = useState('');
-  const [showSpotifyOauth, setShowSpotifyOauth] = useState(false);
   const [showOauthConfig, setShowOauthConfig] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -203,15 +199,8 @@ export default function LoginModal() {
   };
 
   const triggerSpotifyLogin = async () => {
-    const cid = spotifyClientId.trim();
-    if (!cid) {
-      setMode('spotify');
-      setShowSpotifyOauth(true);
-      toast('Enter your Spotify Client ID or sign in with your Spotify sp_dc cookie');
-      return;
-    }
+    const cid = SPOTIFY_CLIENT_ID;
     try {
-      localStorage.setItem('opentune_web_spotify_client_id', cid);
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
       const arr = new Uint8Array(64);
       crypto.getRandomValues(arr);
@@ -222,7 +211,7 @@ export default function LoginModal() {
         .replace(/\//g, '_')
         .replace(/=+$/, '');
       sessionStorage.setItem('opentune_sp_verifier', verifier);
-      sessionStorage.setItem('opentune_sp_client_id', cid);
+      localStorage.setItem('opentune_sp_verifier', verifier);
       const params = new URLSearchParams({
         client_id: cid,
         response_type: 'code',
@@ -231,6 +220,7 @@ export default function LoginModal() {
         scope: 'user-read-private user-read-email playlist-read-private playlist-read-collaborative user-library-read',
         code_challenge_method: 'S256',
         code_challenge: challenge,
+        show_dialog: 'true',
       });
       window.location.assign(`https://accounts.spotify.com/authorize?${params.toString()}`);
     } catch (e) {
@@ -387,27 +377,12 @@ export default function LoginModal() {
                   <span>Continue with Spotify (OAuth)</span>
                 </button>
 
-                <div className="btn-row wrap" style={{ justifyContent: 'space-between' }}>
-                  <button type="button" className="link-btn" onClick={() => setShowSpotifyOauth((s) => !s)}>
-                    {showSpotifyOauth ? 'Hide Client ID' : 'Configure Spotify Client ID'}
-                  </button>
+                <div className="btn-row wrap" style={{ justifyContent: 'flex-end' }}>
                   <a className="link-btn" href="https://open.spotify.com" target="_blank" rel="noopener noreferrer">
                     <ExternalLink size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                     Open Spotify
                   </a>
                 </div>
-
-                {showSpotifyOauth && (
-                  <label className="field-group">
-                    <span>Spotify Client ID (Redirect URI: {typeof window !== 'undefined' ? `${window.location.origin}/` : '/'})</span>
-                    <input
-                      type="text"
-                      placeholder="Paste Spotify Developer App Client ID"
-                      value={spotifyClientId}
-                      onChange={(e) => setSpotifyClientId(e.target.value)}
-                    />
-                  </label>
-                )}
 
                 <div className="muted small" style={{ textAlign: 'center' }}>— or sign in instantly with Spotify sp_dc cookie —</div>
 
