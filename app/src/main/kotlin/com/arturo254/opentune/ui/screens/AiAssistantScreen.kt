@@ -477,21 +477,30 @@ fun AiAssistantScreen(navController: NavController) {
 
         if (!isOnline()) {
             val pred = com.arturo254.opentune.ai.MiniIntentClassifier.predict(context, text)
-            if (pred != null && pred.intent !in setOf("play_song", "song_search", "web_search")) {
-                val msg = pred.reply.ifBlank { "Done!" }
-                messages.add(AiChatMessage(role = "assistant", content = msg, provider = "opentune_mini", model = "opentune-mini-v2"))
-                speak(msg)
-                pred.action?.let { act ->
-                    when (act.type) {
-                        "pause" -> playerConnection?.player?.pause()
-                        "resume" -> playerConnection?.player?.play()
-                        "next" -> playerConnection?.player?.seekToNext()
-                        "previous" -> playerConnection?.player?.seekToPrevious()
-                        "restart" -> playerConnection?.player?.seekTo(0L)
-                        "navigate" -> if (act.view.isNotBlank()) runCatching { navController.navigate(act.view) }
-                    }
+            if (pred != null) {
+                if (pred.intent == "play_song" || pred.intent == "song_search") {
+                    playSongDirectly(text, wantsPlaylist = false, preferLibrary = true)
+                    val offlinePlayMsg = "Searching your offline library for \"$text\"..."
+                    messages.add(AiChatMessage(role = "assistant", content = offlinePlayMsg, provider = "opentune_mini", model = "opentune-mini-v2"))
+                    speak(offlinePlayMsg)
+                    return
                 }
-                return
+                if (pred.intent != "web_search") {
+                    val msg = pred.reply.ifBlank { "Done!" }
+                    messages.add(AiChatMessage(role = "assistant", content = msg, provider = "opentune_mini", model = "opentune-mini-v2"))
+                    speak(msg)
+                    pred.action?.let { act ->
+                        when (act.type) {
+                            "pause" -> playerConnection?.player?.pause()
+                            "resume" -> playerConnection?.player?.play()
+                            "next" -> playerConnection?.player?.seekToNext()
+                            "previous" -> playerConnection?.player?.seekToPrevious()
+                            "restart" -> playerConnection?.player?.seekTo(0L)
+                            "navigate" -> if (act.view.isNotBlank()) runCatching { navController.navigate(act.view) }
+                        }
+                    }
+                    return
+                }
             }
             val offlineMsg = "Offline mode: try \"next song\", \"pause\", \"resume\", \"volume 50\", \"shuffle\", \"repeat one\", \"forward 30\"."
             messages.add(AiChatMessage(role = "assistant", content = offlineMsg, provider = "offline", model = "local"))
@@ -503,13 +512,39 @@ fun AiAssistantScreen(navController: NavController) {
         scope.launch {
             OpenTuneAiService.chat(config, messages.toList(), currentPlayingTitle, currentPlayingArtist)
                 .onSuccess { msg ->
-                    messages.add(msg)
-                    speak(msg.content)
-                    msg.action?.let { act ->
+                    val rawContent = msg.content
+                    val tagPlay = Regex("\\[ACTION:PLAY\\|([^\\]]+)]", RegexOption.IGNORE_CASE).find(rawContent)?.groupValues?.getOrNull(1)?.trim()
+                    val tagQueue = Regex("\\[ACTION:QUEUE\\|([^\\]]+)]", RegexOption.IGNORE_CASE).find(rawContent)?.groupValues?.getOrNull(1)?.trim()
+                    val tagCmd = Regex("\\[ACTION:CMD\\|([^\\]]+)]", RegexOption.IGNORE_CASE).find(rawContent)?.groupValues?.getOrNull(1)?.trim()
+                    val cleanContent = rawContent.replace(Regex("\\[ACTION:[^\\]]+]", RegexOption.IGNORE_CASE), "").trim()
+                    val cleanMsg = msg.copy(content = cleanContent.ifBlank { rawContent })
+                    messages.add(cleanMsg)
+                    speak(cleanMsg.content)
+
+                    val act = msg.action
+                    if (act != null) {
                         when (act.type) {
                             "play_song" -> if (act.query.isNotBlank()) playSongDirectly(act.query, wantsPlaylist = false)
                             "play_playlist" -> if (act.name.isNotBlank()) playSongDirectly(act.name, wantsPlaylist = true, preferLibrary = true)
+                            "pause" -> playerConnection?.player?.pause()
+                            "resume" -> playerConnection?.player?.play()
+                            "next" -> playerConnection?.player?.seekToNext()
+                            "previous" -> playerConnection?.player?.seekToPrevious()
+                            "restart" -> playerConnection?.player?.seekTo(0L)
                             "navigate" -> if (act.view.isNotBlank()) runCatching { navController.navigate(act.view) }
+                        }
+                    } else if (!tagCmd.isNullOrBlank()) {
+                        handleLocalCommand(tagCmd)
+                    } else if (!tagPlay.isNullOrBlank()) {
+                        playSongDirectly(tagPlay, wantsPlaylist = false)
+                    } else if (!tagQueue.isNullOrBlank()) {
+                        playSongDirectly(tagQueue, wantsPlaylist = false)
+                    } else {
+                        val quotedPlay = Regex("(?:now\\s+)?playing\\s+\"([^\"]+)\"(?:\\s+by\\s+([^\\n.!?]+))?", RegexOption.IGNORE_CASE).find(cleanContent)
+                        val qTitle = quotedPlay?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                        val qArtist = quotedPlay?.groupValues?.getOrNull(2)?.trim().orEmpty()
+                        if (qTitle.isNotBlank()) {
+                            playSongDirectly("$qTitle $qArtist".trim(), wantsPlaylist = false)
                         }
                     }
                 }

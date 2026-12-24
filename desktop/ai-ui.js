@@ -1023,24 +1023,44 @@
         context: getListeningContext()
       });
       if (!res?.ok) throw new Error(res?.error || 'AI request failed');
-      if (res.action) {
-        await executeAppAction(res.action);
+      let finalReply = String(res.reply || '').trim();
+      let resolvedAction = res.action || null;
+      const tagPlay = finalReply.match(/\[ACTION:PLAY\|([^\]]+)\]/i);
+      const tagQueue = finalReply.match(/\[ACTION:QUEUE\|([^\]]+)\]/i);
+      const tagCmd = finalReply.match(/\[ACTION:CMD\|([^\]]+)\]/i);
+      finalReply = finalReply.replace(/\[ACTION:[^\]]+\]/gi, '').trim();
+
+      if (!resolvedAction) {
+        if (tagPlay?.[1]) resolvedAction = { type: 'play_song', query: tagPlay[1].trim() };
+        else if (tagQueue?.[1]) resolvedAction = { type: 'play_song', query: tagQueue[1].trim() };
+        else if (tagCmd?.[1]) {
+          await tryLocalCommand(tagCmd[1].trim());
+        } else {
+          const quotedPlay = finalReply.match(/(?:now\s+)?playing\s+"([^"]+)"(?:\s+by\s+([^\n.!?]+))?/i);
+          if (quotedPlay?.[1]) {
+            resolvedAction = { type: 'play_song', query: `${quotedPlay[1]} ${quotedPlay[2] || ''}`.trim() };
+          }
+        }
+      }
+
+      if (resolvedAction) {
+        await executeAppAction(resolvedAction);
         awaitCommandUntil = 0;
-        showFloatingVoice('OpenTune AI', res.reply, 2400);
+        showFloatingVoice('OpenTune AI', finalReply, 2400);
       } else if (overrideText !== null) {
         // Keep voice conversation open for follow-ups until a command or "bye" is spoken
         awaitCommandUntil = Date.now() + 20000;
-        showFloatingVoice('OpenTune AI • Listening...', res.reply, 21000);
+        showFloatingVoice('OpenTune AI • Listening...', finalReply, 21000);
       }
       aiState.messages.push({
         role: 'assistant',
-        content: res.reply,
+        content: finalReply,
         playlistTitle: res.playlistTitle || '',
         tracks: res.tracks || [],
         provider: res.provider,
         model: res.model
       });
-      speakText(res.reply);
+      speakText(finalReply);
     } catch (err) {
       const msg = `${err.message}`;
       aiState.messages.push({
@@ -1723,9 +1743,22 @@
           context: getListeningContext()
         });
         if (!res?.ok) throw new Error(res?.error || 'AI request failed');
-        if (res.action) await executeAppAction(res.action);
-        if (npReply) npReply.textContent = res.reply;
-        speakText(res.reply);
+        let npCleanReply = String(res.reply || '').trim();
+        let npAct = res.action || null;
+        const npTagPlay = npCleanReply.match(/\[ACTION:PLAY\|([^\]]+)\]/i);
+        const npTagCmd = npCleanReply.match(/\[ACTION:CMD\|([^\]]+)\]/i);
+        npCleanReply = npCleanReply.replace(/\[ACTION:[^\]]+\]/gi, '').trim();
+        if (!npAct) {
+          if (npTagPlay?.[1]) npAct = { type: 'play_song', query: npTagPlay[1].trim() };
+          else if (npTagCmd?.[1]) await tryLocalCommand(npTagCmd[1].trim());
+          else {
+            const npQuoted = npCleanReply.match(/(?:now\s+)?playing\s+"([^"]+)"(?:\s+by\s+([^\n.!?]+))?/i);
+            if (npQuoted?.[1]) npAct = { type: 'play_song', query: `${npQuoted[1]} ${npQuoted[2] || ''}`.trim() };
+          }
+        }
+        if (npAct) await executeAppAction(npAct);
+        if (npReply) npReply.textContent = npCleanReply;
+        speakText(npCleanReply);
       } catch (err) {
         if (npReply) npReply.textContent = err.message;
       }
