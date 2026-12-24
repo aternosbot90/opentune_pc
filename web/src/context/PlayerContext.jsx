@@ -1758,7 +1758,8 @@ export function PlayerProvider({ children }) {
     const state = sp.get('state');
     if (!code || state !== 'spotify_pkce') return;
     const verifier = sessionStorage.getItem('opentune_sp_verifier') || '';
-    const cid = sessionStorage.getItem('opentune_sp_client_id') || localStorage.getItem('opentune_web_spotify_client_id') || import.meta.env.VITE_SPOTIFY_CLIENT_ID || 'b2031379052d4bbe9e68d19057cd0fe8';
+    const savedCid = localStorage.getItem('opentune_web_spotify_client_id') || '';
+    const cid = sessionStorage.getItem('opentune_sp_client_id') || (savedCid === 'b2031379052d4bbe9e68d19057cd0fe8' ? '' : savedCid) || import.meta.env.VITE_SPOTIFY_CLIENT_ID || '4f128d3c495f4e508fc6c5c74f14cfea';
     window.history.replaceState(null, '', window.location.pathname);
     if (!verifier || !cid) return;
     (async () => {

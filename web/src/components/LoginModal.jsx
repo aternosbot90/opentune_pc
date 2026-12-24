@@ -51,9 +51,11 @@ export default function LoginModal() {
       localStorage.getItem('opentune_web_google_client_id') ||
       '941749544293-d0ck8s8ma9tuqcs4ac7qaclflgeuc21q.apps.googleusercontent.com'
   );
-  const [spotifyClientId, setSpotifyClientId] = useState(
-    () => import.meta.env.VITE_SPOTIFY_CLIENT_ID || localStorage.getItem('opentune_web_spotify_client_id') || 'b2031379052d4bbe9e68d19057cd0fe8'
-  );
+  const [spotifyClientId, setSpotifyClientId] = useState(() => {
+    const saved = localStorage.getItem('opentune_web_spotify_client_id') || '';
+    const cleanSaved = saved === 'b2031379052d4bbe9e68d19057cd0fe8' ? '' : saved;
+    return import.meta.env.VITE_SPOTIFY_CLIENT_ID || cleanSaved || '4f128d3c495f4e508fc6c5c74f14cfea';
+  });
   const [spotifyCookie, setSpotifyCookie] = useState('');
   const [showSpotifyOauth, setShowSpotifyOauth] = useState(false);
   const [showOauthConfig, setShowOauthConfig] = useState(false);
