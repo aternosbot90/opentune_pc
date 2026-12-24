@@ -366,9 +366,34 @@ module.exports = async (req, res) => {
   const directUrl = String(req.query?.u || '').trim();
   const proxy = req.query?.proxy === '1';
   const wantVideo = req.query?.video === '1';
+  const videoProxy = req.query?.videoProxy === '1';
   if (!videoId && !title && !directUrl) return res.status(400).json({ ok: false, error: 'Missing id' });
 
   try {
+    if (videoProxy && directUrl && /^https:\/\/[a-z0-9.-]+\.googlevideo\.com\//i.test(directUrl)) {
+      const reqRange = String(req.headers?.range || 'bytes=0-1572863');
+      const m = reqRange.match(/bytes=(\d+)-(\d*)/i);
+      const start = m ? Number(m[1]) : 0;
+      const requestedEnd = m && m[2] ? Number(m[2]) : start + 1572863;
+      const end = Math.min(requestedEnd, start + 1572863); // 1.5MB chunk (< Vercel 4.5MB limit)
+      const upstream = await fetch(directUrl, {
+        headers: { Range: `bytes=${start}-${end}` },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (!upstream.ok && upstream.status !== 206) {
+        return res.status(502).json({ ok: false, error: `Video upstream ${upstream.status}` });
+      }
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'video/mp4');
+      res.setHeader('Accept-Ranges', 'bytes');
+      const cr = upstream.headers.get('content-range');
+      const len = upstream.headers.get('content-length');
+      if (cr) res.setHeader('Content-Range', cr);
+      if (len) res.setHeader('Content-Length', len);
+      res.setHeader('Cache-Control', 'public, max-age=1800');
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return res.status(upstream.status === 206 ? 206 : 200).send(buf);
+    }
+
     if (wantVideo && videoId) {
       const vid = await resolveMultiQualityVideo(videoId).catch(() => null);
       if (vid?.videoUrl) {

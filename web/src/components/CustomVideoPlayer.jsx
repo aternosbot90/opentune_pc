@@ -36,7 +36,12 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
   const [playing, setPlaying] = useState(true);
   const [isFs, setIsFs] = useState(false);
   const [showHud, setShowHud] = useState(true);
+  const [useProxyVideo, setUseProxyVideo] = useState(false);
+  const [buffering, setBuffering] = useState(true);
+  const [bufferSpeed, setBufferSpeed] = useState('');
+  const [embedError, setEmbedError] = useState('');
   const hudTimerRef = useRef(null);
+  const lastBufSampleRef = useRef({ time: 0, bufferedEnd: 0 });
 
   const activeQuality = qualities.find((q) => q.height === selectedHeight)
     || qualities.find((q) => q.height <= 720)
@@ -44,6 +49,16 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     || null;
 
   const isDirect = Boolean(activeQuality?.videoUrl && !embedFallback);
+  const resolvedVideoSrc = isDirect
+    ? (useProxyVideo && activeQuality.videoUrl.includes('googlevideo.com')
+        ? `/api/audio?videoProxy=1&directUrl=${encodeURIComponent(activeQuality.videoUrl)}`
+        : activeQuality.videoUrl)
+    : '';
+  const resolvedAudioSrc = isDirect && activeQuality?.audioUrl
+    ? (useProxyVideo && activeQuality.audioUrl.includes('googlevideo.com')
+        ? `/api/audio?id=${encodeURIComponent(videoId)}&directUrl=${encodeURIComponent(activeQuality.audioUrl)}&proxy=1`
+        : activeQuality.audioUrl)
+    : '';
 
   const bumpHud = () => {
     setShowHud(true);
@@ -53,6 +68,11 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
 
   useEffect(() => {
     bumpHud();
+    setUseProxyVideo(false);
+    setBuffering(true);
+    setBufferSpeed('');
+    setEmbedError('');
+    lastBufSampleRef.current = { time: Date.now(), bufferedEnd: 0 };
     return () => clearTimeout(hudTimerRef.current);
   }, [videoId]);
 
@@ -126,26 +146,58 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     };
   }, [isDirect, activeQuality?.audioUrl, onTimeUpdate, onDurationChange, onPlayingChange]);
 
-  // Auto-fallback to YouTube player if direct <video> stalls for >3.5s without playing
+  // Auto-fallback: direct <video> -> /api/audio?videoProxy=1 -> YT.Player
   useEffect(() => {
     if (!isDirect) return;
     let started = false;
     const v = videoRef.current;
     if (!v) return;
-    const markStarted = () => { started = true; };
+    const markStarted = () => {
+      started = true;
+      setBuffering(false);
+    };
+    const onWaiting = () => setBuffering(true);
+    const onProgress = () => {
+      try {
+        if (!v.buffered || v.buffered.length === 0) return;
+        const bufEnd = v.buffered.end(v.buffered.length - 1);
+        const now = Date.now();
+        const prev = lastBufSampleRef.current;
+        const dtSec = (now - prev.time) / 1000;
+        const dBuf = bufEnd - prev.bufferedEnd;
+        if (dtSec >= 0.4 && dBuf > 0.05) {
+          // Estimate ~1.4 Mbps per 720p stream if bitrate unknown
+          const estMbps = Math.max(0.2, Math.min(25, (dBuf / dtSec) * 1.4));
+          const speedLabel = estMbps >= 1
+            ? `${(estMbps / 8).toFixed(1)} MB/s`
+            : `${Math.round((estMbps * 1024) / 8)} KB/s`;
+          const pct = v.duration > 0 ? Math.min(100, Math.round((bufEnd / v.duration) * 100)) : 0;
+          setBufferSpeed(pct > 0 ? `${speedLabel} • ${pct}%` : speedLabel);
+          lastBufSampleRef.current = { time: now, bufferedEnd: bufEnd };
+        }
+      } catch {}
+    };
     v.addEventListener('playing', markStarted);
     v.addEventListener('canplay', markStarted);
+    v.addEventListener('waiting', onWaiting);
+    v.addEventListener('progress', onProgress);
     const timer = setTimeout(() => {
       if (!started && (!v.readyState || v.readyState < 2)) {
-        onEmbedFallback?.();
+        if (!useProxyVideo && activeQuality?.videoUrl?.includes('googlevideo.com')) {
+          setUseProxyVideo(true);
+        } else {
+          onEmbedFallback?.();
+        }
       }
-    }, 3500);
+    }, 3000);
     return () => {
       clearTimeout(timer);
       v.removeEventListener('playing', markStarted);
       v.removeEventListener('canplay', markStarted);
+      v.removeEventListener('waiting', onWaiting);
+      v.removeEventListener('progress', onProgress);
     };
-  }, [isDirect, activeQuality?.videoUrl, onEmbedFallback]);
+  }, [isDirect, useProxyVideo, activeQuality?.videoUrl, onEmbedFallback]);
 
   // YouTube IFrame API (controls: 0) when direct stream is unavailable
   useEffect(() => {
@@ -202,7 +254,17 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
               const st = e.data;
               const isNowPlaying = st === 1;
               setPlaying(isNowPlaying);
+              setBuffering(st === 3 || st === -1);
               onPlayingChange?.(isNowPlaying);
+            },
+            onError: (e) => {
+              const code = e?.data;
+              setBuffering(false);
+              if (code === 101 || code === 150) {
+                setEmbedError('Video owner disabled embedded playback');
+              } else {
+                setEmbedError(`Video unavailable (error ${code || 'network'})`);
+              }
             },
           },
         });
@@ -338,7 +400,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         <>
           <video
             ref={videoRef}
-            src={activeQuality.videoUrl}
+            src={resolvedVideoSrc}
             autoPlay
             playsInline
             muted={muted}
@@ -349,10 +411,16 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
                 try { e.currentTarget.currentTime = initialTime; } catch {}
               }
             }}
-            onError={() => onEmbedFallback?.()}
+            onError={() => {
+              if (!useProxyVideo && activeQuality?.videoUrl?.includes('googlevideo.com')) {
+                setUseProxyVideo(true);
+              } else {
+                onEmbedFallback?.();
+              }
+            }}
           />
-          {activeQuality.audioUrl && (
-            <audio ref={audioRef} src={activeQuality.audioUrl} preload="auto" />
+          {resolvedAudioSrc && (
+            <audio ref={audioRef} src={resolvedAudioSrc} preload="auto" />
           )}
         </>
       ) : (
@@ -361,6 +429,57 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           className="custom-yt-host"
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
         />
+      )}
+
+      {(buffering || embedError) && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            pointerEvents: embedError ? 'auto' : 'none',
+            background: embedError ? 'rgba(0,0,0,0.68)' : 'transparent',
+            zIndex: 2,
+          }}
+        >
+          {embedError ? (
+            <>
+              <div style={{ fontSize: '0.82rem', color: '#fff', fontWeight: 600 }}>{embedError}</div>
+              <a
+                href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pill-btn compact-pill active"
+                onClick={(e) => e.stopPropagation()}
+              >
+                Watch on YouTube
+              </a>
+            </>
+          ) : (
+            <div
+              style={{
+                background: 'rgba(14, 16, 22, 0.78)',
+                color: '#fff',
+                border: '1px solid rgba(255,255,255,0.16)',
+                borderRadius: 999,
+                padding: '5px 12px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                backdropFilter: 'blur(10px)',
+              }}
+            >
+              {bufferSpeed
+                ? `Buffering • ${bufferSpeed}`
+                : useProxyVideo
+                ? 'Buffering via proxy...'
+                : 'Loading video stream...'}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Custom Top/Bottom HUD (Speed, Quality, Mute, Fullscreen — no duplicate seekbar) */}
