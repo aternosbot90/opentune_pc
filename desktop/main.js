@@ -1044,7 +1044,80 @@ function saveSpotifyCookie(spDc) {
   } catch (_) {}
 }
 
+const SPOTIFY_OAUTH_CLIENT_ID = '4f128d3c495f4e508fc6c5c74f14cfea';
+const SPOTIFY_OAUTH_REDIRECT = 'https://opentunepc-web.vercel.app/';
+
+function getSpotifyTokenPath() {
+  return path.join(app.getPath('userData'), 'spotify-oauth.json');
+}
+
+function loadSpotifyToken() {
+  try {
+    const p = getSpotifyTokenPath();
+    if (!fs.existsSync(p)) return '';
+    const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return String(data?.accessToken || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+function saveSpotifyToken(accessToken) {
+  try {
+    const p = getSpotifyTokenPath();
+    if (!accessToken) {
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    } else {
+      fs.writeFileSync(p, JSON.stringify({ accessToken, savedAt: Date.now() }, null, 2));
+    }
+  } catch (_) {}
+}
+
+async function fetchSpotifyOAuthAccount(token) {
+  const meRes = await fetch('https://api.spotify.com/v1/me', {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!meRes.ok) {
+    const err = new Error(`Spotify API HTTP ${meRes.status}`);
+    if (meRes.status === 401) err.code = 'SPOTIFY_SIGNED_OUT';
+    throw err;
+  }
+  const me = await meRes.json();
+  const library = [];
+  try {
+    const plRes = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (plRes.ok) {
+      const pd = await plRes.json();
+      for (const pl of (pd.items || [])) {
+        if (!pl?.id) continue;
+        library.push({
+          id: pl.id,
+          name: pl.name || 'Spotify Playlist',
+          owner: pl.owner?.display_name || '',
+          trackCount: pl.tracks?.total || pl.items?.total || 0,
+          thumbnail: pl.images?.[0]?.url || '',
+          url: `https://open.spotify.com/playlist/${pl.id}`
+        });
+      }
+    }
+  } catch (_) {}
+  return { name: me.display_name || me.id || 'Spotify User', library };
+}
+
 ipcMain.handle('spotify-get-session', async () => {
+  const token = loadSpotifyToken();
+  if (token) {
+    try {
+      const acct = await fetchSpotifyOAuthAccount(token);
+      return { isLoggedIn: true, name: acct.name, library: acct.library };
+    } catch (err) {
+      if (err.code === 'SPOTIFY_SIGNED_OUT') saveSpotifyToken('');
+    }
+  }
   const spDc = loadSpotifyCookie();
   if (!spDc) return { isLoggedIn: false, name: '', library: [] };
   try {
@@ -1057,52 +1130,28 @@ ipcMain.handle('spotify-get-session', async () => {
 });
 
 ipcMain.handle('spotify-login-window', async () => {
-  const wv2Exe = process.platform === 'win32' ? getWebView2LoginExePath() : null;
-  if (wv2Exe) {
-    console.log('[OpenTune Spotify Auth] Launching native Edge WebView2 login:', wv2Exe);
-    return new Promise((resolve) => {
-      const { spawn } = require('child_process');
-      const profileDir = path.join(os.tmpdir(), `opentune-sp-wv2-${Date.now()}`);
-      const child = spawn(wv2Exe, ['--spotify', profileDir], { windowsHide: false });
-      let stdout = '';
-      child.stdout.on('data', (d) => { stdout += d.toString(); });
-      child.on('close', async () => {
-        setTimeout(() => {
-          try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (_) {}
-        }, 1000);
-
-        const lastLine = stdout.trim().split(/\r?\n/).pop() || '';
-        if (lastLine.startsWith('cookie ')) {
-          const spDc = lastLine.slice('cookie '.length).trim();
-          if (spDc) {
-            saveSpotifyCookie(spDc);
-            let acct = { name: 'Spotify User', library: [] };
-            try {
-              acct = await spotifyService.fetchSpotifyAccount(spDc, app.getPath('userData'));
-            } catch (_) {}
-            resolve({ success: true, isLoggedIn: true, name: acct.name, library: acct.library });
-            return;
-          }
-        }
-        if (lastLine.startsWith('failed ')) {
-          resolve({ success: false, error: lastLine.slice('failed '.length).trim() });
-          return;
-        }
-        resolve({ success: false, cancelled: true });
-      });
-      child.on('error', (err) => {
-        resolve({ success: false, error: err.message });
-      });
-    });
-  }
-
   return new Promise((resolve) => {
     const authSession = session.fromPartition('persist:spotify_auth');
     authSession.setUserAgent(CHROME_USER_AGENT);
 
+    const cryptoMod = require('crypto');
+    const verifier = cryptoMod.randomBytes(32).toString('base64url');
+    const challenge = cryptoMod.createHash('sha256').update(verifier).digest('base64url');
+    const authParams = new URLSearchParams({
+      client_id: SPOTIFY_OAUTH_CLIENT_ID,
+      response_type: 'code',
+      redirect_uri: SPOTIFY_OAUTH_REDIRECT,
+      state: 'spotify_pkce',
+      scope: 'user-read-private user-read-email playlist-read-private playlist-read-collaborative user-library-read',
+      code_challenge_method: 'S256',
+      code_challenge: challenge,
+      show_dialog: 'true'
+    });
+    const authUrl = `https://accounts.spotify.com/authorize?${authParams.toString()}`;
+
     const win = new BrowserWindow({
       width: 500,
-      height: 720,
+      height: 740,
       parent: mainWindow || undefined,
       modal: true,
       title: 'Spotify - Sign In',
@@ -1116,40 +1165,81 @@ ipcMain.handle('spotify-login-window', async () => {
     });
 
     win.webContents.setUserAgent(CHROME_USER_AGENT);
-    win.loadURL('https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F');
-
     let done = false;
-    async function checkSpotifyCookies() {
-      if (done || win.isDestroyed()) return;
-      try {
-        const url = win.webContents.getURL() || '';
-        if (!url.includes('open.spotify.com')) return;
-        const cookies = await authSession.cookies.get({ url: 'https://open.spotify.com' });
-        const spDc = cookies.find(c => c.name === 'sp_dc' && c.value)?.value;
-        if (!spDc) return;
 
-        done = true;
-        saveSpotifyCookie(spDc);
+    async function handleCallbackUrl(targetUrl) {
+      if (done || !targetUrl || !targetUrl.startsWith(SPOTIFY_OAUTH_REDIRECT)) return false;
+      let parsed;
+      try { parsed = new URL(targetUrl); } catch (_) { return false; }
+      const code = parsed.searchParams.get('code');
+      const errParam = parsed.searchParams.get('error');
+      if (!code && !errParam) return false;
+
+      done = true;
+      if (errParam) {
+        if (!win.isDestroyed()) win.close();
+        resolve({ success: false, error: errParam });
+        return true;
+      }
+
+      try {
+        const tokRes = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: SPOTIFY_OAUTH_CLIENT_ID,
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: SPOTIFY_OAUTH_REDIRECT,
+            code_verifier: verifier
+          }),
+          signal: AbortSignal.timeout(10000)
+        });
+        const tokJson = await tokRes.json();
+        if (!tokJson?.access_token) {
+          if (!win.isDestroyed()) win.close();
+          resolve({ success: false, error: tokJson?.error_description || 'Spotify token exchange failed' });
+          return true;
+        }
+        saveSpotifyToken(tokJson.access_token);
+        try {
+          const cookies = await authSession.cookies.get({ url: 'https://open.spotify.com' });
+          const spDc = cookies.find(c => c.name === 'sp_dc' && c.value)?.value;
+          if (spDc) saveSpotifyCookie(spDc);
+        } catch (_) {}
+
         let acct = { name: 'Spotify User', library: [] };
         try {
-          acct = await spotifyService.fetchSpotifyAccount(spDc, app.getPath('userData'));
+          acct = await fetchSpotifyOAuthAccount(tokJson.access_token);
         } catch (_) {}
         if (!win.isDestroyed()) win.close();
         resolve({ success: true, isLoggedIn: true, name: acct.name, library: acct.library });
-      } catch (_) {}
+      } catch (e) {
+        if (!win.isDestroyed()) win.close();
+        resolve({ success: false, error: e.message });
+      }
+      return true;
     }
 
-    win.webContents.on('did-navigate', checkSpotifyCookies);
-    win.webContents.on('did-navigate-in-page', checkSpotifyCookies);
-    win.webContents.on('did-finish-load', checkSpotifyCookies);
+    win.webContents.on('will-redirect', (ev, url) => {
+      if (url && url.startsWith(SPOTIFY_OAUTH_REDIRECT)) {
+        ev.preventDefault();
+        handleCallbackUrl(url);
+      }
+    });
+    win.webContents.on('will-navigate', (ev, url) => {
+      if (url && url.startsWith(SPOTIFY_OAUTH_REDIRECT)) {
+        ev.preventDefault();
+        handleCallbackUrl(url);
+      }
+    });
+    win.webContents.on('did-navigate', (_ev, url) => {
+      handleCallbackUrl(url);
+    });
 
-    const timer = setInterval(() => {
-      if (done || win.isDestroyed()) clearInterval(timer);
-      else checkSpotifyCookies();
-    }, 1000);
+    win.loadURL(authUrl);
 
     win.on('closed', () => {
-      clearInterval(timer);
       if (!done) resolve({ success: false, cancelled: true });
     });
   });
@@ -1169,6 +1259,7 @@ ipcMain.handle('spotify-login-cookie', async (_event, rawCookie) => {
 
 ipcMain.handle('spotify-logout', async () => {
   saveSpotifyCookie('');
+  saveSpotifyToken('');
   try {
     await session.fromPartition('persist:spotify_auth').clearStorageData();
   } catch (_) {}
@@ -1179,6 +1270,7 @@ ipcMain.handle('spotify-import-source', async (event, payload) => {
   try {
     const { linkOrId = '', sourceType = '' } = payload || {};
     const spDc = loadSpotifyCookie();
+    const spToken = loadSpotifyToken();
     const dataDir = app.getPath('userData');
     const sendProgress = (data) => {
       try { event.sender.send('spotify-import-progress', data); } catch (_) {}
@@ -1190,9 +1282,58 @@ ipcMain.handle('spotify-import-source', async (event, payload) => {
       ? { type: 'liked', id: 'liked' }
       : spotifyService.parseSpotifySource(linkOrId);
 
-    const spData = src.type === 'liked'
-      ? await spotifyService.fetchSpotifyLiked(spDc, dataDir)
-      : await spotifyService.fetchSpotifyPlaylist(src.id, spDc, dataDir);
+    let spData = null;
+    if (spToken) {
+      try {
+        if (src.type === 'liked') {
+          const lRes = await fetch('https://api.spotify.com/v1/me/tracks?limit=50', {
+            headers: { Authorization: `Bearer ${spToken}` },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (lRes.ok) {
+            const ld = await lRes.json();
+            spData = {
+              title: 'Spotify Liked Songs',
+              tracks: (ld.items || []).map(it => it?.track || it?.item).filter(t => t?.name).map(t => ({
+                name: t.name,
+                artists: (t.artists || []).map(a => a.name),
+                durationSec: Math.round((t.duration_ms || 0) / 1000),
+                art: t.album?.images?.[0]?.url || ''
+              }))
+            };
+          }
+        } else {
+          let tRes = await fetch(`https://api.spotify.com/v1/playlists/${encodeURIComponent(src.id)}/tracks?limit=50`, {
+            headers: { Authorization: `Bearer ${spToken}` },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (!tRes.ok && (tRes.status === 400 || tRes.status === 403 || tRes.status === 404)) {
+            tRes = await fetch(`https://api.spotify.com/v1/playlists/${encodeURIComponent(src.id)}/items?limit=50`, {
+              headers: { Authorization: `Bearer ${spToken}` },
+              signal: AbortSignal.timeout(10000)
+            });
+          }
+          if (tRes.ok) {
+            const td = await tRes.json();
+            spData = {
+              title: 'Spotify Playlist',
+              tracks: (td.items || []).map(it => it?.track || it?.item || it).filter(t => t?.name).map(t => ({
+                name: t.name,
+                artists: (t.artists || []).map(a => a.name),
+                durationSec: Math.round((t.duration_ms || 0) / 1000),
+                art: t.album?.images?.[0]?.url || ''
+              }))
+            };
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!spData || !spData.tracks?.length) {
+      spData = src.type === 'liked'
+        ? await spotifyService.fetchSpotifyLiked(spDc, dataDir)
+        : await spotifyService.fetchSpotifyPlaylist(src.id, spDc, dataDir);
+    }
 
     const spTracks = spData.tracks || [];
     const total = spTracks.length;
