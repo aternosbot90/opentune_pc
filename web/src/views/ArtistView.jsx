@@ -139,16 +139,17 @@ export default function ArtistView() {
           <div className="section-head"><h3>Albums & Singles</h3></div>
           <div className="pick-row">
             {collections.map((c) => (
-              <button
+              <div
                 key={c.browseId || c.id}
-                type="button"
                 className="pick-card"
                 onClick={() => openBrowseItem(c)}
               >
-                <ArtImage src={c.thumbnail} alt={c.title} />
+                <div className="pick-art-wrap">
+                  <ArtImage src={c.thumbnail} alt={c.title} />
+                </div>
                 <div className="pick-title">{c.title}</div>
                 <div className="pick-sub">{c.artist || 'Album'}</div>
-              </button>
+              </div>
             ))}
           </div>
         </>
@@ -159,16 +160,17 @@ export default function ArtistView() {
           <div className="section-head"><h3>Fans Also Like</h3></div>
           <div className="pick-row">
             {related.map((r) => (
-              <button
+              <div
                 key={r.browseId || r.id}
-                type="button"
                 className="pick-card"
                 onClick={() => openArtist(r.title, r.browseId || r.id)}
               >
-                <ArtImage src={r.thumbnail} alt={r.title} style={{ borderRadius: '50%' }} />
-                <div className="pick-title">{r.title}</div>
-                <div className="pick-sub">Artist</div>
-              </button>
+                <div className="pick-art-wrap" style={{ borderRadius: '50%' }}>
+                  <ArtImage src={r.thumbnail} alt={r.title} />
+                </div>
+                <div className="pick-title" style={{ textAlign: 'center' }}>{r.title}</div>
+                <div className="pick-sub" style={{ textAlign: 'center' }}>Artist</div>
+              </div>
             ))}
           </div>
         </>

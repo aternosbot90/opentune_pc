@@ -329,17 +329,18 @@ export default function SearchView() {
                   .filter((t, i, arr) => t?.id && arr.findIndex((x) => x.id === t.id) === i)
                   .slice(0, 12)
                   .map((t, idx, list) => (
-                    <button
+                    <div
                       key={`rec-${t.id}`}
-                      type="button"
                       className="pick-card"
                       {...getTrackMenuProps(t, openTrackMenu)}
                       onClick={() => playTrack(t, list, idx)}
                     >
-                      <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
+                      <div className="pick-art-wrap">
+                        <ArtImage src={t.thumbnail} fallback={t.rawThumbnail} alt={t.title} />
+                      </div>
                       <div className="pick-title">{t.title}</div>
                       <div className="pick-sub">{t.artist || ''}</div>
-                    </button>
+                    </div>
                   ))}
               </div>
             </div>
