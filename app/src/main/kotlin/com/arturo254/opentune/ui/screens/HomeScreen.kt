@@ -76,6 +76,7 @@ fun HomeScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
 
     val quickPicks by viewModel.quickPicks.collectAsStateWithLifecycle()
+    val homeHeroPlaylists by viewModel.homeHeroPlaylists.collectAsStateWithLifecycle()
     val speedDialSongs by viewModel.speedDialSongs.collectAsStateWithLifecycle()
     val forgottenFavorites by viewModel.forgottenFavorites.collectAsStateWithLifecycle()
     val keepListening by viewModel.keepListening.collectAsStateWithLifecycle()
@@ -286,6 +287,15 @@ fun HomeScreen(
                             onValueUpdate = {
                                 viewModel.toggleChip(it)
                             }
+                        )
+                    }
+                }
+
+                if (homeHeroPlaylists.isNotEmpty()) {
+                    item {
+                        HomeHeroPlaylistsCarousel(
+                            playlists = homeHeroPlaylists,
+                            navController = navController,
                         )
                     }
                 }

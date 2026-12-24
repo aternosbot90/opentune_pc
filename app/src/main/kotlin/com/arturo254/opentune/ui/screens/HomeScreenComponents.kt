@@ -11,10 +11,12 @@ package com.arturo254.opentune.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1089,6 +1092,158 @@ fun LazyListScope.AccountPlaylistsContainer(
                     haptic = haptic,
                     scope = scope,
                     metadataMap = allItemsMetadata
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeHeroPlaylistsCarousel(
+    playlists: List<HomeViewModel.HomeHeroPlaylist>,
+    navController: NavController,
+    modifier: Modifier = Modifier,
+) {
+    if (playlists.isEmpty()) return
+
+    val cardSize = 216.dp
+    val cornerShape = RoundedCornerShape(24.dp)
+
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 14.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(
+            items = playlists,
+            key = { it.id },
+        ) { item ->
+            Box(
+                modifier = Modifier
+                    .size(cardSize)
+                    .clip(cornerShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable {
+                        navController.navigate(item.route)
+                    },
+            ) {
+                val thumbs = item.thumbnails
+                when {
+                    thumbs.size >= 4 -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                AsyncImage(
+                                    model = thumbs[0],
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize(),
+                                )
+                                AsyncImage(
+                                    model = thumbs[1],
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize(),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                AsyncImage(
+                                    model = thumbs[2],
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize(),
+                                )
+                                AsyncImage(
+                                    model = thumbs[3],
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                    thumbs.size >= 2 -> {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            AsyncImage(
+                                model = thumbs[0],
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                            )
+                            AsyncImage(
+                                model = thumbs[1],
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                            )
+                        }
+                    }
+                    thumbs.size == 1 -> {
+                        AsyncImage(
+                            model = thumbs[0],
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    else -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.music_note),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(56.dp),
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.45f to Color.Transparent,
+                                1.0f to Color.Black.copy(alpha = 0.78f),
+                            )
+                        ),
+                )
+
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                 )
             }
         }

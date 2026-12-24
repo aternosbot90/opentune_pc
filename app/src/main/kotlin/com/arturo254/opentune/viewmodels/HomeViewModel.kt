@@ -36,6 +36,7 @@ import com.arturo254.opentune.models.SimilarRecommendation
 import com.arturo254.opentune.playback.DownloadUtil
 import com.arturo254.opentune.utils.dataStore
 import com.arturo254.opentune.constants.PlaylistSortType
+import com.arturo254.opentune.constants.SongSortType
 import com.arturo254.opentune.utils.get
 import com.arturo254.opentune.utils.getAsync
 import com.arturo254.opentune.utils.SyncUtils
@@ -77,6 +78,73 @@ class HomeViewModel @Inject constructor(
 
     val recentActivity = MutableStateFlow<List<YTItem>?>(null)
     val recentPlaylistsDb = MutableStateFlow<List<Playlist>?>(null)
+
+    data class HomeHeroPlaylist(
+        val id: String,
+        val title: String,
+        val thumbnails: List<String>,
+        val route: String,
+    )
+
+    val homeHeroPlaylists: StateFlow<List<HomeHeroPlaylist>> = combine(
+        database.playlists(PlaylistSortType.CREATE_DATE, true),
+        database.likedSongs(SongSortType.CREATE_DATE, true),
+        accountPlaylists,
+    ) { localPlaylists, likedSongs, ytPlaylists ->
+        val result = mutableListOf<HomeHeroPlaylist>()
+        val seenIds = mutableSetOf<String>()
+
+        localPlaylists.forEach { pl ->
+            val thumbs = pl.thumbnails.filter { it.isNotBlank() }.distinct().take(4)
+            if (thumbs.isNotEmpty() || pl.songCount > 0) {
+                val route = if (pl.playlist.browseId != null) {
+                    "online_playlist/${pl.playlist.browseId}"
+                } else {
+                    "local_playlist/${pl.id}"
+                }
+                seenIds.add(pl.playlist.browseId ?: pl.id)
+                result.add(
+                    HomeHeroPlaylist(
+                        id = pl.id,
+                        title = pl.playlist.name,
+                        thumbnails = thumbs,
+                        route = route,
+                    )
+                )
+            }
+        }
+
+        if (likedSongs.isNotEmpty()) {
+            val likedThumbs = likedSongs.mapNotNull { it.thumbnailUrl }.filter { it.isNotBlank() }.distinct().take(4)
+            result.add(
+                HomeHeroPlaylist(
+                    id = "liked",
+                    title = "Liked Songs",
+                    thumbnails = likedThumbs,
+                    route = "auto_playlist/liked",
+                )
+            )
+        }
+
+        ytPlaylists.orEmpty().forEach { item ->
+            if (item.id !in seenIds) {
+                val thumbs = listOfNotNull(item.thumbnail).filter { it.isNotBlank() }
+                if (thumbs.isNotEmpty()) {
+                    seenIds.add(item.id)
+                    result.add(
+                        HomeHeroPlaylist(
+                            id = item.id,
+                            title = item.title,
+                            thumbnails = thumbs,
+                            route = "online_playlist/${item.id}",
+                        )
+                    )
+                }
+            }
+        }
+
+        result.take(12)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allLocalItems = combine(
         quickPicks,
