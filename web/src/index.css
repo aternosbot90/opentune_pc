@@ -800,6 +800,12 @@ body[data-player-bg="default"] .sheet-card.player-card { background: var(--bg); 
 .np-art-frame .np-animated-cover.ready {
   opacity: 1;
 }
+.custom-yt-host iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: 0;
+  display: block;
+}
 .np-art {
   position: relative;
   width: auto; height: auto;

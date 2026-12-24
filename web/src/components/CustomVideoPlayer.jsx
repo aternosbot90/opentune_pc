@@ -125,6 +125,27 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     };
   }, [isDirect, activeQuality?.audioUrl, onTimeUpdate, onDurationChange, onPlayingChange]);
 
+  // Auto-fallback to YouTube player if direct <video> stalls for >3.5s without playing
+  useEffect(() => {
+    if (!isDirect) return;
+    let started = false;
+    const v = videoRef.current;
+    if (!v) return;
+    const markStarted = () => { started = true; };
+    v.addEventListener('playing', markStarted);
+    v.addEventListener('canplay', markStarted);
+    const timer = setTimeout(() => {
+      if (!started && (!v.readyState || v.readyState < 2)) {
+        onEmbedFallback?.();
+      }
+    }, 3500);
+    return () => {
+      clearTimeout(timer);
+      v.removeEventListener('playing', markStarted);
+      v.removeEventListener('canplay', markStarted);
+    };
+  }, [isDirect, activeQuality?.videoUrl, onEmbedFallback]);
+
   // YouTube IFrame API (controls: 0) when direct stream is unavailable
   useEffect(() => {
     if (isDirect || !videoId || !embedFallback) return;
@@ -136,8 +157,12 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         if (cancelled || !ytHostRef.current) return;
         ytHostRef.current.innerHTML = '';
         const div = document.createElement('div');
+        div.style.width = '100%';
+        div.style.height = '100%';
         ytHostRef.current.appendChild(div);
         ytPlayerRef.current = new YT.Player(div, {
+          width: '100%',
+          height: '100%',
           videoId,
           playerVars: {
             autoplay: 1,
@@ -146,6 +171,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
             rel: 0,
             iv_load_policy: 3,
             playsinline: 1,
+            origin: window.location.origin,
             start: Math.floor(initialTime || 0),
           },
           events: {
@@ -154,6 +180,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
               try {
                 e.target.setPlaybackRate(speed);
                 if (muted) e.target.mute();
+                e.target.playVideo?.();
                 const d = e.target.getDuration?.() || 0;
                 if (d > 0) onDurationChange?.(d);
                 setPlaying(true);
@@ -283,8 +310,10 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
       style={{
         position: 'relative',
         width: '100%',
-        height: '100%',
+        aspectRatio: isFs ? undefined : '16 / 9',
+        height: isFs ? '100%' : 'auto',
         minHeight: 200,
+        maxHeight: isFs ? '100%' : 360,
         background: '#000',
         borderRadius: isFs ? 0 : 14,
         overflow: 'hidden',
@@ -318,6 +347,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
       ) : (
         <div
           ref={ytHostRef}
+          className="custom-yt-host"
           style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
         />
       )}
