@@ -139,7 +139,7 @@ object GlobalWakeWordController {
         return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun resolveSpeechLocale(appContext: Context): String {
+    fun resolveSpeechLocale(appContext: Context): String {
         return when (OpenTuneAiService.loadConfig(appContext).speechLanguage) {
             "hi" -> "hi-IN"
             "en" -> "en-US"
@@ -156,7 +156,7 @@ object GlobalWakeWordController {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
             // Automatically switch to on-device offline speech pack when internet is off
             if (!online) {
@@ -358,11 +358,22 @@ object GlobalWakeWordController {
                                 showOverlay("thinking", stripped)
                                 handleSpokenCommand(appContext, stripped, playerProvider(), navControllerProvider())
                             } else {
-                                awaitCommandUntil = System.currentTimeMillis() + 9000L
-                                duck(playerProvider())
-                                showOverlay("listening", "Yes? I'm listening...")
-                                scheduleOverlayHide(9500L, playerProvider())
-                                speak("Yes?", playerProvider(), autoHide = false)
+                                if (isDeviceOnline(appContext) && SpeechRecognizer.isRecognitionAvailable(appContext)) {
+                                    // Hand off command capture to cloud SpeechRecognizer for accurate song/movie/artist names
+                                    captureCloudCommandOnce(
+                                        appContext = appContext,
+                                        packId = packId,
+                                        playerProvider = playerProvider,
+                                        navControllerProvider = navControllerProvider,
+                                        extractWake = extractWake,
+                                    )
+                                } else {
+                                    awaitCommandUntil = System.currentTimeMillis() + 9000L
+                                    duck(playerProvider())
+                                    showOverlay("listening", "Yes? I'm listening...")
+                                    scheduleOverlayHide(9500L, playerProvider())
+                                    speak("Yes?", playerProvider(), autoHide = false)
+                                }
                             }
                         } else if (System.currentTimeMillis() < awaitCommandUntil) {
                             awaitCommandUntil = 0L
@@ -431,6 +442,110 @@ object GlobalWakeWordController {
             statusText.value = "Vosk load error: ${t.message ?: "falling back"}"
             false
         }
+    }
+
+    private fun resumeVoskAfterCloud(
+        appContext: Context,
+        packId: String,
+        playerProvider: () -> Player?,
+        navControllerProvider: () -> NavController?,
+        extractWake: (String, String) -> String?,
+    ) {
+        if (!running) return
+        scope.launch(Dispatchers.IO) {
+            val loaded = startVoskInternal(appContext, packId, playerProvider, navControllerProvider, extractWake)
+            if (!loaded) {
+                withContext(Dispatchers.Main) {
+                    if (running) startAndroidSpeechFallback(appContext, playerProvider, navControllerProvider, extractWake)
+                }
+            }
+        }
+    }
+
+    private fun captureCloudCommandOnce(
+        appContext: Context,
+        packId: String,
+        playerProvider: () -> Player?,
+        navControllerProvider: () -> NavController?,
+        extractWake: (String, String) -> String?,
+    ) {
+        stopVoskOnly()
+        awaitCommandUntil = 0L
+        duck(playerProvider())
+        showOverlay("listening", "Yes? I'm listening...")
+        scheduleOverlayHide(11000L, playerProvider())
+        speak("Yes?", playerProvider(), autoHide = false)
+
+        // Wait briefly so AudioRecord releases cleanly and TTS "Yes?" doesn't bleed into the mic
+        handler.postDelayed({
+            if (!running) return@postDelayed
+            try {
+                runCatching {
+                    recognizer?.cancel()
+                    recognizer?.destroy()
+                }
+                activeEngine.value = "cloud-stt"
+                recognizer = SpeechRecognizer.createSpeechRecognizer(appContext).apply {
+                    setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            statusText.value = "Listening for your command..."
+                        }
+
+                        override fun onBeginningOfSpeech() {}
+
+                        override fun onRmsChanged(rmsdB: Float) {
+                            if (isOverlayVisible.value) {
+                                rmsLevel.value = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                            }
+                        }
+
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {}
+
+                        override fun onError(error: Int) {
+                            runCatching { destroy() }
+                            recognizer = null
+                            restoreDuck(playerProvider())
+                            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                                scheduleOverlayHide(600L, playerProvider())
+                            }
+                            handler.postDelayed({
+                                resumeVoskAfterCloud(appContext, packId, playerProvider, navControllerProvider, extractWake)
+                            }, 200L)
+                        }
+
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            if (overlayPhase.value == "thinking" || overlayPhase.value == "reply") return
+                            val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                            if (partial.isNotEmpty()) {
+                                showOverlay("listening", partial)
+                            }
+                        }
+
+                        override fun onResults(results: Bundle?) {
+                            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                            val spoken = matches.firstOrNull()?.trim().orEmpty()
+                            runCatching { destroy() }
+                            recognizer = null
+                            if (spoken.isNotBlank()) {
+                                showOverlay("thinking", spoken)
+                                handleSpokenCommand(appContext, spoken, playerProvider(), navControllerProvider())
+                            } else {
+                                scheduleOverlayHide(600L, playerProvider())
+                            }
+                            handler.postDelayed({
+                                resumeVoskAfterCloud(appContext, packId, playerProvider, navControllerProvider, extractWake)
+                            }, if (spoken.isNotBlank()) 900L else 250L)
+                        }
+
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                    startListening(buildListenIntent(appContext))
+                }
+            } catch (_: Throwable) {
+                resumeVoskAfterCloud(appContext, packId, playerProvider, navControllerProvider, extractWake)
+            }
+        }, 500L)
     }
 
     private fun startAndroidSpeechFallback(

@@ -576,8 +576,12 @@ fun AiAssistantScreen(navController: NavController) {
 
     fun launchVoiceInput() {
         duckMusic()
+        val langTag = GlobalWakeWordController.resolveSpeechLocale(context)
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Say \"play Starboy\" or ask OpenTune AI...")
         }
         runCatching { voiceLauncher.launch(intent) }
