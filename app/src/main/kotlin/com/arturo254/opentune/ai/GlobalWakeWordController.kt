@@ -6,8 +6,11 @@
 
 package com.arturo254.opentune.ai
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -152,19 +155,31 @@ object GlobalWakeWordController {
     }
 
     fun start(appContext: Context, playerProvider: () -> Player?, navControllerProvider: () -> NavController?) {
+        val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val curCfg = OpenTuneAiService.loadConfig(appContext)
+        if (!granted) {
+            if (curCfg.wakeWordEnabled) {
+                OpenTuneAiService.saveConfig(appContext, curCfg.copy(wakeWordEnabled = false))
+            }
+            running = false
+            isEnabled.value = false
+            statusText.value = "Microphone permission required for Wake Word."
+            return
+        }
         if (!curCfg.wakeWordEnabled) {
             OpenTuneAiService.saveConfig(appContext, curCfg.copy(wakeWordEnabled = true))
         }
         if (running) return
         running = true
         isEnabled.value = true
-        MicDeviceManager.applyPreferredMic(appContext, curCfg.preferredMicId)
+        runCatching { MicDeviceManager.applyPreferredMic(appContext, curCfg.preferredMicId) }
         statusText.value = "Listening (${MicDeviceManager.activeMicLabel.value}) — say \"${curCfg.wakePhrase}\""
 
         if (tts == null) {
-            tts = TextToSpeech(appContext) { st ->
-                if (st == TextToSpeech.SUCCESS) tts?.language = Locale.US
+            runCatching {
+                tts = TextToSpeech(appContext) { st ->
+                    if (st == TextToSpeech.SUCCESS) runCatching { tts?.language = Locale.US }
+                }
             }
         }
 
@@ -428,8 +443,8 @@ object GlobalWakeWordController {
                             }
                         }
                     }
-                } catch (e: Exception) {
-                    statusText.value = "Offline speech error: ${e.message ?: "unknown"}"
+                } catch (t: Throwable) {
+                    statusText.value = "Offline speech error: ${t.message ?: "unknown"}"
                 } finally {
                     runCatching { audioRecord.stop() }
                     runCatching { audioRecord.release() }
@@ -439,8 +454,8 @@ object GlobalWakeWordController {
             voskAudioThread = loopThread
             loopThread.start()
             true
-        } catch (e: Exception) {
-            statusText.value = "Vosk load error: ${e.message ?: "falling back"}"
+        } catch (t: Throwable) {
+            statusText.value = "Vosk load error: ${t.message ?: "falling back"}"
             false
         }
     }
@@ -451,6 +466,14 @@ object GlobalWakeWordController {
         navControllerProvider: () -> NavController?,
         extractAfterWakePhrase: (String, String) -> String?,
     ) {
+        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            running = false
+            isEnabled.value = false
+            val cfg = OpenTuneAiService.loadConfig(appContext)
+            if (cfg.wakeWordEnabled) OpenTuneAiService.saveConfig(appContext, cfg.copy(wakeWordEnabled = false))
+            statusText.value = "Speech recognizer unavailable — download an In-App Offline Voice Model in AI Settings."
+            return
+        }
         activeEngine.value = "android-stt"
 
         var consecutiveErrors = 0
@@ -576,10 +599,10 @@ object GlobalWakeWordController {
                     })
                     runCatching { startListening(buildListenIntent(appContext)) }
                 }
-            } catch (e: Exception) {
+            } catch (t: Throwable) {
                 running = false
                 isEnabled.value = false
-                statusText.value = "Speech recognizer unavailable: ${e.message ?: "install Google Speech Services"}"
+                statusText.value = "Speech recognizer unavailable: ${t.message ?: "install Google Speech Services"}"
             }
         }
 
@@ -615,7 +638,10 @@ object GlobalWakeWordController {
 
     fun stop(player: Player? = null, context: Context? = null) {
         if (context != null) {
-            val cfg = OpenTuneAiService.loadConfig(context)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return@withContext Result.failure(IllegalStateException("Allow Microphone permission first."))
+        }
+        val cfg = OpenTuneAiService.loadConfig(context)
             if (cfg.wakeWordEnabled) {
                 OpenTuneAiService.saveConfig(context, cfg.copy(wakeWordEnabled = false))
             }
@@ -666,6 +692,9 @@ object GlobalWakeWordController {
     }
 
     suspend fun enrollWakeSample(context: Context, durationMs: Long = 3500L): Result<String> = withContext(Dispatchers.IO) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return@withContext Result.failure(IllegalStateException("Allow Microphone permission first."))
+        }
         val cfg = OpenTuneAiService.loadConfig(context)
         val packId = OfflineSpeechModelManager.getBestInstalledPackId(context, cfg.speechLanguage)
             ?: return@withContext Result.failure(IllegalStateException("Download an In-App Offline Voice Model below first."))
@@ -744,6 +773,8 @@ object GlobalWakeWordController {
             }
             if (heard.isBlank()) Result.failure(IllegalStateException("Didn't hear clear speech. Speak your wake phrase closer to mic."))
             else Result.success(heard.lowercase())
+        } catch (t: Throwable) {
+            Result.failure(IllegalStateException(t.message ?: "Voice recognition engine unavailable on this device."))
         } finally {
             if (wasRunning) {
                 withContext(Dispatchers.Main) {
@@ -909,7 +940,10 @@ object GlobalWakeWordController {
         }
 
         scope.launch {
-            val cfg = OpenTuneAiService.loadConfig(context)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return@withContext Result.failure(IllegalStateException("Allow Microphone permission first."))
+        }
+        val cfg = OpenTuneAiService.loadConfig(context)
             val title = player?.currentMediaItem?.mediaMetadata?.title?.toString()
             val artist = player?.currentMediaItem?.mediaMetadata?.artist?.toString()
             OpenTuneAiService.chat(cfg, listOf(AiChatMessage("user", raw)), title, artist)

@@ -1231,6 +1231,12 @@ private fun AiSettingsDialog(
                             OutlinedButton(
                                 enabled = !isEnrollingWake,
                                 onClick = {
+                                    val hasMic = ContextCompat.checkSelfPermission(enrollCtx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                    if (!hasMic) {
+                                        enrollStatus = "Please grant Microphone permission first, then tap Record Voice again."
+                                        recordAudioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        return@OutlinedButton
+                                    }
                                     isEnrollingWake = true
                                     enrollStatus = "Listening for 3.5s — say \"$wakePhrase\"..."
                                     scope.launch {

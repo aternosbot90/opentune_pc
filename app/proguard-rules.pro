@@ -72,6 +72,16 @@
 -keep class jdk.dynalink.** { *; }
 -dontwarn jdk.dynalink.**
 
+## Vosk & JNA (keep native bindings intact in release builds)
+-keep class org.vosk.** { *; }
+-dontwarn org.vosk.**
+-keep class com.sun.jna.** { *; }
+-keepclassmembers class com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.Structure { *; }
+-keepclassmembers class * implements com.sun.jna.Callback { *; }
+-dontwarn com.sun.jna.**
+-dontwarn java.awt.**
+
 ## Logging (does not affect Timber)
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);
