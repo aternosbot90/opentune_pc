@@ -638,10 +638,7 @@ object GlobalWakeWordController {
 
     fun stop(player: Player? = null, context: Context? = null) {
         if (context != null) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            return@withContext Result.failure(IllegalStateException("Allow Microphone permission first."))
-        }
-        val cfg = OpenTuneAiService.loadConfig(context)
+            val cfg = OpenTuneAiService.loadConfig(context)
             if (cfg.wakeWordEnabled) {
                 OpenTuneAiService.saveConfig(context, cfg.copy(wakeWordEnabled = false))
             }
@@ -940,10 +937,7 @@ object GlobalWakeWordController {
         }
 
         scope.launch {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            return@withContext Result.failure(IllegalStateException("Allow Microphone permission first."))
-        }
-        val cfg = OpenTuneAiService.loadConfig(context)
+            val cfg = OpenTuneAiService.loadConfig(context)
             val title = player?.currentMediaItem?.mediaMetadata?.title?.toString()
             val artist = player?.currentMediaItem?.mediaMetadata?.artist?.toString()
             OpenTuneAiService.chat(cfg, listOf(AiChatMessage("user", raw)), title, artist)

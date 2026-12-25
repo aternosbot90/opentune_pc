@@ -1213,6 +1213,15 @@ private fun AiSettingsDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val enrollCtx = androidx.compose.ui.platform.LocalContext.current
+                val enrollPermLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    enrollStatus = if (granted) {
+                        "Microphone permission granted — tap Record Voice now."
+                    } else {
+                        "Microphone permission is required to record your voice."
+                    }
+                }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
@@ -1234,7 +1243,7 @@ private fun AiSettingsDialog(
                                     val hasMic = ContextCompat.checkSelfPermission(enrollCtx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                                     if (!hasMic) {
                                         enrollStatus = "Please grant Microphone permission first, then tap Record Voice again."
-                                        recordAudioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        enrollPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                         return@OutlinedButton
                                     }
                                     isEnrollingWake = true
