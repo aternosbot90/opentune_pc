@@ -139,11 +139,22 @@ object GlobalWakeWordController {
         return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    private fun resolveSpeechLocale(appContext: Context): String {
+        return when (OpenTuneAiService.loadConfig(appContext).speechLanguage) {
+            "hi" -> "hi-IN"
+            "en" -> "en-US"
+            "en-in", "auto" -> "en-IN"
+            else -> Locale.getDefault().toLanguageTag()
+        }
+    }
+
     private fun buildListenIntent(appContext: Context): Intent {
         val online = isDeviceOnline(appContext)
+        val langTag = resolveSpeechLocale(appContext)
         return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
@@ -296,11 +307,11 @@ object GlobalWakeWordController {
 
             val sampleRate = 16000
             val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val bufBytes = maxOf(minBuf * 2, 4096)
+            val bufBytes = maxOf(minBuf * 2, 8192)
 
-            // Prefer VOICE_COMMUNICATION for hardware helmet/earbud noise suppression & Bluetooth mic routing
+            // Prefer VOICE_RECOGNITION for clean, flat-response ASR audio (avoid VoIP VOICE_COMMUNICATION distortion)
             var ar: AudioRecord? = null
-            for (src in intArrayOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)) {
+            for (src in intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_COMMUNICATION)) {
                 val cand = runCatching {
                     AudioRecord(src, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes)
                 }.getOrNull()
@@ -315,7 +326,7 @@ object GlobalWakeWordController {
                 return false
             }
 
-            // Prefer Bluetooth / wired headset mic when connected (e.g. helmet earbuds)
+            // Prefer Bluetooth / wired headset mic when connected
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 runCatching {
                     val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -328,25 +339,9 @@ object GlobalWakeWordController {
                 }
             }
 
-            val sessionId = audioRecord.audioSessionId
-            runCatching {
-                if (NoiseSuppressor.isAvailable()) voskNoiseSuppressor = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
-            }
-            runCatching {
-                if (AutomaticGainControl.isAvailable()) voskAgc = AutomaticGainControl.create(sessionId)?.apply { enabled = true }
-            }
-            runCatching {
-                if (AcousticEchoCanceler.isAvailable()) voskAec = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
-            }
-
             val loopThread = Thread({
-                val frameBytes = 1024 // 32ms @ 16kHz 16-bit mono for ultra-low-latency wake detection
+                val frameBytes = 4096 // 128ms @ 16kHz 16-bit mono — standard raw PCM frame for accurate Vosk recognition
                 val raw = ByteArray(frameBytes)
-                val filtered = ByteArray(frameBytes)
-                var prevIn = 0f
-                var prevOut = 0f
-                val hpAlpha = 0.935f // ~165 Hz high-pass to cut helmet wind & road rumble
-                var adaptiveGain = 2.4f
                 var lastWakePartialMs = 0L
                 val cachedWakePhrase = OpenTuneAiService.loadConfig(appContext).wakePhrase
 
@@ -386,39 +381,17 @@ object GlobalWakeWordController {
                         if (n <= 1) continue
                         val samples = n / 2
 
-                        // 1st-pass high-pass wind filter + RMS measurement
                         var sumSq = 0.0
-                        val tmp = FloatArray(samples)
                         for (i in 0 until samples) {
                             val lo = raw[i * 2].toInt() and 0xFF
                             val hi = raw[i * 2 + 1].toInt()
                             val x = ((hi shl 8) or lo).toShort().toFloat()
-                            val y = hpAlpha * (prevOut + x - prevIn)
-                            prevIn = x
-                            prevOut = y
-                            tmp[i] = y
-                            sumSq += (y * y).toDouble()
+                            sumSq += (x * x).toDouble()
                         }
                         val rms = kotlin.math.sqrt(sumSq / samples.coerceAtLeast(1)).toFloat()
-                        // High-sensitivity AGC for low/whisper & helmet/earbud mics (target RMS ~4200, gain 1.2x..6.5x)
-                        val targetGain = if (rms > 25f) (4200f / rms).coerceIn(1.2f, 6.5f) else 4.5f
-                        adaptiveGain = adaptiveGain * 0.78f + targetGain * 0.22f
-                        rmsLevel.value = (rms * adaptiveGain / 6000f).coerceIn(0f, 1f)
+                        rmsLevel.value = (rms / 3500f).coerceIn(0f, 1f)
 
-                        // 3-tap de-shatter smoothing + soft-knee limiter for noisy/choppy mics
-                        for (i in 0 until samples) {
-                            val sPrev = if (i > 0) tmp[i - 1] else tmp[0]
-                            val sNext = if (i + 1 < samples) tmp[i + 1] else tmp[samples - 1]
-                            val smoothed = 0.18f * sPrev + 0.64f * tmp[i] + 0.18f * sNext
-                            var v = smoothed * adaptiveGain
-                            if (v > 24000f) v = 24000f + (v - 24000f) * 0.25f
-                            else if (v < -24000f) v = -24000f + (v + 24000f) * 0.25f
-                            val boosted = v.toInt().coerceIn(-32768, 32767)
-                            filtered[i * 2] = (boosted and 0xFF).toByte()
-                            filtered[i * 2 + 1] = ((boosted shr 8) and 0xFF).toByte()
-                        }
-
-                        if (rec.acceptWaveForm(filtered, samples * 2)) {
+                        if (rec.acceptWaveForm(raw, samples * 2)) {
                             val spoken = runCatching { JSONObject(rec.result).optString("text") }.getOrNull().orEmpty()
                             handleFinalUtterance(spoken)
                         } else if (overlayPhase.value != "thinking" && overlayPhase.value != "reply") {
@@ -709,9 +682,9 @@ object GlobalWakeWordController {
             val rec = Recognizer(model, 16000.0f)
             val sampleRate = 16000
             val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val bufBytes = maxOf(minBuf * 2, 4096)
+            val bufBytes = maxOf(minBuf * 2, 8192)
             var ar: AudioRecord? = null
-            for (src in intArrayOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)) {
+            for (src in intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_COMMUNICATION)) {
                 val cand = runCatching { AudioRecord(src, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes) }.getOrNull()
                 if (cand?.state == AudioRecord.STATE_INITIALIZED) { ar = cand; break }
                 runCatching { cand?.release() }
@@ -720,12 +693,9 @@ object GlobalWakeWordController {
                 rec.close()
                 return@withContext Result.failure(IllegalStateException("Microphone permission or audio device unavailable."))
             }
-            val raw = ByteArray(1024)
-            val filtered = ByteArray(1024)
-            var prevIn = 0f
-            var prevOut = 0f
-            var adaptiveGain = 3.2f
-            var heard = ""
+            val raw = ByteArray(4096)
+            val segments = mutableListOf<String>()
+            var lastPartial = ""
             try {
                 audioRecord.startRecording()
                 val endAt = System.currentTimeMillis() + durationMs
@@ -733,41 +703,22 @@ object GlobalWakeWordController {
                     val n = audioRecord.read(raw, 0, raw.size)
                     if (n <= 1) continue
                     val samples = n / 2
-                    var sumSq = 0.0
-                    val tmp = FloatArray(samples)
-                    for (i in 0 until samples) {
-                        val x = (((raw[i * 2 + 1].toInt()) shl 8) or (raw[i * 2].toInt() and 0xFF)).toShort().toFloat()
-                        val y = 0.935f * (prevOut + x - prevIn)
-                        prevIn = x; prevOut = y; tmp[i] = y
-                        sumSq += (y * y).toDouble()
-                    }
-                    val rms = kotlin.math.sqrt(sumSq / samples.coerceAtLeast(1)).toFloat()
-                    val targetGain = if (rms > 25f) (4200f / rms).coerceIn(1.2f, 6.5f) else 4.5f
-                    adaptiveGain = adaptiveGain * 0.78f + targetGain * 0.22f
-                    for (i in 0 until samples) {
-                        val sPrev = if (i > 0) tmp[i - 1] else tmp[0]
-                        val sNext = if (i + 1 < samples) tmp[i + 1] else tmp[samples - 1]
-                        val v = (0.18f * sPrev + 0.64f * tmp[i] + 0.18f * sNext) * adaptiveGain
-                        val b = v.toInt().coerceIn(-32768, 32767)
-                        filtered[i * 2] = (b and 0xFF).toByte()
-                        filtered[i * 2 + 1] = ((b shr 8) and 0xFF).toByte()
-                    }
-                    if (rec.acceptWaveForm(filtered, samples * 2)) {
+                    if (rec.acceptWaveForm(raw, samples * 2)) {
                         val txt = runCatching { JSONObject(rec.result).optString("text") }.getOrNull().orEmpty().trim()
-                        if (txt.isNotBlank()) { heard = txt; break }
+                        if (txt.isNotBlank()) segments.add(txt)
                     } else {
                         val part = runCatching { JSONObject(rec.partialResult).optString("partial") }.getOrNull().orEmpty().trim()
-                        if (part.isNotBlank()) heard = part
+                        if (part.isNotBlank()) lastPartial = part
                     }
                 }
-                if (heard.isBlank()) {
-                    heard = runCatching { JSONObject(rec.finalResult).optString("text") }.getOrNull().orEmpty().trim()
-                }
+                val finalTxt = runCatching { JSONObject(rec.finalResult).optString("text") }.getOrNull().orEmpty().trim()
+                if (finalTxt.isNotBlank()) segments.add(finalTxt)
             } finally {
                 runCatching { audioRecord.stop() }
                 runCatching { audioRecord.release() }
                 runCatching { rec.close() }
             }
+            val heard = (segments.joinToString(" ").trim().ifBlank { lastPartial }).trim()
             if (heard.isBlank()) Result.failure(IllegalStateException("Didn't hear clear speech. Speak your wake phrase closer to mic."))
             else Result.success(heard.lowercase())
         } catch (t: Throwable) {
