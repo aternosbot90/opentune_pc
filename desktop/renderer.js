@@ -3000,7 +3000,7 @@ let lastLyricsSearchItems = [];
 function renderLyricsProviderChips(items) {
   const chipsWrap = document.getElementById('lyrics-provider-chips');
   if (!chipsWrap) return;
-  const knownProviders = ['All', 'Musixmatch', 'SimpMusic', 'LRCLIB', 'BetterLyrics', 'KuGou', 'NetEase', 'YouTube Music', 'Lyrics.ovh'];
+  const knownProviders = ['All', 'LRCLIB', 'BetterLyrics', 'KuGou', 'NetEase', 'YouTube Music', 'Lyrics.ovh'];
   const counts = { All: items.length };
   items.forEach(it => {
     const p = it.provider || 'LRCLIB';
@@ -3094,7 +3094,7 @@ async function executeLyricsSearch(query) {
   if (lyricsSearchStatus) {
     lyricsSearchStatus.style.display = 'block';
     lyricsSearchStatus.style.whiteSpace = 'normal';
-    lyricsSearchStatus.innerHTML = '<span class="spinner" style="width:14px;height:14px;display:inline-block;margin-right:6px;vertical-align:middle;"></span> Searching Musixmatch, SimpMusic, LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music &amp; Lyrics.ovh...';
+    lyricsSearchStatus.innerHTML = '<span class="spinner" style="width:14px;height:14px;display:inline-block;margin-right:6px;vertical-align:middle;"></span> Searching LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music &amp; Lyrics.ovh...';
   }
   if (lyricsSearchResultsList) lyricsSearchResultsList.innerHTML = '';
 

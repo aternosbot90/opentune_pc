@@ -516,59 +516,102 @@ async function fetchLyricsOvh(trackName, artistName, rawQuery = '') {
   }
 }
 
-async function fetchYouTubeMusicLyrics(videoId, trackName = '', artistName = '') {
-  if (!lyricsInnertubeProvider || !videoId) return [];
-  const results = [];
-  try {
-    const yt = await Promise.race([
-      lyricsInnertubeProvider(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
-    ]);
-    if (!yt) return [];
+function formatLrcTag(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = (s % 60).toFixed(2).padStart(5, '0');
+  return `[${mm}:${ss}]`;
+}
 
-    // 1. Try YouTube Music lyrics (timed_lyrics or plain description)
-    let plainFromYtm = '';
-    if (yt?.music?.getLyrics) {
-      const lyr = await Promise.race([
-        yt.music.getLyrics(videoId),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4500))
-      ]).catch(() => null);
-      const timedArr = Array.isArray(lyr?.timed_lyrics) ? lyr.timed_lyrics
-        : (Array.isArray(lyr?.lines) ? lyr.lines : []);
-      if (timedArr.length > 0) {
-        const lrcLines = [];
-        for (const row of timedArr) {
-          const ms = Number(row?.cue_range?.start_time_milliseconds ?? row?.start_time_ms ?? row?.startMs ?? row?.time_ms);
-          const txt = String(row?.lyric_line || row?.text || '').trim();
-          if (Number.isFinite(ms) && txt) {
-            lrcLines.push(`${formatLrcTag(ms / 1000)} ${txt}`);
+async function fetchYouTubeMusicLyrics(videoId, trackName = '', artistName = '') {
+  if (!videoId) return [];
+  const results = [];
+  const ytmHeaders = {
+    'Content-Type': 'application/json',
+    'User-Agent': 'com.google.android.apps.youtube.music/7.16.53 (Linux; U; Android 14) gzip'
+  };
+  const ytmContext = {
+    client: { clientName: 'ANDROID_MUSIC', clientVersion: '7.16.53', androidSdkVersion: 34, hl: 'en', gl: 'IN' }
+  };
+
+  try {
+    // 1. Fetch Lyrics tab browseId via ANDROID_MUSIC 7.16.53 /next -> /browse for real timedLyricsData
+    const nextRes = await fetch('https://music.youtube.com/youtubei/v1/next?prettyPrint=false', {
+      method: 'POST',
+      headers: ytmHeaders,
+      body: JSON.stringify({ videoId, context: ytmContext }),
+      signal: AbortSignal.timeout(4500)
+    });
+    if (nextRes.ok) {
+      const nextJson = await nextRes.json().catch(() => null);
+      const tabs = nextJson?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs || [];
+      const browseId = tabs.find(t => t?.tabRenderer?.title === 'Lyrics')?.tabRenderer?.endpoint?.browseEndpoint?.browseId || '';
+      if (browseId) {
+        const bRes = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+          method: 'POST',
+          headers: ytmHeaders,
+          body: JSON.stringify({ browseId, context: ytmContext }),
+          signal: AbortSignal.timeout(4500)
+        });
+        if (bRes.ok) {
+          const bJson = await bRes.json().catch(() => null);
+          const timed = bJson?.contents?.elementRenderer?.newElement?.type?.componentType?.model?.timedLyricsModel?.lyricsData?.timedLyricsData;
+          if (Array.isArray(timed) && timed.length > 0) {
+            const lrcLines = [];
+            for (const row of timed) {
+              const ms = Number(row?.cueRange?.startTimeMilliseconds);
+              const txt = String(row?.lyricLine || '').trim();
+              if (Number.isFinite(ms) && txt) {
+                lrcLines.push(`${formatLrcTag(ms / 1000)} ${txt}`);
+              }
+            }
+            if (lrcLines.length > 0) {
+              const syncedStr = lrcLines.join('\n');
+              results.push({
+                id: `ytmusic-synced:${videoId}`,
+                provider: 'YouTube Music',
+                trackName: trackName || 'YouTube Music Track',
+                artistName: artistName || 'YouTube Music',
+                albumName: 'YouTube Music Synced',
+                duration: 0,
+                hasSynced: true,
+                syncedLyrics: syncedStr,
+                plainLyrics: stripLrcTimestamps(syncedStr)
+              });
+            }
+          }
+          if (results.length === 0) {
+            const descRuns = bJson?.contents?.sectionListRenderer?.contents?.[0]?.musicDescriptionShelfRenderer?.description?.runs;
+            const plain = Array.isArray(descRuns) ? descRuns.map(r => r?.text || '').join('').trim() : '';
+            if (plain) {
+              results.push({
+                id: `ytmusic:${videoId}`,
+                provider: 'YouTube Music',
+                trackName: trackName || 'YouTube Music Track',
+                artistName: artistName || 'YouTube Music',
+                albumName: 'YouTube Music',
+                duration: 0,
+                hasSynced: false,
+                syncedLyrics: '',
+                plainLyrics: plain
+              });
+            }
           }
         }
-        if (lrcLines.length > 0) {
-          const syncedStr = lrcLines.join('\n');
-          results.push({
-            id: `ytmusic-synced:${videoId}`,
-            provider: 'YouTube Music',
-            trackName: trackName || 'YouTube Music Track',
-            artistName: artistName || 'YouTube Music',
-            albumName: lyr?.footer?.text || 'YouTube Music Synced',
-            duration: 0,
-            hasSynced: true,
-            syncedLyrics: syncedStr,
-            plainLyrics: stripLrcTimestamps(syncedStr)
-          });
-        }
       }
-      plainFromYtm = String(lyr?.description?.text || lyr?.text || '').trim();
     }
 
-    // 2. Try YouTube timed captions / subtitles (json3) for synced timestamps if not already synced
-    if (results.length === 0 && typeof yt.getInfo === 'function') {
-      try {
+    // 2. Fallback: YouTube timed captions (json3) via Innertube if not already synced
+    if (results.length === 0 && lyricsInnertubeProvider) {
+      const yt = await Promise.race([
+        lyricsInnertubeProvider(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
+      ]).catch(() => null);
+      if (yt && typeof yt.getInfo === 'function') {
         const info = await Promise.race([
           yt.getInfo(videoId),
           new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000))
-        ]);
+        ]).catch(() => null);
         const tracks = info?.captions?.caption_tracks || [];
         const picked = tracks.find(t => t?.base_url && !String(t.vss_id || '').startsWith('a.'))
           || tracks.find(t => t?.base_url);
@@ -587,7 +630,7 @@ async function fetchYouTubeMusicLyrics(videoId, trackName = '', artistName = '')
             }
             if (lrcLines.length >= 4) {
               const syncedStr = lrcLines.join('\n');
-              results.push({
+              results.unshift({
                 id: `ytmusic-sub:${videoId}`,
                 provider: 'YouTube Music',
                 trackName: trackName || 'YouTube Music Track',
@@ -601,21 +644,7 @@ async function fetchYouTubeMusicLyrics(videoId, trackName = '', artistName = '')
             }
           }
         }
-      } catch (_) {}
-    }
-
-    if (results.length === 0 && plainFromYtm) {
-      results.push({
-        id: `ytmusic:${videoId}`,
-        provider: 'YouTube Music',
-        trackName: trackName || 'YouTube Music Track',
-        artistName: artistName || 'YouTube Music',
-        albumName: 'YouTube Music',
-        duration: 0,
-        hasSynced: false,
-        syncedLyrics: '',
-        plainLyrics: plainFromYtm
-      });
+      }
     }
     return results;
   } catch (_) {
@@ -731,15 +760,13 @@ async function getLyrics(trackName, artistName, durationSec, videoId = '') {
     console.warn('LRCLIB lyrics fetch warning:', err.message);
   }
 
-  // 2. Fallback across Musixmatch, BetterLyrics (Apple TTML), SimpMusic, KuGou, NetEase, YouTube Music, and Lyrics.ovh
+  // 2. Fallback across BetterLyrics (Apple TTML), KuGou, NetEase, YouTube Music (Synced), and Lyrics.ovh
   try {
     const providerSettled = await Promise.allSettled([
-      fetchMusixmatchLyrics(cleanTrack, cleanArtist, durationSec),
       fetchBetterLyrics(cleanTrack, cleanArtist),
-      videoId ? fetchSimpMusicLyrics(videoId) : Promise.resolve([]),
+      videoId ? fetchYouTubeMusicLyrics(videoId, cleanTrack, cleanArtist) : Promise.resolve([]),
       fetchKuGouLyrics(`${cleanTrack} ${cleanArtist}`, cleanTrack, cleanArtist),
       fetchNetEaseLyrics(`${cleanTrack} ${cleanArtist}`, cleanTrack, cleanArtist),
-      videoId ? fetchYouTubeMusicLyrics(videoId, cleanTrack, cleanArtist) : Promise.resolve([]),
       fetchLyricsOvh(cleanTrack, cleanArtist)
     ]);
 
@@ -804,12 +831,10 @@ async function searchLyrics(payload) {
 
   const settled = await Promise.allSettled([
     withTimeout(lrclibSearch(), 6000, []),
-    withTimeout(fetchMusixmatchLyrics(effectiveTrack, effectiveArtist), 6500, []),
     withTimeout(fetchBetterLyrics(effectiveTrack, effectiveArtist, query), 6500, []),
-    videoId ? withTimeout(fetchSimpMusicLyrics(videoId), 5000, []) : Promise.resolve([]),
+    videoId ? withTimeout(fetchYouTubeMusicLyrics(videoId, effectiveTrack, effectiveArtist), 6000, []) : Promise.resolve([]),
     withTimeout(fetchKuGouLyrics(query, effectiveTrack, effectiveArtist), 6500, []),
     withTimeout(fetchNetEaseLyrics(query, effectiveTrack, effectiveArtist), 6000, []),
-    videoId ? withTimeout(fetchYouTubeMusicLyrics(videoId, effectiveTrack, effectiveArtist), 5500, []) : Promise.resolve([]),
     withTimeout(fetchLyricsOvh(effectiveTrack, effectiveArtist, query), 6500, [])
   ]);
 

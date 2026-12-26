@@ -361,9 +361,65 @@ module.exports = async (req, res) => {
 
   if (!title) return res.status(400).json({ ok: false, error: 'Missing title', lines: [], plainLyrics: '' });
 
+async function tryYouTubeMusic(videoId) {
+  const vid = String(videoId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) return null;
+  const headers = {
+    'Content-Type': 'application/json',
+    'User-Agent': 'com.google.android.apps.youtube.music/7.16.53 (Linux; U; Android 14) gzip',
+  };
+  const context = {
+    client: { clientName: 'ANDROID_MUSIC', clientVersion: '7.16.53', androidSdkVersion: 34, hl: 'en', gl: 'IN' },
+  };
+  try {
+    const nextRes = await fetch('https://music.youtube.com/youtubei/v1/next?prettyPrint=false', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ videoId: vid, context }),
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!nextRes.ok) return null;
+    const nextJson = await nextRes.json().catch(() => null);
+    const tabs = nextJson?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs || [];
+    const browseId = tabs.find((t) => t?.tabRenderer?.title === 'Lyrics')?.tabRenderer?.endpoint?.browseEndpoint?.browseId || '';
+    if (!browseId) return null;
+    const bRes = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ browseId, context }),
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!bRes.ok) return null;
+    const bJson = await bRes.json().catch(() => null);
+    const timed = bJson?.contents?.elementRenderer?.newElement?.type?.componentType?.model?.timedLyricsModel?.lyricsData?.timedLyricsData;
+    if (Array.isArray(timed) && timed.length > 0) {
+      const lrcRows = [];
+      for (const row of timed) {
+        const ms = Number(row?.cueRange?.startTimeMilliseconds);
+        const txt = String(row?.lyricLine || '').trim();
+        if (Number.isFinite(ms) && txt) {
+          const sec = ms / 1000;
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = (sec % 60).toFixed(2).padStart(5, '0');
+          lrcRows.push(`[${mm}:${ss}] ${txt}`);
+        }
+      }
+      if (lrcRows.length > 0) {
+        const raw = lrcRows.join('\n');
+        const lines = parseLrc(raw);
+        const plain = lines.map((l) => l.text).join('\n');
+        return { provider: 'YouTube Music', syncedLyrics: raw, plainLyrics: plain, lines };
+      }
+    }
+    const descRuns = bJson?.contents?.sectionListRenderer?.contents?.[0]?.musicDescriptionShelfRenderer?.description?.runs;
+    const plain = Array.isArray(descRuns) ? descRuns.map((r) => r?.text || '').join('').trim() : '';
+    if (plain) return { provider: 'YouTube Music', syncedLyrics: '', plainLyrics: plain, lines: [] };
+  } catch {}
+  return null;
+}
+
   const runners = {
-    musixmatch: () => tryMusixmatch(title, artist, duration),
-    simpmusic: () => trySimpMusic(videoId, duration),
+    ytmusic: () => tryYouTubeMusic(videoId),
     betterlyrics: () => tryBetterLyrics(title, artist),
     lrclib: () => tryLrcLib(title, artist, duration),
     netease: () => tryNetEase(title, artist),
@@ -372,9 +428,8 @@ module.exports = async (req, res) => {
   };
 
   if (allMode) {
-    const [mxm, simp, better, lrcGet, lrcList, netease, kugou, ovh] = await Promise.allSettled([
-      tryMusixmatch(title, artist, duration),
-      trySimpMusic(videoId, duration),
+    const [ytm, better, lrcGet, lrcList, netease, kugou, ovh] = await Promise.allSettled([
+      tryYouTubeMusic(videoId),
       tryBetterLyrics(title, artist),
       tryLrcLib(title, artist, duration),
       tryLrcLibSearchAll(title, artist),
@@ -383,7 +438,7 @@ module.exports = async (req, res) => {
       tryLyricsOvh(title, artist),
     ]);
     const rawList = [];
-    for (const s of [mxm, simp, better, lrcGet]) {
+    for (const s of [ytm, better, lrcGet]) {
       if (s.status === 'fulfilled' && s.value) {
         rawList.push({ title, artist, duration, ...s.value });
       }
@@ -419,7 +474,7 @@ module.exports = async (req, res) => {
   }
 
   // Parallel race: prefer synced results in priority order
-  const priority = ['musixmatch', 'simpmusic', 'betterlyrics', 'lrclib', 'netease', 'kugou', 'lyricsovh'];
+  const priority = ['ytmusic', 'betterlyrics', 'lrclib', 'netease', 'kugou', 'lyricsovh'];
   const settled = await Promise.allSettled(priority.map((k) => runners[k]()));
   const results = settled.map((s) => (s.status === 'fulfilled' ? s.value : null)).filter(Boolean);
   const synced = results.find((r) => r.lines && r.lines.length > 0);

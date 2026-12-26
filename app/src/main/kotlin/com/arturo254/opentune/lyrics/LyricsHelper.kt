@@ -40,7 +40,7 @@ constructor(
 ) {
     private val baseProviders =
         listOf(
-            MusixmatchLyricsProvider,
+            YouTubeLyricsProvider,
             SimpMusicLyricsProvider,
             BetterLyricsProvider,
             LrcLibLyricsProvider,
@@ -48,7 +48,6 @@ constructor(
             NetEaseLyricsProvider,
             LyricsOvhProvider,
             YouTubeSubtitleLyricsProvider,
-            YouTubeLyricsProvider,
         )
 
     private val cache = LruCache<String, List<LyricsResult>>(MAX_CACHE_SIZE)
