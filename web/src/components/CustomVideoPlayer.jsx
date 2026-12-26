@@ -194,7 +194,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           onEmbedFallback?.();
         }
       }
-    }, 3000);
+    }, 6000);
     return () => {
       clearTimeout(timer);
       v.removeEventListener('playing', markStarted);
@@ -217,7 +217,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
   useEffect(() => {
     if (isDirect || !videoId) return;
     setBuffering(false);
-    setMuted(true);
+    setMuted(false);
 
     const onMessage = (e) => {
       if (!String(e.origin || '').includes('youtube.com')) return;
@@ -292,9 +292,23 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     onTimeUpdate?.(sec);
   };
 
+  const setQuality = (val) => {
+    if (isDirect && qualities.length > 0) {
+      const h = Number(val);
+      const found = qualities.find((q) => q.height === h) || qualities[0];
+      if (found) handleQualityChange(found);
+    } else {
+      const map = { 1080: 'hd1080', 720: 'hd720', 480: 'large', 360: 'medium', 240: 'small' };
+      const qCode = map[Number(val)] || String(val || 'hd720');
+      setYtQuality(qCode);
+      sendYtCmd('setPlaybackQuality', [qCode]);
+    }
+  };
+
   useImperativeHandle(ref, () => ({
     togglePlay,
     seekTo,
+    setQuality,
   }));
 
   const handleSpeedChange = (nextSpeed) => {
@@ -408,7 +422,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         <iframe
           ref={ytIframeRef}
           title="Official Music Video"
-          src={`https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}${embedStartSec >= 3 ? `&start=${embedStartSec}` : ''}`}
+          src={`https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=0&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : '')}${embedStartSec >= 3 ? `&start=${embedStartSec}` : ''}`}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
@@ -416,6 +430,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
             setBuffering(false);
             setPlaying(true);
             onPlayingChange?.(true);
+            sendYtCmd('unMute');
             sendYtCmd('playVideo');
           }}
         />
@@ -576,16 +591,6 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {muted && !isDirect && (
-              <button
-                type="button"
-                onClick={toggleMute}
-                className="pill-btn compact-pill active"
-                style={{ fontSize: '0.72rem', padding: '3px 10px' }}
-              >
-                Tap to Unmute
-              </button>
-            )}
             <button
               type="button"
               onClick={toggleMute}

@@ -943,13 +943,36 @@ export default function FullPlayer() {
                     >
                       <div className="np-overlay-head">
                         <strong>Official Music Video</strong>
-                        <button
-                          type="button"
-                          className="pill-btn compact-pill"
-                          onClick={() => { setPlayerOpen(false); setActiveView('video'); }}
-                        >
-                          <Search size={12} /> Search Videos
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <select
+                            aria-label="Video Quality"
+                            defaultValue="720"
+                            onChange={(e) => customVideoRef.current?.setQuality?.(e.target.value)}
+                            className="pill-btn compact-pill"
+                            style={{ cursor: 'pointer', background: 'rgba(255,255,255,0.1)', color: '#fff', border: '1px solid rgba(255,255,255,0.14)' }}
+                          >
+                            {(Array.isArray(npVideo.stream?.qualities) && npVideo.stream.qualities.length > 0
+                              ? npVideo.stream.qualities
+                              : [
+                                  { height: 1080, label: '1080p' },
+                                  { height: 720, label: '720p' },
+                                  { height: 480, label: '480p' },
+                                  { height: 360, label: '360p' },
+                                ]
+                            ).map((q) => (
+                              <option key={q.height} value={q.height} style={{ background: '#14161c', color: '#fff' }}>
+                                {q.label || `${q.height}p`}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="pill-btn compact-pill"
+                            onClick={() => { setPlayerOpen(false); setActiveView('video'); }}
+                          >
+                            <Search size={12} /> Search Videos
+                          </button>
+                        </div>
                       </div>
                       <div style={{ flex: 1, minHeight: 0, width: '100%', borderRadius: 14, overflow: 'hidden', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {npVideo.loading ? (

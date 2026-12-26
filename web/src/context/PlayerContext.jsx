@@ -818,6 +818,10 @@ function loadSavedPlayback() {
 
   const registerInlineVideo = useCallback((ctrl) => {
     inlineVideoCtrlRef.current = ctrl || null;
+    if (ctrl) {
+      try { audioRef.current?.pause(); } catch {}
+      try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
+    }
   }, []);
 
   const syncInlineVideo = useCallback(({ currentTime: t, duration: d, isPlaying: p }) => {
@@ -2576,11 +2580,11 @@ function loadSavedPlayback() {
         playsInline
         preload="auto"
         onTimeUpdate={(e) => {
-          if (engineRef.current !== 'audio' || document.hidden) return;
+          if (engineRef.current !== 'audio' || document.hidden || inlineVideoCtrlRef.current) return;
           setCurrentTime(e.currentTarget.currentTime || 0);
           if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
         }}
-        onPlay={() => { if (engineRef.current === 'audio') setIsPlaying(true); }}
+        onPlay={() => { if (engineRef.current === 'audio' && !inlineVideoCtrlRef.current) setIsPlaying(true); }}
         onPause={() => { if (engineRef.current === 'audio') setIsPlaying(false); }}
         onEnded={() => {
           if (engineRef.current !== 'audio') return;
