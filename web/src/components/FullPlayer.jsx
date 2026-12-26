@@ -144,6 +144,19 @@ export default function FullPlayer() {
   const [findArtist, setFindArtist] = useState('');
   const [findResults, setFindResults] = useState([]);
   const [findSearching, setFindSearching] = useState(false);
+  const [findProviderFilter, setFindProviderFilter] = useState('All');
+
+  const runFindLyricsSearch = async (titleVal, artistVal) => {
+    const t = String(titleVal || '').trim();
+    if (!t || !currentTrack) return;
+    setFindProviderFilter('All');
+    setFindSearching(true);
+    setFindResults([]);
+    const items = await searchAllLyricsProviders(t, String(artistVal || '').trim(), duration || currentTrack.duration || 0, currentTrack.id || '');
+    setFindResults(items);
+    setFindSearching(false);
+    if (items.length === 0) toast('No lyrics found from any provider');
+  };
   const [editLyricsOpen, setEditLyricsOpen] = useState(false);
   const [editLyricsText, setEditLyricsText] = useState('');
   const [hinglishLoading, setHinglishLoading] = useState(false);
@@ -729,11 +742,18 @@ export default function FullPlayer() {
                             type="button"
                             className={`pill-btn compact-pill ${findLyricsOpen ? 'active' : ''}`}
                             onClick={() => {
-                              setFindLyricsOpen((v) => !v);
+                              const nextOpen = !findLyricsOpen;
+                              setFindLyricsOpen(nextOpen);
                               setEditLyricsOpen(false);
-                              setFindTitle(currentTrack.title || '');
-                              setFindArtist(currentTrack.artist || '');
-                              setFindResults([]);
+                              const t = currentTrack.title || '';
+                              const a = currentTrack.artist || '';
+                              setFindTitle(t);
+                              setFindArtist(a);
+                              if (nextOpen && t.trim()) {
+                                runFindLyricsSearch(t, a);
+                              } else {
+                                setFindResults([]);
+                              }
                             }}
                           >
                             <Search size={12} /> Find
@@ -769,14 +789,7 @@ export default function FullPlayer() {
                           style={{ marginBottom: 10, padding: 10, gap: 8 }}
                           onSubmit={async (e) => {
                             e.preventDefault();
-                            const t = findTitle.trim();
-                            if (!t) return;
-                            setFindSearching(true);
-                            setFindResults([]);
-                            const items = await searchAllLyricsProviders(t, findArtist.trim(), duration || currentTrack.duration || 0, currentTrack.id || '');
-                            setFindResults(items);
-                            setFindSearching(false);
-                            if (items.length === 0) toast('No lyrics found from any provider');
+                            await runFindLyricsSearch(findTitle, findArtist);
                           }}
                         >
                           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -798,9 +811,37 @@ export default function FullPlayer() {
                               {findSearching ? 'Searching...' : 'Search'}
                             </button>
                           </div>
+                          {findSearching && (
+                            <div className="muted" style={{ fontSize: '0.74rem' }}>
+                              Searching YouTube Music, BetterLyrics, LRCLIB, NetEase, KuGou &amp; Lyrics.ovh...
+                            </div>
+                          )}
+                          {!findSearching && (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {['All', 'YouTube Music', 'BetterLyrics', 'LRCLIB', 'NetEase', 'KuGou', 'Lyrics.ovh'].map((prov) => {
+                                const cnt = prov === 'All'
+                                  ? findResults.length
+                                  : findResults.filter((r) => (r.provider || 'LRCLIB') === prov).length;
+                                const active = findProviderFilter === prov;
+                                return (
+                                  <button
+                                    key={prov}
+                                    type="button"
+                                    className={`pill-btn compact-pill ${active ? 'active' : ''}`}
+                                    style={{ opacity: prov !== 'All' && cnt === 0 ? 0.55 : 1, fontSize: '0.72rem', padding: '3px 9px' }}
+                                    onClick={() => setFindProviderFilter(prov)}
+                                  >
+                                    {prov} ({cnt})
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                           {findResults.length > 0 && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto', marginTop: 4 }}>
-                              {findResults.map((resItem, idx) => (
+                              {findResults
+                                .filter((r) => findProviderFilter === 'All' || (r.provider || 'LRCLIB') === findProviderFilter)
+                                .map((resItem, idx) => (
                                 <button
                                   key={`${resItem.provider}-${idx}`}
                                   type="button"
