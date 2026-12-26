@@ -12365,6 +12365,15 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.57',
+      date: '2026-12-26',
+      title: 'Now Playing Song/Video Centering & Full Theme Sync',
+      items: [
+        'Centered the Song / Video switcher directly above the album cover in Now Playing.',
+        'Synced Song / Video, Best Part, and AI Explain buttons with the active UI theme and frosted glass styling.'
+      ]
+    },
+    {
       version: '3.1.56',
       date: '2026-12-26',
       title: 'YouTube Music Synced Lyrics, Centered Shimmer Loading & AI Explain Auto-Hide',
