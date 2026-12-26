@@ -12365,6 +12365,16 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.56',
+      date: '2026-12-26',
+      title: 'YouTube Music Synced Lyrics, Centered Shimmer Loading & AI Explain Auto-Hide',
+      items: [
+        'Added real YouTube Music synced lyrics (timedLyricsData via ANDROID_MUSIC 7.16.53) and YouTube timed caption fallback.',
+        'Centered Desktop loading indicators across Home, Explore, Moods, and Playlists with a smooth shimmer skeleton UI.',
+        'Added a 10-second auto-hide timer to the AI Explain button in the Now Playing lyrics panel.'
+      ]
+    },
+    {
       version: '3.1.55',
       date: '2026-12-26',
       title: 'Desktop OpenTune Mini Playlist, AI DJ & Queue Parity with Web',
