@@ -305,10 +305,22 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     }
   };
 
+  const toggleFullscreen = () => {
+    bumpHud();
+    const el = wrapRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else {
+      el.requestFullscreen?.().catch(() => {});
+    }
+  };
+
   useImperativeHandle(ref, () => ({
     togglePlay,
     seekTo,
     setQuality,
+    toggleFullscreen,
   }));
 
   const handleSpeedChange = (nextSpeed) => {
@@ -354,17 +366,6 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     } else {
       sendYtCmd(next ? 'mute' : 'unMute');
       if (!next) sendYtCmd('playVideo');
-    }
-  };
-
-  const toggleFullscreen = () => {
-    bumpHud();
-    const el = wrapRef.current;
-    if (!el) return;
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else {
-      el.requestFullscreen?.().catch(() => {});
     }
   };
 

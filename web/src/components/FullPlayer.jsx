@@ -12,6 +12,7 @@ import {
   Languages,
   ListMusic,
   ListPlus,
+  Maximize2,
   MessageSquare,
   Mic,
   Moon,
@@ -965,6 +966,14 @@ export default function FullPlayer() {
                               </option>
                             ))}
                           </select>
+                          <button
+                            type="button"
+                            className="pill-btn compact-pill"
+                            title="Fullscreen video"
+                            onClick={() => customVideoRef.current?.toggleFullscreen?.()}
+                          >
+                            <Maximize2 size={12} /> Fullscreen
+                          </button>
                           <button
                             type="button"
                             className="pill-btn compact-pill"
