@@ -1673,19 +1673,19 @@ body.drawer-open .track-col-album,
 #np-best-part-btn.np-best-part-pill {
   height: 32px;
   padding: 0 14px !important;
-  border: none !important;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 28%, var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.16))) !important;
   outline: none !important;
   border-radius: 999px !important;
-  background: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #232b2d) 82%, transparent) !important;
+  background: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 14%, color-mix(in srgb, var(--md-sys-color-surface-container-highest, #232b2d) 82%, transparent)) !important;
   color: var(--md-sys-color-on-surface, #f1f5f9) !important;
   font-family: inherit;
   font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.01em;
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26) !important;
-  transition: opacity 0.25s ease, transform 0.2s ease, background-color 0.2s ease;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 16px rgba(0, 0, 0, 0.26) !important;
+  transition: opacity 0.25s ease, transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
   opacity: 1;
 }
 
@@ -1695,7 +1695,8 @@ body.drawer-open .track-col-album,
 }
 
 #np-best-part-btn.np-best-part-pill:hover {
-  background: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #2d373a) 95%, transparent) !important;
+  background: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 24%, color-mix(in srgb, var(--md-sys-color-surface-container-highest, #2d373a) 92%, transparent)) !important;
+  border-color: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 48%, transparent) !important;
   transform: translateX(-50%) scale(1.03);
 }
 
@@ -2757,12 +2758,15 @@ m3e-dialog.login-modal-dialog .modal-body {
 .np-mode-switcher {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   padding: 4px;
-  background: var(--md-sys-color-surface-container-lowest);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #1e1e24) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.16)) 75%, transparent);
   border-radius: var(--radius-full);
-  margin-bottom: 8px;
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  margin: 0 auto 10px;
   z-index: 2;
 }
 
@@ -2771,6 +2775,20 @@ m3e-dialog.login-modal-dialog .modal-body {
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  --m3e-tonal-button-container-color: transparent;
+  --m3e-tonal-button-label-text-color: var(--md-sys-color-on-surface-variant, rgba(255, 255, 255, 0.74));
+  --m3e-tonal-button-icon-color: var(--md-sys-color-on-surface-variant, rgba(255, 255, 255, 0.74));
+  --md-sys-color-secondary-container: transparent;
+  --md-sys-color-on-secondary-container: var(--md-sys-color-on-surface-variant, rgba(255, 255, 255, 0.74));
+}
+
+.np-mode-btn.active,
+.np-mode-btn[selected] {
+  --m3e-tonal-button-container-color: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 24%, rgba(255, 255, 255, 0.14));
+  --m3e-tonal-button-label-text-color: var(--md-sys-color-on-surface, #fff);
+  --m3e-tonal-button-icon-color: var(--md-sys-color-primary, #ffb4ab);
+  --md-sys-color-secondary-container: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 24%, rgba(255, 255, 255, 0.14));
+  --md-sys-color-on-secondary-container: var(--md-sys-color-on-surface, #fff);
 }
 
 .np-cover-container {
@@ -7496,30 +7514,30 @@ body.is-playing #now-playing-fullscreen[data-player-design="rustle"] .np-ambient
   --m3e-icon-button-small-container-height: 30px;
 }
 #now-playing-fullscreen[data-player-design="rustle"] .np-mode-switcher {
-  background: rgba(255, 255, 255, .08);
-  border: 1px solid rgba(255, 255, 255, .14);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  padding: 3px;
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-highest, rgba(255, 255, 255, 0.1)) 68%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 22%, rgba(255, 255, 255, 0.16));
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  padding: 4px;
   margin-bottom: 0;
 }
 #now-playing-fullscreen[data-player-design="rustle"] .np-mode-btn {
   --m3e-tonal-button-container-color: transparent;
-  --m3e-tonal-button-label-text-color: rgba(255, 255, 255, .72);
-  --m3e-tonal-button-icon-color: rgba(255, 255, 255, .72);
+  --m3e-tonal-button-label-text-color: var(--md-sys-color-on-surface-variant, rgba(255, 255, 255, .74));
+  --m3e-tonal-button-icon-color: var(--md-sys-color-on-surface-variant, rgba(255, 255, 255, .74));
   --md-sys-color-secondary-container: transparent;
-  --md-sys-color-on-secondary-container: rgba(255, 255, 255, .72);
-  color: rgba(255, 255, 255, .72);
+  --md-sys-color-on-secondary-container: var(--md-sys-color-on-surface-variant, rgba(255, 255, 255, .74));
+  color: var(--md-sys-color-on-surface-variant, rgba(255, 255, 255, .74));
   -webkit-app-region: no-drag;
 }
 #now-playing-fullscreen[data-player-design="rustle"] .np-mode-btn.active,
 #now-playing-fullscreen[data-player-design="rustle"] .np-mode-btn[selected] {
-  --m3e-tonal-button-container-color: rgba(255, 255, 255, .24);
-  --m3e-tonal-button-label-text-color: #fff;
-  --m3e-tonal-button-icon-color: #fff;
-  --md-sys-color-secondary-container: rgba(255, 255, 255, .24);
-  --md-sys-color-on-secondary-container: #fff;
-  color: #fff;
+  --m3e-tonal-button-container-color: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 28%, rgba(255, 255, 255, .14));
+  --m3e-tonal-button-label-text-color: var(--md-sys-color-on-surface, #fff);
+  --m3e-tonal-button-icon-color: var(--md-sys-color-primary, #ffb4ab);
+  --md-sys-color-secondary-container: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 28%, rgba(255, 255, 255, .14));
+  --md-sys-color-on-secondary-container: var(--md-sys-color-on-surface, #fff);
+  color: var(--md-sys-color-on-surface, #fff);
 }
 @media (min-width: 861px) {
   #now-playing-fullscreen[data-player-design="rustle"] {
@@ -7529,19 +7547,22 @@ body.is-playing #now-playing-fullscreen[data-player-design="rustle"] .np-ambient
     display: none;
   }
   #now-playing-fullscreen[data-player-design="rustle"] .np-mode-switcher {
-    position: fixed;
-    top: 18px;
-    left: 84px;
-    z-index: 50;
+    position: static;
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: center;
+    align-self: end;
+    margin: 0 auto 2px;
+    z-index: 10;
     -webkit-app-region: no-drag;
     pointer-events: auto;
   }
   #now-playing-fullscreen[data-player-design="rustle"] .now-playing-body {
     display: grid;
     grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
     column-gap: clamp(36px, 5.5vw, 84px);
-    row-gap: 14px;
+    row-gap: 12px;
     align-items: center;
     align-content: center;
     max-width: 1240px;
@@ -7554,14 +7575,14 @@ body.is-playing #now-playing-fullscreen[data-player-design="rustle"] .np-ambient
   #now-playing-fullscreen[data-player-design="rustle"] .np-cover-container,
   #now-playing-fullscreen[data-player-design="rustle"] .np-video-container {
     grid-column: 1;
-    grid-row: 1;
+    grid-row: 2;
     justify-self: center;
-    align-self: end;
+    align-self: center;
     margin: 0;
   }
   #now-playing-fullscreen[data-player-design="rustle"] .np-meta-container {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: 3;
     align-self: start;
     width: 100%;
     max-width: 340px;
@@ -7570,7 +7591,7 @@ body.is-playing #now-playing-fullscreen[data-player-design="rustle"] .np-ambient
   #now-playing-fullscreen[data-player-design="rustle"] .np-lyrics-container,
   #now-playing-fullscreen[data-player-design="rustle"] .np-queue-container {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
     align-self: stretch;
     height: min(78vh, 680px);
     max-height: 100%;
@@ -9945,7 +9966,15 @@ body.multi-select-mode .track-row .track-select-cb {
   border-radius: 999px !important;
   overflow: hidden;
   background: transparent !important;
-  --m3e-button-container-color: color-mix(in srgb, var(--md-sys-color-surface-container-highest, #2a2020) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 28%, var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.16))) !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  --m3e-button-container-color: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 14%, color-mix(in srgb, var(--md-sys-color-surface-container-highest, #2a2020) 80%, transparent));
+  --m3e-tonal-button-container-color: color-mix(in srgb, var(--md-sys-color-primary, #ffb4ab) 14%, color-mix(in srgb, var(--md-sys-color-surface-container-highest, #2a2020) 80%, transparent));
+  --m3e-button-label-text-color: var(--md-sys-color-on-surface, #f1f5f9);
+  --m3e-tonal-button-label-text-color: var(--md-sys-color-on-surface, #f1f5f9);
+  --m3e-button-icon-color: var(--md-sys-color-primary, #ffb4ab);
+  --m3e-tonal-button-icon-color: var(--md-sys-color-primary, #ffb4ab);
   z-index: 6;
   transition: opacity 0.28s ease, transform 0.28s ease;
 }
