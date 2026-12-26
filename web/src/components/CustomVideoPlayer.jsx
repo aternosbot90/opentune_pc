@@ -34,6 +34,8 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
   const [speed, setSpeed] = useState(1);
   const [muted, setMuted] = useState(false);
   const [playing, setPlaying] = useState(true);
+  const [curTime, setCurTime] = useState(initialTime || 0);
+  const [durTime, setDurTime] = useState(0);
   const [isFs, setIsFs] = useState(false);
   const [showHud, setShowHud] = useState(true);
   const [useProxyVideo, setUseProxyVideo] = useState(false);
@@ -121,13 +123,18 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
       }
     };
     const handleTime = () => {
-      onTimeUpdate?.(v.currentTime || 0);
-      if (a && activeQuality?.audioUrl && !v.paused && Math.abs(a.currentTime - v.currentTime) > 0.35) {
-        a.currentTime = v.currentTime;
+      const t = v.currentTime || 0;
+      setCurTime(t);
+      onTimeUpdate?.(t);
+      if (a && activeQuality?.audioUrl && !v.paused && Math.abs(a.currentTime - t) > 0.35) {
+        a.currentTime = t;
       }
     };
     const handleDur = () => {
-      if (Number.isFinite(v.duration) && v.duration > 0) onDurationChange?.(v.duration);
+      if (Number.isFinite(v.duration) && v.duration > 0) {
+        setDurTime(v.duration);
+        onDurationChange?.(v.duration);
+      }
     };
 
     v.addEventListener('play', syncAudioPlay);
@@ -239,8 +246,14 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           return;
         }
         if (msg?.event === 'infoDelivery' && msg?.info) {
-          if (typeof msg.info.currentTime === 'number') onTimeUpdate?.(msg.info.currentTime);
-          if (typeof msg.info.duration === 'number' && msg.info.duration > 0) onDurationChange?.(msg.info.duration);
+          if (typeof msg.info.currentTime === 'number') {
+            setCurTime(msg.info.currentTime);
+            onTimeUpdate?.(msg.info.currentTime);
+          }
+          if (typeof msg.info.duration === 'number' && msg.info.duration > 0) {
+            setDurTime(msg.info.duration);
+            onDurationChange?.(msg.info.duration);
+          }
           if (typeof msg.info.playerState === 'number') {
             const isNowPlaying = msg.info.playerState === 1;
             setPlaying(isNowPlaying);
@@ -488,8 +501,8 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         </div>
       )}
 
-      {/* Custom Top HUD (Speed, Quality, Mute, Fullscreen — hidden inside FullPlayer so all controls stay below) */}
-      {!hideControls && (
+      {/* Custom HUD (Speed, Quality, Mute, Fullscreen + Bottom Seekbar — shown in VideoView & Fullscreen, hidden inline in FullPlayer) */}
+      {(!hideControls || isFs) && (
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -498,13 +511,14 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          padding: '8px 10px',
-          background: showHud
-            ? 'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, transparent 32%, transparent 66%, rgba(0,0,0,0.58) 100%)'
+          padding: '10px 12px',
+          background: (showHud || !playing)
+            ? 'linear-gradient(180deg, rgba(0,0,0,0.52) 0%, transparent 28%, transparent 62%, rgba(0,0,0,0.72) 100%)'
             : 'transparent',
-          opacity: showHud ? 1 : 0,
+          opacity: (showHud || !playing) ? 1 : 0,
           transition: 'opacity 0.2s ease',
-          pointerEvents: showHud ? 'auto' : 'none',
+          pointerEvents: (showHud || !playing) ? 'auto' : 'none',
+          zIndex: 3,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -629,7 +643,54 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           </div>
         </div>
 
-        <div style={{ height: 4 }} />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            background: 'rgba(14, 16, 22, 0.72)',
+            border: '1px solid rgba(255,255,255,0.14)',
+            borderRadius: 999,
+            padding: '5px 12px',
+            backdropFilter: 'blur(10px)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label={playing ? 'Pause video' : 'Play video'}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#fff',
+              display: 'grid',
+              placeItems: 'center',
+              padding: 2,
+              cursor: 'pointer',
+            }}
+          >
+            {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+          </button>
+          <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.85)', fontVariantNumeric: 'tabular-nums', minWidth: 34 }}>
+            {Math.floor(curTime / 60)}:{String(Math.floor(curTime % 60)).padStart(2, '0')}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(1, Math.floor(durTime || 100))}
+            value={Math.min(Math.floor(curTime), Math.max(1, Math.floor(durTime || 100)))}
+            onChange={(e) => {
+              const sec = Number(e.target.value);
+              setCurTime(sec);
+              seekTo(sec);
+              bumpHud();
+            }}
+            style={{ flex: 1, accentColor: 'var(--accent, #fa2d48)', cursor: 'pointer', height: 4 }}
+          />
+          <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.72)', fontVariantNumeric: 'tabular-nums', minWidth: 34, textAlign: 'right' }}>
+            {Math.floor(durTime / 60)}:{String(Math.floor(durTime % 60)).padStart(2, '0')}
+          </span>
+        </div>
       </div>
       )}
     </div>

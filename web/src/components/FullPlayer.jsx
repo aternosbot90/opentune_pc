@@ -346,19 +346,23 @@ export default function FullPlayer() {
         gl: prefs?.contentCountry || 'IN',
         hl: prefs?.contentLang || 'en',
       });
-      const titleWords = String(currentTrack.title || '')
+      const cleanCoreTitle = String(currentTrack.title || '')
         .toLowerCase()
         .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+        .replace(/\b(?:feat|ft|official|video|audio|lyrics|full|song)\b/g, ' ')
         .replace(/[^a-z0-9\s]/g, ' ')
-        .split(/\s+/)
-        .filter((w) => w.length >= 2);
+        .trim();
+      const titleWords = cleanCoreTitle.split(/\s+/).filter((w) => w.length >= 2);
       const matchingVids = (Array.isArray(vids) ? vids : []).filter((v) => {
         if (!v?.id) return false;
         if (!titleWords.length) return true;
         const vt = String(v.title || '').toLowerCase();
-        return titleWords.some((w) => vt.includes(w));
+        const hits = titleWords.filter((w) => vt.includes(w)).length;
+        return hits >= Math.max(1, Math.ceil(titleWords.length * 0.6));
       });
-      const candidateIds = matchingVids.map((v) => v.id);
+      const candidateIds = currentTrack.itemType === 'video' && currentTrack.id && !String(currentTrack.id).startsWith('itunes_')
+        ? [currentTrack.id, ...matchingVids.map((v) => v.id).filter((id) => id !== currentTrack.id)]
+        : matchingVids.map((v) => v.id);
       if (!String(currentTrack.id || '').startsWith('itunes_') && currentTrack.id && !candidateIds.includes(currentTrack.id)) {
         candidateIds.push(currentTrack.id);
       }
