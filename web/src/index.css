@@ -73,6 +73,12 @@ html, body, #root {
   overflow: hidden;
 }
 
+@media (min-width: 769px) {
+  html {
+    zoom: 0.9;
+  }
+}
+
 /* M3E 5-Blob Mesh Gradient */
 .ambient-bg {
   position: fixed;
