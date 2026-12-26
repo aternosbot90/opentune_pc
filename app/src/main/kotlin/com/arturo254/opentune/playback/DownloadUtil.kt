@@ -206,6 +206,34 @@ constructor(
     val downloadNotificationHelper =
         DownloadNotificationHelper(context, ExoDownloadService.CHANNEL_ID)
 
+    private val retryJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private val cancelledPrefs by lazy {
+        context.getSharedPreferences("opentune_cancelled_downloads", Context.MODE_PRIVATE)
+    }
+
+    fun isCancelled(songId: String): Boolean =
+        cancelledPrefs.getStringSet("ids", emptySet())?.contains(songId) == true
+
+    fun markCancelled(songIds: Collection<String>) {
+        if (songIds.isEmpty()) return
+        val current = cancelledPrefs.getStringSet("ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+        current.addAll(songIds)
+        cancelledPrefs.edit().putStringSet("ids", current).apply()
+        songIds.forEach { id ->
+            retryJobs.remove(id)?.cancel()
+            downloadRetryCount.remove(id)
+            songUrlCache.remove(id)
+        }
+    }
+
+    fun clearCancelled(songId: String) {
+        val existing = cancelledPrefs.getStringSet("ids", emptySet()) ?: return
+        if (existing.contains(songId)) {
+            val next = existing.toMutableSet().apply { remove(songId) }
+            cancelledPrefs.edit().putStringSet("ids", next).apply()
+        }
+    }
+
     val downloadManager: DownloadManager =
         DownloadManager(
             context,
@@ -229,19 +257,26 @@ constructor(
                         }
                         when (download.state) {
                             Download.STATE_COMPLETED -> {
+                                clearCancelled(download.request.id)
                                 downloadRetryCount.remove(download.request.id)
                                 syncOfflineAssets(download.request.id)
                             }
                             Download.STATE_DOWNLOADING -> {
+                                clearCancelled(download.request.id)
                                 syncOfflineAssets(download.request.id)
                             }
                             Download.STATE_FAILED -> {
                                 songUrlCache.remove(download.request.id)
-                                CoroutineScope(Dispatchers.IO).launch {
+                                if (isCancelled(download.request.id)) return
+                                retryJobs.remove(download.request.id)?.cancel()
+                                retryJobs[download.request.id] = CoroutineScope(Dispatchers.IO).launch {
                                     val retries = downloadRetryCount.getOrDefault(download.request.id, 0)
                                     val delayMs = ((retries + 1) * 2000L).coerceAtMost(30_000L)
                                     downloadRetryCount[download.request.id] = retries + 1
                                     delay(delayMs)
+                                    if (isCancelled(download.request.id) || downloads.value[download.request.id] == null) {
+                                        return@launch
+                                    }
                                     try {
                                         DownloadService.sendAddDownload(
                                             context,
@@ -255,8 +290,7 @@ constructor(
                                 }
                             }
                             Download.STATE_REMOVING -> {
-                                downloadRetryCount.remove(download.request.id)
-                                songUrlCache.remove(download.request.id)
+                                markCancelled(listOf(download.request.id))
                             }
                         }
                     }
@@ -292,7 +326,7 @@ constructor(
             // Periodic auto-retry worker for any failed downloads
             while (isActive) {
                 delay(30_000L)
-                val failed = downloads.value.values.filter { it.state == Download.STATE_FAILED }
+                val failed = downloads.value.values.filter { it.state == Download.STATE_FAILED && !isCancelled(it.request.id) }
                 if (failed.isNotEmpty()) {
                     failed.forEach { dl ->
                         try {
@@ -314,7 +348,7 @@ constructor(
 
     fun retryFailedDownloads() {
         CoroutineScope(Dispatchers.IO).launch {
-            val failed = downloads.value.values.filter { it.state == Download.STATE_FAILED }
+            val failed = downloads.value.values.filter { it.state == Download.STATE_FAILED && !isCancelled(it.request.id) }
             failed.forEach { dl ->
                 try {
                     songUrlCache.remove(dl.request.id)
@@ -341,6 +375,7 @@ constructor(
                 val currentDownloads = downloads.value
 
                 likedSongs.forEach { song ->
+                    if (isCancelled(song.id)) return@forEach
                     val dl = currentDownloads[song.id]
                     if (dl == null || (dl.state != Download.STATE_COMPLETED && dl.state != Download.STATE_DOWNLOADING && dl.state != Download.STATE_QUEUED)) {
                         autoDownloadSong(song.id, song.song.title)

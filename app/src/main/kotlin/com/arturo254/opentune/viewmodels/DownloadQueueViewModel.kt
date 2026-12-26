@@ -87,6 +87,7 @@ class DownloadQueueViewModel @Inject constructor(
     }
 
     fun removeDownload(id: String) {
+        downloadUtil.markCancelled(listOf(id))
         try {
             downloadUtil.downloadManager.removeDownload(id)
         } catch (_: Exception) {}
@@ -99,15 +100,19 @@ class DownloadQueueViewModel @Inject constructor(
     }
 
     fun removeAll() {
-        val nonCompleted = downloadUtil.downloads.value.values.filter { it.state != Download.STATE_COMPLETED }
-        nonCompleted.forEach { download ->
+        val nonCompletedIds = (
+            downloadUtil.downloads.value.values.filter { it.state != Download.STATE_COMPLETED }.map { it.request.id } +
+            downloadUtil.downloadManager.currentDownloads.filter { it.state != Download.STATE_COMPLETED }.map { it.request.id }
+        ).distinct()
+        downloadUtil.markCancelled(nonCompletedIds)
+        nonCompletedIds.forEach { id ->
             try {
-                downloadUtil.downloadManager.removeDownload(download.request.id)
+                downloadUtil.downloadManager.removeDownload(id)
             } catch (_: Exception) {}
             DownloadService.sendRemoveDownload(
                 context,
                 ExoDownloadService::class.java,
-                download.request.id,
+                id,
                 false
             )
         }

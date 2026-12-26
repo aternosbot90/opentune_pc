@@ -62,13 +62,18 @@ class ExoDownloadService : DownloadService(
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             REMOVE_ALL_PENDING_DOWNLOADS -> {
-                val nonCompleted = downloadUtil.downloads.value.values.filter { it.state != Download.STATE_COMPLETED }
-                nonCompleted.forEach { download ->
-                    downloadManager.removeDownload(download.request.id)
+                val nonCompletedIds = (
+                    downloadUtil.downloads.value.values.filter { it.state != Download.STATE_COMPLETED }.map { it.request.id } +
+                    downloadManager.currentDownloads.filter { it.state != Download.STATE_COMPLETED }.map { it.request.id }
+                ).distinct()
+                downloadUtil.markCancelled(nonCompletedIds)
+                nonCompletedIds.forEach { id ->
+                    downloadManager.removeDownload(id)
                 }
             }
             REMOVE_DOWNLOAD -> {
                 intent.getStringExtra(EXTRA_DOWNLOAD_ID)?.let { id ->
+                    downloadUtil.markCancelled(listOf(id))
                     downloadManager.removeDownload(id)
                 }
             }
