@@ -9292,8 +9292,8 @@ body.multi-select-mode .track-row .track-select-cb {
 
 .ai-chat-messages {
   flex: 1;
-  min-height: 280px;
-  max-height: calc(100vh - 340px);
+  min-height: 180px;
+  max-height: calc(100vh - 410px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -9855,7 +9855,7 @@ body.multi-select-mode .track-row .track-select-cb {
 
 #view-ai.active {
   overflow-x: hidden;
-  padding: 20px 24px 28px;
+  padding: 20px 24px 114px;
 }
 
 /* === Now Playing Inline AI Bar & Offline-Ready Controls === */
