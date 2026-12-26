@@ -726,8 +726,8 @@ body.has-mini-player .fab-ai { bottom: calc(150px + var(--safe-bottom)); }
 }
 @media (min-width: 560px) {
   .player-sheet-backdrop { align-items: center; padding: 14px; }
-  .sheet-card.player-card { width: min(468px, 100%); height: min(760px, 90dvh); border-radius: 30px; border: 1px solid var(--border); }
-  .sheet-card.player-card .np-art-frame { max-width: min(280px, 32dvh); }
+  .sheet-card.player-card { width: min(500px, 100%); height: min(790px, 92dvh); border-radius: 28px; border: 1px solid var(--border); }
+  .sheet-card.player-card .np-art-frame { max-width: min(290px, 34dvh); }
 }
 
 .np-drag-handle {
@@ -964,11 +964,11 @@ body[data-player-bg="coloring"] .np-bg-glow { opacity: 0.9; filter: blur(70px); 
 /* Header & Action Tiles */
 .np-header-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
 .np-meta { flex: 1; min-width: 0; }
-.np-meta h2 { margin: 0 0 3px; font-size: 1.36rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-meta p { margin: 0; font-size: 0.92rem; color: rgba(255, 255, 255, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.np-meta h2 { margin: 0 0 2px; font-size: 1.18rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-meta p { margin: 0; font-size: 0.85rem; color: rgba(255, 255, 255, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .v4-action-tile {
-  width: 42px; height: 42px; border-radius: 14px; border: none;
+  width: 36px; height: 36px; border-radius: 12px; border: none;
   background: rgba(255, 255, 255, 0.12); color: #fff;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
@@ -998,28 +998,28 @@ body[data-player-bg="coloring"] .np-bg-glow { opacity: 0.9; filter: blur(70px); 
 .np-upnext-strip img { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; }
 
 /* Playback Controls */
-.controls-row { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px 0; flex-shrink: 0; }
+.controls-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 2px 0; flex-shrink: 0; }
 .ctrl-btn {
   border: none; background: rgba(255, 255, 255, 0.1); color: #fff;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
-.ctrl-btn.small-sq { width: 46px; height: 46px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.68); }
-.ctrl-btn.large-sq { width: 56px; height: 56px; border-radius: 18px; }
+.ctrl-btn.small-sq { width: 38px; height: 38px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.68); }
+.ctrl-btn.large-sq { width: 44px; height: 44px; border-radius: 14px; }
 .ctrl-btn.active { background: rgba(255, 255, 255, 0.24); color: #fff; }
 .play-fab {
-  width: 82px; height: 82px; border-radius: 30px; border: none;
+  width: 62px; height: 62px; border-radius: 22px; border: none;
   background: #f5eff0; color: #140f10;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
   transition: border-radius 0.2s ease;
 }
-.play-fab.playing { border-radius: 24px; }
+.play-fab.playing { border-radius: 18px; }
 
-.player-action-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex-shrink: 0; }
+.player-action-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex-shrink: 0; }
 .player-chip {
   border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 999px;
-  padding: 10px 8px; background: rgba(255, 255, 255, 0.12); color: #fff;
-  font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+  padding: 7px 8px; background: rgba(255, 255, 255, 0.12); color: #fff;
+  font: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
 
