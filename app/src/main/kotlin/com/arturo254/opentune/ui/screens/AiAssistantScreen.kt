@@ -1177,7 +1177,7 @@ private fun AiSettingsDialog(
                         }
                     }
                 }
-                if (provider != "pollinations") {
+                if (provider != "pollinations" && provider != "opentune_mini") {
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },

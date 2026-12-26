@@ -82,6 +82,9 @@ export async function callAi(aiConfig, messages, temp = 0.7) {
   if (aiConfig?.provider === 'opentune_mini') {
     const sys = String(messages?.find((m) => m.role === 'system')?.content || '');
     const userMsg = String([...(messages || [])].reverse().find((m) => m.role === 'user')?.content || '');
+    if (userMsg.trim() === 'Reply with just: OK') {
+      return 'OK (OpenTune Mini ready)';
+    }
     if ((sys.includes('Playlist Curator') || sys.includes('AI DJ')) && sys.includes('"tracks"')) {
       const cleanPrompt = userMsg.replace(/Now playing:.*?Vibe:/i, '').trim() || 'OpenTune Mix';
       const liveHits = await bgSearchWebMusic(cleanPrompt, 'song');

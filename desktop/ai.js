@@ -61,8 +61,8 @@ const PROVIDERS = {
 };
 
 const DEFAULT_CONFIG = {
-  provider: 'pollinations',
-  model: 'openai-fast',
+  provider: 'opentune_mini',
+  model: 'opentune-mini-v1',
   apiKey: '',
   customEndpoint: '',
   temperature: 0.7,
@@ -363,6 +363,13 @@ function extractDesktopMusicIntentQuery(raw, predictedIntent) {
 async function callAi(messages, opts = {}) {
   const cfg = opts.configOverride ? { ...getConfig(), ...opts.configOverride } : getConfig();
   if (cfg.provider === 'opentune_mini') {
+    if (opts.isTest) {
+      return {
+        text: 'OK (OpenTune Mini ready)',
+        provider: 'opentune_mini',
+        model: 'opentune-mini-v1'
+      };
+    }
     const userMsg = String([...(messages || [])].reverse().find(m => m.role === 'user')?.content || '');
     const sysMsg = String(messages?.find(m => m.role === 'system')?.content || '');
     let ytmusic = null;

@@ -28,8 +28,8 @@ export function usePlayer() {
 }
 
 const DEFAULT_AI = {
-  provider: 'pollinations',
-  model: 'openai-fast',
+  provider: 'opentune_mini',
+  model: 'opentune-mini-v1',
   apiKey: '',
   customEndpoint: '',
   translateLanguage: 'English',

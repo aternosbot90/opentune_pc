@@ -37,8 +37,8 @@ data class AiModelOption(
 )
 
 data class AiConfig(
-    val provider: String = "pollinations",
-    val model: String = "openai-fast",
+    val provider: String = "opentune_mini",
+    val model: String = "opentune-mini-v1",
     val apiKey: String = "",
     val customEndpoint: String = "",
     val translateLanguage: String = "English",
@@ -171,8 +171,8 @@ object OpenTuneAiService {
     fun loadConfig(context: Context): AiConfig {
         appContext = context.applicationContext
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val provider = prefs.getString(KEY_PROVIDER, "pollinations") ?: "pollinations"
-        var model = prefs.getString(KEY_MODEL, "openai-fast") ?: "openai-fast"
+        val provider = prefs.getString(KEY_PROVIDER, "opentune_mini") ?: "opentune_mini"
+        var model = prefs.getString(KEY_MODEL, "opentune-mini-v1") ?: "opentune-mini-v1"
         if (provider == "pollinations" && (model.isBlank() || model == "openai" || model == "mistral")) {
             model = "openai-fast"
         }
@@ -433,6 +433,9 @@ object OpenTuneAiService {
         }
 
         if (config.provider == "opentune_mini") {
+            if (isTest) {
+                return@withContext RawAiResult("""{"reply":"OK (OpenTune Mini ready)","action":null}""", "opentune_mini", "opentune-mini-v1")
+            }
             val lastUser = (messages.length() - 1 downTo 0)
                 .mapNotNull { messages.optJSONObject(it) }
                 .firstOrNull { it.optString("role") == "user" }
