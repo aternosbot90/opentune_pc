@@ -96,6 +96,14 @@ export function PlayerProvider({ children }) {
   const [createPlaylistModal, setCreatePlaylistModal] = useState({ open: false, initialTracks: [] });
   const [toastMsg, setToastMsg] = useState('');
   const [online, setOnline] = useState(() => navigator.onLine !== false);
+const PLAYBACK_STATE_KEY = 'opentune_web_playback_state';
+
+function loadSavedPlayback() {
+  if (localStorage.getItem(STORAGE_KEYS.persistentQueue) === '0') return null;
+  const saved = loadJson(PLAYBACK_STATE_KEY, null);
+  if (!saved || !saved.currentTrack?.id) return null;
+  return saved;
+}
   const [offlineMode, setOfflineModeState] = useState(() => localStorage.getItem('opentune_web_offline_mode') === '1');
   const [offlineTracks, setOfflineTracks] = useState(() => getOfflineTracks());
   const offlineBlobUrlRef = useRef('');
@@ -160,15 +168,19 @@ export function PlayerProvider({ children }) {
     localStorage.setItem('opentune_web_offline_mode', next ? '1' : '0');
   }, []);
 
-  const [queue, setQueue] = useState([]);
-  const [queueIndex, setQueueIndex] = useState(-1);
-  const [currentTrack, setCurrentTrack] = useState(null);
+  const initialPlayback = useMemo(() => loadSavedPlayback(), []);
+  const [queue, setQueue] = useState(() => Array.isArray(initialPlayback?.queue) ? initialPlayback.queue : []);
+  const [queueIndex, setQueueIndex] = useState(() => (typeof initialPlayback?.queueIndex === 'number' ? initialPlayback.queueIndex : -1));
+  const [currentTrack, setCurrentTrack] = useState(() => initialPlayback?.currentTrack || null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isShuffle, setIsShuffle] = useState(false);
-  const [repeatMode, setRepeatMode] = useState('none');
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [isShuffle, setIsShuffle] = useState(() => Boolean(initialPlayback?.isShuffle));
+  const [repeatMode, setRepeatMode] = useState(() => initialPlayback?.repeatMode || 'none');
+  const [currentTime, setCurrentTime] = useState(() => Number(initialPlayback?.currentTime) || 0);
+  const [duration, setDuration] = useState(() => Number(initialPlayback?.duration) || Number(initialPlayback?.currentTrack?.duration) || 0);
   const [currentVideoId, setCurrentVideoId] = useState('');
+  const pendingRestoreSeekRef = useRef(Number(initialPlayback?.currentTime) > 1 ? Number(initialPlayback.currentTime) : 0);
+  const restoringSeekRef = useRef(0);
+  const lastSavedPlaybackAtRef = useRef(0);
 
   // Sleep Timer state
   const [sleepEndAt, setSleepEndAt] = useState(0); // timestamp ms, or -1 for end of song
@@ -535,6 +547,56 @@ export function PlayerProvider({ children }) {
     return () => clearInterval(id);
   }, []);
 
+  // Restore dynamic art colors for saved track on mount
+  useEffect(() => {
+    if (initialPlayback?.currentTrack?.thumbnail) {
+      extractArtColors(
+        initialPlayback.currentTrack.thumbnail,
+        prefs.dynamicTheme || prefs.theme === 'monet',
+        prefs.pureBlack,
+      );
+    }
+  }, []);
+
+  // Persist current song, queue, and timeline position across refreshes
+  useEffect(() => {
+    if (!prefs.persistentQueue || !currentTrack?.id) return;
+    const now = Date.now();
+    if (now - lastSavedPlaybackAtRef.current < 2000 && isPlaying) return;
+    lastSavedPlaybackAtRef.current = now;
+    saveJson(PLAYBACK_STATE_KEY, {
+      currentTrack,
+      queue: (queue || []).slice(0, 80),
+      queueIndex,
+      isShuffle,
+      repeatMode,
+      currentTime,
+      duration,
+    });
+  }, [prefs.persistentQueue, currentTrack, queue, queueIndex, isShuffle, repeatMode, currentTime, duration, isPlaying]);
+
+  useEffect(() => {
+    const flushPlayback = () => {
+      const s = stateRef.current;
+      if (!s.prefs?.persistentQueue || !s.currentTrack?.id) return;
+      saveJson(PLAYBACK_STATE_KEY, {
+        currentTrack: s.currentTrack,
+        queue: (s.queue || []).slice(0, 80),
+        queueIndex: s.queueIndex,
+        isShuffle: s.isShuffle,
+        repeatMode: s.repeatMode,
+        currentTime: audioRef.current?.currentTime || s.currentTime || 0,
+        duration: audioRef.current?.duration || s.duration || 0,
+      });
+    };
+    window.addEventListener('beforeunload', flushPlayback);
+    window.addEventListener('pagehide', flushPlayback);
+    return () => {
+      window.removeEventListener('beforeunload', flushPlayback);
+      window.removeEventListener('pagehide', flushPlayback);
+    };
+  }, []);
+
   const playTrack = useCallback(async (rawTrack, newQueue = null, idx = 0) => {
     if (!rawTrack?.id) return;
     const seq = ++playSeqRef.current;
@@ -585,7 +647,10 @@ export function PlayerProvider({ children }) {
       setQueueIndex(idx);
     }
     setCurrentTrack(track);
-    setCurrentTime(0);
+    if (restoringSeekRef.current <= 0) {
+      pendingRestoreSeekRef.current = 0;
+      setCurrentTime(0);
+    }
     setDuration(Number(track.duration) || 0);
     extractArtColors(track.thumbnail, stateRef.current.prefs.dynamicTheme || stateRef.current.prefs.theme === 'monet', stateRef.current.prefs.pureBlack);
 
@@ -658,6 +723,14 @@ export function PlayerProvider({ children }) {
         el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
+        if (restoringSeekRef.current > 1) {
+          const seekTarget = restoringSeekRef.current;
+          restoringSeekRef.current = 0;
+          try {
+            el.currentTime = seekTarget;
+            setCurrentTime(seekTarget);
+          } catch {}
+        }
         setIsPlaying(true);
         autoCachePlayedTrack(track, url);
         const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
@@ -679,6 +752,14 @@ export function PlayerProvider({ children }) {
         el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
+        if (restoringSeekRef.current > 1) {
+          const seekTarget = restoringSeekRef.current;
+          restoringSeekRef.current = 0;
+          try {
+            el.currentTime = seekTarget;
+            setCurrentTime(seekTarget);
+          } catch {}
+        }
         setIsPlaying(true);
         autoCachePlayedTrack(track);
         const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
@@ -699,6 +780,14 @@ export function PlayerProvider({ children }) {
       if (player.loadVideoById) player.loadVideoById(track.id);
       player.setPlaybackRate?.(stateRef.current.prefs.speed || 1);
       player.setVolume?.(Math.round((stateRef.current.prefs.audioVolume ?? 1) * 100));
+      if (restoringSeekRef.current > 1) {
+        const seekTarget = restoringSeekRef.current;
+        restoringSeekRef.current = 0;
+        try {
+          player.seekTo?.(seekTarget, true);
+          setCurrentTime(seekTarget);
+        } catch {}
+      }
       player.playVideo?.();
       setIsPlaying(true);
       return;
@@ -739,6 +828,11 @@ export function PlayerProvider({ children }) {
 
   const seekTo = useCallback((sec) => {
     const target = Math.max(0, Number(sec) || 0);
+    if (pendingRestoreSeekRef.current > 0 && !audioRef.current?.getAttribute('src') && !audioRef.current?.currentSrc) {
+      pendingRestoreSeekRef.current = target;
+      setCurrentTime(target);
+      return;
+    }
     if (inlineVideoCtrlRef.current?.seekTo) {
       inlineVideoCtrlRef.current.seekTo(target);
       setCurrentTime(target);
@@ -764,9 +858,15 @@ export function PlayerProvider({ children }) {
     }
     const el = audioRef.current;
     if (!el) return;
+    if (!el.getAttribute('src') && !el.currentSrc && stateRef.current.currentTrack?.id) {
+      restoringSeekRef.current = pendingRestoreSeekRef.current;
+      pendingRestoreSeekRef.current = 0;
+      playTrack(stateRef.current.currentTrack, null, stateRef.current.queueIndex);
+      return;
+    }
     if (el.paused) el.play().catch(() => {});
     else el.pause();
-  }, [isPlaying]);
+  }, [isPlaying, playTrack]);
 
   const resumeAudioAt = useCallback((sec, shouldPlay = true) => {
     inlineVideoCtrlRef.current = null;
