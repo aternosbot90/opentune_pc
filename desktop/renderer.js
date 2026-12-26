@@ -6108,7 +6108,7 @@ async function loadCategoryFeed(cat) {
   if (extraSections) extraSections.innerHTML = '';
   if (quickPicksSec) quickPicksSec.style.display = 'block';
   if (title) title.textContent = mood.title;
-  if (quickPicks) quickPicks.innerHTML = '<m3e-loading-indicator class="spinner"></m3e-loading-indicator>';
+  if (quickPicks) quickPicks.innerHTML = '<div class="shimmer-loader-wrap"><div class="shimmer-grid-skeleton"><div class="shimmer-tile"></div><div class="shimmer-tile"></div><div class="shimmer-tile"></div><div class="shimmer-tile"></div><div class="shimmer-tile"></div><div class="shimmer-tile"></div><div class="shimmer-tile"></div><div class="shimmer-tile"></div></div><div class="shimmer-center-overlay"><m3e-loading-indicator class="spinner"></m3e-loading-indicator></div></div>';
 
   try {
     const res = await window.api.search(mood.query, 'song');
@@ -12353,4 +12353,460 @@ function initAppUpdaterUI() {
     if (errStr.includes('404') && (errStr.includes('releases.atom') || errStr.includes('authentication token') || errStr.includes('latest.yml') || errStr.includes('latest-mac.yml'))) {
       return 'No published update package found for this platform on GitHub. Check GitHub Releases for the latest DMG or installer.';
     }
-... [truncated for diff preview]
+    if (errStr.includes('Code signature') || errStr.includes('ShipIt') || errStr.includes('code object is not signed')) {
+      return 'macOS requires an Apple Developer code-signed certificate for silent in-app updates. Download the latest DMG directly from GitHub Releases.';
+    }
+    if (errStr.includes('ERR_INTERNET_DISCONNECTED') || errStr.includes('ENOTFOUND')) {
+      return 'Cannot connect to GitHub. Please check your internet connection.';
+    }
+    const firstLine = errStr.split('\n')[0].replace(/^Error:\s*/i, '').trim();
+    return firstLine.slice(0, 160) || 'Could not check for updates.';
+  }
+
+  const APP_CHANGELOG = [
+    {
+      version: '3.1.55',
+      date: '2026-12-26',
+      title: 'Desktop OpenTune Mini Playlist, AI DJ & Queue Parity with Web',
+      items: [
+        'Matched Web OpenTune Mini behavior: Playlist Generator and AI DJ now pull up to the requested track count (up to 25) from YouTube Music Top Result + Songs instead of capping at 10.',
+        'Fixed AI DJ to automatically use the currently playing song/artist when no custom mood is entered, and fixed generated playlist titles & descriptions.',
+        'Added direct "queue <song>", "add <song> to queue", and "play next <song>" local command support.'
+      ]
+    },
+    {
+      version: '3.1.54',
+      date: '2026-12-26',
+      title: 'OpenTune Mini Default, Top Result Song Extraction & Queue/Shuffle Commands',
+      items: [
+        'Set OpenTune Mini (Inbuilt Offline) as the default AI engine with instant Test Connection and live YouTube Music background search.',
+        'Extracted YouTube Music Top Result card nested sub-songs (e.g. movie/dance hits) first so queries like "akshaye khanna entry song" play the exact track.',
+        'Added support for natural queue & shuffle modifiers ("play ... next in shuffle") and multi-song movie/album/playlist queueing.',
+        'Fixed the OpenTune AI chat input bar getting hidden behind the floating bottom player bar.'
+      ]
+    },
+    {
+      version: '3.1.53',
+      date: '2026-12-24',
+      title: 'Spotify PKCE OAuth Login, Search Accuracy, AI Commands & Dialog Theming',
+      items: [
+        'Added official Spotify PKCE OAuth login, session persistence, and playlist/liked-songs import directly in Desktop.',
+        'Applied active UI themes (Rustle, Liquid Glass, Hairline, Spectral Glow, Impeccable) to Song Info & Stats, Edit Lyrics & Sync Offset, and Lyrics Finder dialogs.',
+        'Fixed Search Results vs Suggestions mismatch by merging YouTube Music suggestion Top Results and close spelling corrections into All & Songs searches.',
+        'Synced AI chat [ACTION] and natural "Playing ..." command execution with offline cache fallback.'
+      ]
+    },
+    {
+      version: '3.1.37',
+      date: '2026-12-18',
+      title: 'Accurate Official Music Video Matching (Desktop & Android)',
+      items: [
+        'Fixed Video mode picking wrong songs by prioritizing YouTube Music paired counterparts (getPairedMusicVideo) and romanized YouTube Music video results before YouTube Web search.',
+        'Tightened title-token matching (>= 75% overlap) and 11-char video ID validation so unrelated videos never override the real official video.'
+      ]
+    },
+    {
+      version: '3.1.37',
+      date: '2026-12-18',
+      title: 'Official Music Video Auto-Match, Parallel Synced Lyrics & Mobile UI Polish',
+      items: [
+        'Improved Official Music Video matching on both Desktop and Android to reliably pick the first official video when switching to Video mode.',
+        'Parallelized Lyrics Finder across 6 providers (LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music, Lyrics.ovh) with synced lyrics sorted first.',
+        'Added native Android Video Fullscreen support, faster 64KB/progressive video buffering, and smooth touch drag/swipe timeline seeking.',
+        'Fixed Artist page loading, offline track & playlist downloading, and mobile modal/timeline layout.'
+      ]
+    },
+    {
+      version: '3.1.35',
+      date: '2026-12-17',
+      title: 'Exact YouTube Music Search & Native WebView2 Spotify Sign-In',
+      items: [
+        'Fixed YouTube Music search on Android and Desktop to parse Top Result cards and dedicated Songs shelves for exact matches.',
+        'Updated Windows Spotify Sign-In to use native Edge WebView2 (webview2-login.exe --spotify) for reliable login in published builds.'
+      ]
+    },
+    {
+      version: '3.1.34',
+      date: '2026-12-17',
+      title: 'Android Mobile UI Redesign & Direct YouTube Music Playlists',
+      items: [
+        'Redesigned the Android mobile UI to match native Material 3 Expressive dimensions, floating navigation toolbar, and pill MiniPlayer.',
+        'Removed redundant local playlist clutter and Import to OpenTune buttons so YouTube Music playlists are controlled directly.'
+      ]
+    },
+    {
+      version: '3.1.36',
+      date: '2026-12-18',
+      title: 'WebView2 Google Login & What\'s New / Comments Fix',
+      items: [
+        'Updated native Windows Edge WebView2 sign-in helper (webview2-login.exe) with Rustle browser flags (--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,DeviceBoundSessions,EnableBoundSessionCredentials) for reliable Google sign-in.',
+        'Fixed missing escapeHtml helper in renderer.js so the What\'s New button, automatic update changelog modal, and comments rendering all work properly.'
+      ]
+    },
+    {
+      version: '3.1.28',
+      date: '2026-12-16',
+      title: 'Full-Song VISIONOS Streaming & Progressive <=512KB Range Proxy',
+      items: [
+        'Switched primary audio and 1080p video extraction to YouTube VISIONOS with visitorData (~280ms), eliminating the 1 MB ANDROID_VR 403 cap that caused songs to stall or skip around 30 seconds.',
+        'Implemented progressive <=512 KB range-splitting proxy with AbortController cleanup, 256 KB/fresh-URL 403 retry, full-song background RAM buffering, and 96-chunk LRU seek caching (~32ms seeks).'
+      ]
+    },
+    {
+      version: '3.1.27',
+      date: '2026-12-15',
+      title: 'Full-Song Parallel Audio Buffering & Premature-Skip Recovery',
+      items: [
+        'Added parallel 2MB bounded-chunk prefetching (concurrency 3) in the local audio proxy with 25s retry per chunk so full songs buffer completely without dropping mid-track.',
+        'Added premature-end recovery on HTML5 audio so if a stream ever truncates early, playback automatically refreshes and resumes at the exact timestamp instead of skipping.'
+      ]
+    },
+    {
+      version: '3.1.26',
+      date: '2026-12-15',
+      title: 'Bounded-Chunk Proxy Streaming (Fixes 403 & Instant Start)',
+      items: [
+        'Fixed googlevideo.com 403 Forbidden errors on ANDROID_VR audio and 1080p video streams by translating open-ended Range: bytes=0- requests into bounded 512KB/1MB upstream range chunks.',
+        'Restored instant (~500ms) audio and 1080p video startup with zero 403 refresh loops or "Stream unavailable" skips.'
+      ]
+    },
+    {
+      version: '3.1.25',
+      date: '2026-12-15',
+      title: 'Instant Playback & IPv4 403 Stream Fix',
+      items: [
+        'Enforced IPv4-first DNS resolution and consistent IPv4 socket binding across Innertube, the local stream proxy, and yt-dlp (--force-ipv4) to eliminate dual-stack 403 Forbidden errors and slow IPv6 connection stalls.',
+        'Updated proxy 403/410 recovery to refresh via yt-dlp --force-ipv4 directly instead of looping on the same Innertube URL.'
+      ]
+    },
+    {
+      version: '3.1.24',
+      date: '2026-12-15',
+      title: 'Stream Timeout, Proxy Tail Safety & Stuck Video Loader Fix',
+      items: [
+        'Added 4.5s per-client Innertube timeouts and 12s proxy upstream timeouts with automatic URL refresh so stalled streams recover immediately instead of hanging or skipping.',
+        'Hardened prewarmStreamHead proxy streaming to verify the tail response before flushing headers, preventing truncated audio streams.',
+        'Added 10s video stream & buffer watchdog timers plus loadeddata handling so Video mode never gets stuck on "Loading official video..." and steps down gracefully from 1080p -> 720p -> 360p -> embed.'
+      ]
+    },
+    {
+      version: '3.1.23',
+      date: '2026-12-15',
+      title: 'Fast Playback, 30s Skip Fix, 1080p Official Video & Google-Login Comments',
+      items: [
+        'Switched Innertube audio/video extraction to ANDROID_VR first (~450ms) and fixed prewarmStreamHead proxy tail streaming so songs never truncate or auto-skip at 30–32 seconds.',
+        'Fixed timeline scrub auto-skip by committing seek positions on pointerup and resuming mid-song retries at the exact playback timestamp.',
+        'Improved official music video matching (parallel paired/search lookup with caching) and upgraded Auto video quality to target 1080p with avc1/vp9 codec priority.',
+        'Fixed YouTube Music comments loading and posting after Google login using direct WEB_REMIX SAPISIDHASH requests.',
+        'Improved Rustle lyrics readability for unsynced/intro lines and stripped duplicate view counts from artist names.'
+      ]
+    },
+    {
+      version: '3.1.22',
+      date: '2026-12-15',
+      title: 'WebView2 Sign-In Hotfix',
+      items: [
+        'Fixed ReferenceError: os is not defined when launching the native WebView2 YouTube Music sign-in window.'
+      ]
+    },
+    {
+      version: '3.1.21',
+      date: '2026-12-15',
+      title: 'Packaged Build Hotfix (Spotify Module)',
+      items: [
+        'Included spotify.js in the packaged app.asar build so Spotify Import & Sign-In load cleanly in the installed desktop app.'
+      ]
+    },
+    {
+      version: '3.1.20',
+      date: '2026-12-15',
+      title: 'Rustle Liquid Glass UI, Kawarp Animated Backdrop, Spotify Import & Live Search',
+      items: [
+        'Added Rustle (Apple Music Liquid Glass) & Rustle Black UI themes, Left Sidebar style switcher, and Rustle Fullscreen Now Playing layout while preserving Material 3 Expressive (Default).',
+        'Added GPU-accelerated WebGL Kawarp animated album-art background blur with smooth track crossfade, play/pause breathing, and Liquid Glass specular rim lighting.',
+        'Added Spotify Playlist Import & Sign-In (open.spotify.com session or public playlist URL/search) with automatic YouTube Music track matching.',
+        'Added live YouTube Music search suggestions dropdown, Rustle macOS/iOS grouped Settings tabs, and larger karaoke word-by-word lyrics animations.',
+        'Fixed icon alignment, Forgotten Favorites/Keep Listening card spacing & right-click menus, local playlist delete button, and Google WebView2 sign-in.'
+      ]
+    },
+    {
+      version: '3.1.19',
+      date: '2026-12-14',
+      title: 'Playlist & Artist Sorting Filters + Find Lyrics Improvements',
+      items: [
+        'Added Material 3 Expressive sorting dropdowns on Playlist and Artist pages: Default Order, Likes (High to Low / Low to High), Views (High to Low / Low to High), and Recently Released with background stats enrichment.',
+        'Fixed Find Lyrics search query stripping view/play counts (e.g. 7M, 4.3M views) from artist metadata.',
+        'Fixed Find Lyrics provider chips to display all providers with result counts and added timeouts so search never hangs.'
+      ]
+    },
+    {
+      version: '3.1.18',
+      date: '2026-12-04',
+      title: 'Playback Reliability, YouTube Official Video Search & Embed Error Fix',
+      items: [
+        'Fixed currentPlaybackSpeed ReferenceError that prevented tracks from starting and caused songs to auto-skip.',
+        'Added direct full-YouTube official video search ("<song> <artist> official video") in findOfficialMusicVideo for much more accurate music video matching.',
+        'Added guest Innertube client fallback in stream.js to prevent PlayerErrorCommand failures, plus HLS/codec filtering and yt-dlp retry on 403/410.',
+        'Added retry-before-skip on HTML5 audio errors and automatic fallback to original track ID / 360p native video to eliminate YouTube embed Error 152-4.'
+      ]
+    },
+    {
+      version: '3.1.17',
+      date: '2026-12-04',
+      title: 'Instant YouTube-Speed Song & Video Loading + Multi-Artist Video Fix',
+      items: [
+        'Moved in-process Innertube stream extraction (IOS/TV/ANDROID) ahead of yt-dlp for ~300ms song and video loading (up to 10x faster), with automatic yt-dlp fallback.',
+        'Expanded queue preloading to the next 2 upcoming tracks for instant skipping.',
+        'Fixed official music video matching for multi-artist and soundtrack tracks (e.g. Tere Bin, Baari) by matching all listed artists and stripping soundtrack suffixes.'
+      ]
+    },
+    {
+      version: '3.1.16',
+      date: '2026-12-02',
+      title: 'Official Video Accuracy, Smooth Video Audio & Fast Comments',
+      items: [
+        'Improved Official Music Video matching to reject mashups and third-party re-uploads (fixing songs like Blue Eyes and Bilal Saeed tracks).',
+        'Made Video Audio the master clock in independent-timeline mode so high-resolution video playback has zero audio fluctuation or lag.',
+        'Fixed stuck comment loading with fast first-page loading, resolved official-video fallback, and Art Track/Topic resilience.',
+        'Added one-click Open music.youtube.com in Browser and Paste & Connect in the Manual Cookie sign-in tab.',
+        'Added this in-app What\'s New changelog modal shown automatically after updates and from Settings.'
+      ]
+    },
+    {
+      version: '3.1.15',
+      date: '2026-12-02',
+      title: 'Native Video Player, Resolution Controls, Max Audio & Multi-Provider Lyrics',
+      items: [
+        'Replaced blocked YouTube embeds (Error 152-4) with native synced video streaming, Auto/1080p/720p/480p/360p resolution selector, fullscreen, and clean SVG player controls.',
+        'Added automatic and manual Video Audio / Synced Audio timeline switching, keeping 60fps wavy seekbar animation smooth and resuming Song Audio seamlessly.',
+        'Added paginated official video comments with Load more comments and infinite scroll.',
+        'Added 4th Max (Highest Available) audio quality tier, 10 font style options, and expanded lyrics providers (LRCLIB, BetterLyrics, KuGou, NetEase, YouTube Music, Lyrics.ovh).',
+        'Added Punjabi (Gurmukhi) and Hindi/Urdu to Hinglish lyrics conversion and fixed Forgotten Favorites right-click menus.'
+      ]
+    }
+  ];
+
+  function openWhatsNewModal(currentVer = '') {
+    const modal = document.getElementById('whats-new-modal');
+    const badge = document.getElementById('whats-new-version-badge');
+    const listEl = document.getElementById('whats-new-list');
+    if (!modal || !listEl) return;
+    const displayVer = currentVer || APP_CHANGELOG[0]?.version || '';
+    if (badge && displayVer) badge.textContent = `v${displayVer}`;
+    listEl.innerHTML = APP_CHANGELOG.map((rel, idx) => `
+      <div style="padding:14px 16px;border-radius:16px;background:rgba(255,255,255,${idx === 0 ? '0.07' : '0.03'});border:1px solid rgba(255,255,255,${idx === 0 ? '0.14' : '0.07'});max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:8px;min-width:0;">
+          <strong style="font-size:0.95rem;color:var(--text-primary,#fff);min-width:0;flex:1 1 180px;overflow-wrap:anywhere;word-break:break-word;">v${escapeHtml(rel.version)} — ${escapeHtml(rel.title)}</strong>
+          <span style="font-size:0.75rem;color:var(--text-muted);flex:0 0 auto;">${escapeHtml(rel.date)}</span>
+        </div>
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;color:var(--text-secondary);font-size:0.84rem;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;">
+          ${rel.items.map(it => `<li style="overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(it)}</li>`).join('')}
+        </ul>
+      </div>
+    `).join('');
+    openAppDialog(modal);
+  }
+
+  document.getElementById('whats-new-modal-close')?.addEventListener('click', () => closeAppDialog(document.getElementById('whats-new-modal')));
+  document.getElementById('whats-new-done-btn')?.addEventListener('click', () => closeAppDialog(document.getElementById('whats-new-modal')));
+  document.getElementById('setting-whats-new-btn')?.addEventListener('click', async () => {
+    const ver = await window.api?.getAppVersion?.().catch(() => '');
+    openWhatsNewModal(ver || '');
+  });
+
+  if (window.api?.getAppVersion) {
+    window.api.getAppVersion().then(ver => {
+      if (ver && versionBadge) versionBadge.textContent = `v${ver}`;
+      if (ver) {
+        const lastSeen = localStorage.getItem('opentune_last_seen_version');
+        if (lastSeen !== ver) {
+          localStorage.setItem('opentune_last_seen_version', ver);
+          setTimeout(() => openWhatsNewModal(ver), 900);
+        }
+      }
+    }).catch(() => {});
+  }
+
+  bannerDismissBtn?.addEventListener('click', () => {
+    if (banner) banner.style.display = 'none';
+  });
+
+  btnInstallNow?.addEventListener('click', () => {
+    window.api?.installUpdateNow();
+  });
+
+  btnCheckUpdates?.addEventListener('click', async () => {
+    btnCheckUpdates.disabled = true;
+    const oldText = btnCheckUpdates.innerHTML;
+    btnCheckUpdates.innerHTML = 'Checking...';
+    if (settingStatusText) settingStatusText.textContent = 'Contacting GitHub Releases server...';
+
+    try {
+      const res = await window.api?.checkForUpdates();
+      if (!res?.success) {
+        const cleanErr = formatUpdaterErrorMessage(res?.error);
+        if (settingStatusText) settingStatusText.textContent = cleanErr;
+        showToast(cleanErr, 'error');
+      }
+    } catch (err) {
+      const cleanErr = formatUpdaterErrorMessage(err.message);
+      if (settingStatusText) settingStatusText.textContent = cleanErr;
+    } finally {
+      setTimeout(() => {
+        btnCheckUpdates.disabled = false;
+        btnCheckUpdates.innerHTML = oldText;
+      }, 2000);
+    }
+  });
+
+  if (window.api?.onUpdateStatus) {
+    window.api.onUpdateStatus((data) => {
+      if (!data) return;
+
+      if (data.status === 'checking') {
+        if (settingStatusText) settingStatusText.textContent = 'Checking for updates on GitHub...';
+      } else if (data.status === 'available') {
+        const verStr = data.version ? `v${data.version}` : 'New version';
+        if (settingStatusText) settingStatusText.textContent = `Update ${verStr} available! Click download to proceed.`;
+        if (banner) {
+          if (bannerTitle) bannerTitle.textContent = `Update ${verStr} Available!`;
+          if (bannerDesc) bannerDesc.textContent = `A new version of OpenTune is ready to download.`;
+          if (bannerActionBtn) {
+            bannerActionBtn.textContent = 'Download';
+            bannerActionBtn.style.display = 'inline-flex';
+            bannerActionBtn.disabled = false;
+            bannerActionBtn.onclick = () => {
+              bannerActionBtn.disabled = true;
+              bannerActionBtn.textContent = 'Downloading...';
+              window.api?.downloadUpdate();
+            };
+          }
+          if (bannerProgressWrap) bannerProgressWrap.style.display = 'none';
+          banner.style.display = 'block';
+        }
+      } else if (data.status === 'not-available') {
+        const verStr = data.version ? `v${data.version}` : '';
+        if (settingStatusText) settingStatusText.textContent = `OpenTune is up to date (${verStr}).`;
+      } else if (data.status === 'downloading') {
+        const pct = Math.max(0, Math.min(100, Number(data.percent) || 0));
+        if (settingStatusText) settingStatusText.textContent = `Downloading update: ${pct}%...`;
+        if (settingProgressWrap) {
+          settingProgressWrap.style.display = 'block';
+          if (settingProgressBar) settingProgressBar.style.width = `${pct}%`;
+        }
+        if (banner) {
+          banner.style.display = 'block';
+          if (bannerTitle) bannerTitle.textContent = `Downloading Update (${pct}%)...`;
+          if (bannerDesc) bannerDesc.textContent = `Please wait while the update downloads in the background.`;
+          if (bannerProgressWrap) {
+            bannerProgressWrap.style.display = 'block';
+            if (bannerProgressBar) bannerProgressBar.style.width = `${pct}%`;
+          }
+          if (bannerActionBtn) bannerActionBtn.style.display = 'none';
+        }
+      } else if (data.status === 'downloaded') {
+        const verStr = data.version ? `v${data.version}` : '';
+        if (settingStatusText) settingStatusText.textContent = `Update ${verStr} downloaded successfully! Restart to apply.`;
+        if (settingProgressWrap) settingProgressWrap.style.display = 'none';
+        if (btnInstallNow) btnInstallNow.style.display = 'inline-flex';
+
+        if (banner) {
+          banner.style.display = 'block';
+          if (bannerTitle) bannerTitle.textContent = `Update ${verStr} Ready to Install!`;
+          if (bannerDesc) bannerDesc.textContent = `Restart OpenTune to finish applying the update.`;
+          if (bannerProgressWrap) bannerProgressWrap.style.display = 'none';
+          if (bannerActionBtn) {
+            bannerActionBtn.style.display = 'inline-flex';
+            bannerActionBtn.textContent = 'Restart & Install';
+            bannerActionBtn.disabled = false;
+            bannerActionBtn.onclick = () => window.api?.installUpdateNow();
+          }
+        }
+        showToast(`OpenTune ${verStr} downloaded! Ready to install. 🎉`, 'info', 5000);
+      } else if (data.status === 'error') {
+        const cleanErr = formatUpdaterErrorMessage(data.error);
+        if (settingStatusText) settingStatusText.textContent = cleanErr;
+        if (banner) banner.style.display = 'none';
+      }
+    });
+  }
+}
+
+async function init() {
+  loadSettings();
+  initSettingsListeners();
+  initLibraryBentoListeners();
+  initEqualizerUI();
+
+  if (settings.permanentShuffle) {
+    state.isShuffle = true;
+  }
+
+  applySettings();
+  loadLocalLikedSongs();
+  restorePersistentQueue();
+  if (settings.permanentShuffle && !state.isShuffle) {
+    state.isShuffle = true;
+    rebuildShuffleBag(state.queueIndex);
+    updateShuffleRepeatUI();
+  }
+  updateLibraryBentoCounts();
+  refreshVisualFrame();
+
+  // Paint first frame cleanly before populating Home & running background sync
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  loadHomeFeed();
+
+  // Defer Settings custom select DOM construction until browser is idle (or Settings opens)
+  const scheduleCustomSelects = () => initCustomSelects();
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(scheduleCustomSelects, { timeout: 600 });
+  } else {
+    setTimeout(scheduleCustomSelects, 180);
+  }
+
+  window.api.getDownloadConfig().then((dlCfg) => {
+    if (dlCfg?.defaultDir) defaultDownloadDirCache = dlCfg.defaultDir;
+    if (dlCfg?.downloadDir && !settings.downloadPath) {
+      settings.downloadPath = dlCfg.downloadDir;
+      const dlDisplay = document.getElementById('setting-download-path-display');
+      if (dlDisplay) dlDisplay.textContent = settings.downloadPath || defaultDownloadDirCache || 'Downloads/OpenTune';
+    }
+  }).catch(() => {});
+
+  // Stagger account + library sync so UI remains immediately interactive at open
+  setTimeout(async () => {
+    try {
+      const profile = await getSharedAccountProfile();
+      updateAuthUI(profile);
+      if (profile?.isLoggedIn) {
+        syncLibrary();
+      }
+    } catch (_) {}
+  }, 900);
+
+  // Asynchronous background discovery of downloaded playlists/cache after startup settles
+  setTimeout(() => {
+    loadPlaylists({ skipDiskScan: false }).catch(() => {});
+  }, 2800);
+
+  // Periodic background real-time sync (every 90s + when window regains focus)
+  setInterval(async () => {
+    try {
+      const p = await getSharedAccountProfile(true);
+      if (p?.isLoggedIn) syncLibrary();
+    } catch (_) {}
+  }, 90000);
+
+  window.addEventListener('focus', async () => {
+    try {
+      const activePlView = document.getElementById('view-playlist-detail')?.classList.contains('active');
+      if (activePlView && state.activePlaylistId) {
+        syncLinkedPlaylist(state.activePlaylistId, { quiet: true });
+      }
+    } catch (_) {}
+  });
+  initAppUpdaterUI();
+}
+
+init();
