@@ -641,10 +641,20 @@ function loadSavedPlayback() {
       if (normalized[idx]) normalized[idx] = track;
       setQueue(normalized);
       setQueueIndex(idx);
+      stateRef.current = { ...stateRef.current, queue: normalized, queueIndex: idx, currentTrack: track };
       shuffleHistoryRef.current = [];
       shuffleForwardRef.current = [];
-    } else if (typeof idx === 'number' && idx >= 0 && stateRef.current.queue?.[idx]?.id === track.id) {
-      setQueueIndex(idx);
+    } else {
+      const curQ = stateRef.current.queue || [];
+      const resolvedIdx = (typeof idx === 'number' && idx >= 0 && curQ[idx]?.id === track.id)
+        ? idx
+        : curQ.findIndex((t) => t?.id === track.id);
+      if (resolvedIdx >= 0) {
+        setQueueIndex(resolvedIdx);
+        stateRef.current = { ...stateRef.current, queueIndex: resolvedIdx, currentTrack: track };
+      } else {
+        stateRef.current = { ...stateRef.current, currentTrack: track };
+      }
     }
     setCurrentTrack(track);
     if (restoringSeekRef.current <= 0) {
@@ -1009,7 +1019,7 @@ function loadSavedPlayback() {
     if (!q.length) return;
     if (sh && shuffleHistoryRef.current.length > 0) {
       const prevIdx = shuffleHistoryRef.current.pop();
-      if (prevIdx >= 0 && prevIdx < q.length) {
+      if (prevIdx >= 0 && prevIdx < q.length && prevIdx !== qi) {
         if (qi >= 0 && qi < q.length) {
           shuffleForwardRef.current.push(qi);
         }
@@ -1018,6 +1028,9 @@ function loadSavedPlayback() {
       }
     }
     const prevIdx = Math.max(0, qi - 1);
+    if (sh && prevIdx !== qi && qi >= 0 && qi < q.length) {
+      shuffleForwardRef.current.push(qi);
+    }
     playTrack(q[prevIdx], null, prevIdx);
   }, [currentTime, playTrack, seekTo]);
 
