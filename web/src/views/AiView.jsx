@@ -107,10 +107,18 @@ export default function AiView() {
     const playMatch = clean.match(/^play\s+(.+)/i);
     if (playMatch) {
       const rawQ = playMatch[1].trim();
+      if (offlineMode || !online) {
+        setMessages((m) => [
+          ...m,
+          { role: 'assistant', content: `Offline mode — "${rawQ}" is not downloaded offline. Download it first or connect to the internet.` },
+        ]);
+        return;
+      }
       const wantsCollection = /\b(?:movie|film|soundtrack|ost|album|songs|gaane|jukebox|playlist|mix)\b/i.test(rawQ);
-      const allHits = await searchSongs(rawQ, 'all').catch(() => []);
+      const searchOpts = { gl: prefs?.contentCountry || 'IN', hl: prefs?.contentLang || 'en' };
+      const allHits = await searchSongs(rawQ, 'all', searchOpts).catch(() => []);
       const songHits = allHits.filter((h) => h && (!h.itemType || h.itemType === 'song' || h.itemType === 'video'));
-      const hits = songHits.length ? songHits : await searchSongs(rawQ, 'song').catch(() => []);
+      const hits = songHits.length ? songHits : await searchSongs(rawQ, 'song', searchOpts).catch(() => []);
       if (hits[0]) {
         const queue = wantsCollection ? hits.slice(0, 15) : hits;
         playTrack(hits[0], queue, 0);
@@ -120,6 +128,8 @@ export default function AiView() {
         setMessages((m) => [...m, { role: 'assistant', content: msg }]);
         return;
       }
+      setMessages((m) => [...m, { role: 'assistant', content: `Could not find "${rawQ}" on YouTube Music.` }]);
+      return;
     }
     try {
       const rawReply = await callAi(aiConfig, [

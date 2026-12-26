@@ -365,6 +365,22 @@ async function fetchYtmSearchPage(body, continuation = '') {
   };
 }
 
+function wordSimilar(a, b) {
+  if (a === b) return true;
+  if (a.length >= 4 && b.startsWith(a.slice(0, 3))) return true;
+  if (Math.abs(a.length - b.length) > 2 || Math.min(a.length, b.length) < 4) return false;
+  let same = 0;
+  const used = new Array(b.length).fill(false);
+  for (const ch of a) {
+    const idx = b.split('').findIndex((c, i) => !used[i] && c === ch);
+    if (idx !== -1) {
+      used[idx] = true;
+      same++;
+    }
+  }
+  return same / Math.max(a.length, b.length) >= 0.72;
+}
+
 function resolveCorrectedQuery(baseQuery, queries) {
   const topQuery = (queries || []).find((q) => q && !q.isHistory && q.text)?.text || '';
   if (!topQuery || topQuery.toLowerCase() === baseQuery.toLowerCase()) return baseQuery;
@@ -372,7 +388,7 @@ function resolveCorrectedQuery(baseQuery, queries) {
   const topWords = topQuery.toLowerCase().split(/\s+/).filter(Boolean);
   const useCorrected =
     rawWords.length === topWords.length &&
-    rawWords.every((w, i) => w === topWords[i] || (w.length >= 4 && topWords[i].startsWith(w.slice(0, 3))));
+    rawWords.every((w, i) => wordSimilar(w, topWords[i]));
   return useCorrected ? topQuery : baseQuery;
 }
 

@@ -104,7 +104,7 @@ function scoreMatch(query, target) {
   const qWords = nq.split(' ').filter((w) => w.length >= 2);
   if (!qWords.length) return 0;
   const tWords = nt.split(' ');
-  const hits = qWords.filter((w) => tWords.some((tw) => tw.includes(w) || w.includes(tw))).length;
+  const hits = qWords.filter((w) => tWords.some((tw) => tw.includes(w) || (tw.length >= 3 && w.includes(tw)))).length;
   return Math.round((hits / qWords.length) * 78);
 }
 
@@ -140,7 +140,8 @@ export function findLocalTrackMatch(query, ctx) {
       best = t;
     }
   }
-  return bestScore >= 48 ? { track: best, pool: unique, score: bestScore } : null;
+  const minThreshold = isOffline ? 64 : 74;
+  return bestScore >= minThreshold ? { track: best, pool: unique, score: bestScore } : null;
 }
 
 export function findLocalPlaylistMatch(query, ctx) {
