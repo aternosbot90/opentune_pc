@@ -376,25 +376,49 @@ async function callAi(messages, opts = {}) {
     try { ytmusic = require('./ytmusic'); } catch (_) {}
 
     if ((sysMsg.includes('Playlist Curator') || sysMsg.includes('AI DJ')) && sysMsg.includes('"tracks"')) {
-      const cleanTopic = userMsg.replace(/Now playing:.*?Vibe:/i, '').trim() || userMsg.trim();
+      const reqCount = Math.min(25, Math.max(5, Number(sysMsg.match(/exactly\s+(\d+)/i)?.[1]) || 12));
+      const nowPlayingMatch = sysMsg.match(/Currently Playing:\s*"([^"]+)"(?:\s+by\s+([^\n]+))?/i);
+      const isGenericDjPrompt = /pick the best next songs/i.test(userMsg);
+      let cleanTopic = userMsg
+        .replace(/^Keep the vibe:\s*/i, '')
+        .replace(/Now playing:.*?Vibe:/i, '')
+        .trim();
+      if ((isGenericDjPrompt || !cleanTopic) && nowPlayingMatch?.[1]) {
+        cleanTopic = `${nowPlayingMatch[1]} ${nowPlayingMatch[2] && nowPlayingMatch[2] !== 'Unknown' ? nowPlayingMatch[2] : ''} mix`.trim();
+      }
+      if (!cleanTopic) cleanTopic = 'Feel-good late night drive';
+
       let liveTracks = [];
       if (ytmusic?.search && cleanTopic) {
         try {
-          const hits = await ytmusic.search(cleanTopic, 'song');
-          const list = Array.isArray(hits) ? hits : (Array.isArray(hits?.items) ? hits.items : []);
-          liveTracks = list.filter(x => x && x.title).slice(0, 10).map(x => ({
+          const allHits = await ytmusic.search(cleanTopic, 'all').catch(() => null);
+          const allSongs = Array.isArray(allHits?.songs) ? allHits.songs : [];
+          const songRes = allSongs.length >= reqCount ? null : await ytmusic.search(cleanTopic, 'song').catch(() => null);
+          const extraSongs = Array.isArray(songRes) ? songRes : (Array.isArray(songRes?.items) ? songRes.items : []);
+          const merged = [];
+          const seenIds = new Set();
+          for (const x of [...allSongs, ...extraSongs]) {
+            if (x && x.title && !seenIds.has(x.id || x.title)) {
+              seenIds.add(x.id || x.title);
+              merged.push(x);
+            }
+          }
+          liveTracks = merged.slice(0, reqCount).map(x => ({
             title: x.title,
             artist: x.artist || 'Various Artists',
             reason: `Live match for "${cleanTopic.slice(0, 28)}"`
           }));
         } catch (_) {}
       }
+      const mixTitle = `${cleanTopic.slice(0, 28) || 'OpenTune'} Mix`;
       return {
         text: JSON.stringify({
+          title: mixTitle,
+          playlistTitle: mixTitle,
+          description: liveTracks.length ? `Live YouTube Music mix for "${cleanTopic.slice(0, 48)}"` : 'OpenTune Mini offline mix',
           reply: liveTracks.length ? `OpenTune Mini curated ${liveTracks.length} live tracks for "${cleanTopic.slice(0, 28)}".` : 'OpenTune Mini built a local mix for you.',
           djIntro: `OpenTune Mini built a mix for "${cleanTopic.slice(0, 32)}".`,
           action: null,
-          playlistTitle: `${cleanTopic.slice(0, 28) || 'OpenTune'} Mix`,
           tracks: liveTracks.length ? liveTracks : [
             { title: 'Chaleya', artist: 'Arijit Singh', reason: 'Smooth upbeat vibe' },
             { title: '295', artist: 'Sidhu Moose Wala', reason: 'High-energy anthem' },

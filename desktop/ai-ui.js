@@ -790,6 +790,12 @@
       return `Couldn't reach internet for "${webSearch[1].trim()}".`;
     }
 
+    const queueMatch = t.match(/^(?:queue|add to queue|play next|up next)\s+(.+)$/)
+      || t.match(/^add\s+(.+?)\s+(?:to|in)\s+(?:the\s+)?queue$/);
+    if (queueMatch?.[1]) {
+      return await executeAppAction({ type: 'play_song', query: `${queueMatch[1].trim()} next` });
+    }
+
     const songMatch = t.match(/^play (.+)$/);
     if (songMatch && songMatch[1] && !/^(something|music|songs|ai dj)$/i.test(songMatch[1])) {
       return await executeAppAction({ type: 'play_song', query: songMatch[1].trim() });

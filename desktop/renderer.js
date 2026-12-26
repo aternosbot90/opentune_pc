@@ -12365,6 +12365,16 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.55',
+      date: '2026-12-26',
+      title: 'Desktop OpenTune Mini Playlist, AI DJ & Queue Parity with Web',
+      items: [
+        'Matched Web OpenTune Mini behavior: Playlist Generator and AI DJ now pull up to the requested track count (up to 25) from YouTube Music Top Result + Songs instead of capping at 10.',
+        'Fixed AI DJ to automatically use the currently playing song/artist when no custom mood is entered, and fixed generated playlist titles & descriptions.',
+        'Added direct "queue <song>", "add <song> to queue", and "play next <song>" local command support.'
+      ]
+    },
+    {
       version: '3.1.54',
       date: '2026-12-26',
       title: 'OpenTune Mini Default, Top Result Song Extraction & Queue/Shuffle Commands',
