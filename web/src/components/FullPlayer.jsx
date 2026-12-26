@@ -951,7 +951,7 @@ export default function FullPlayer() {
                           <Search size={12} /> Search Videos
                         </button>
                       </div>
-                      <div style={{ flex: 1, minHeight: 210, borderRadius: 14, overflow: 'hidden', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <div style={{ flex: 1, minHeight: 0, width: '100%', borderRadius: 14, overflow: 'hidden', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {npVideo.loading ? (
                           <div className="muted small">Fetching official video...</div>
                         ) : (npVideo.stream?.videoUrl || npVideo.videoId) ? (

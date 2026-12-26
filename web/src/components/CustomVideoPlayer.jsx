@@ -360,11 +360,13 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
       onClick={togglePlay}
       style={{
         position: 'relative',
-        width: '100%',
+        width: isFs ? '100%' : 'auto',
+        maxWidth: '100%',
         aspectRatio: isFs ? undefined : '16 / 9',
-        height: isFs ? '100%' : 'auto',
-        minHeight: 200,
-        maxHeight: isFs ? '100%' : 360,
+        height: '100%',
+        minHeight: isFs ? '100%' : 160,
+        maxHeight: isFs ? '100%' : '100%',
+        margin: '0 auto',
         background: '#000',
         borderRadius: isFs ? 0 : 14,
         overflow: 'hidden',
