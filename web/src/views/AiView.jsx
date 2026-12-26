@@ -106,7 +106,14 @@ export default function AiView() {
     }
     const playMatch = clean.match(/^play\s+(.+)/i);
     if (playMatch) {
-      const rawQ = playMatch[1].trim();
+      const rawInput = playMatch[1].trim();
+      const wantsNext = /\b(?:next|up next|in queue|to queue|in the queue)\b/i.test(rawInput);
+      const wantsShuffle = /\b(?:in shuffle|shuffled|on shuffle|with shuffle|shuffle)\b/i.test(rawInput);
+      const rawQ = rawInput
+        .replace(/\b(?:up\s+next|next\s+in\s+shuffle|in\s+shuffle|on\s+shuffle|with\s+shuffle|shuffled|shuffle|in\s+the\s+queue|in\s+queue|to\s+queue|next)\b/gi, ' ')
+        .replace(/^(?:the|some|a|an)\s+/i, '')
+        .replace(/\s+/g, ' ')
+        .trim() || rawInput;
       if (offlineMode || !online) {
         setMessages((m) => [
           ...m,
@@ -120,11 +127,26 @@ export default function AiView() {
       const songHits = allHits.filter((h) => h && (!h.itemType || h.itemType === 'song' || h.itemType === 'video'));
       const hits = songHits.length ? songHits : await searchSongs(rawQ, 'song', searchOpts).catch(() => []);
       if (hits[0]) {
-        const queue = wantsCollection ? hits.slice(0, 15) : hits;
-        playTrack(hits[0], queue, 0);
+        let queue = wantsCollection ? hits.slice(0, 15) : [hits[0]];
+        if (wantsShuffle && queue.length > 1) {
+          queue = [...queue];
+          for (let i = queue.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [queue[i], queue[j]] = [queue[j], queue[i]];
+          }
+        }
+        if (wantsNext && currentTrack) {
+          queue.forEach((t) => addToQueue(t));
+          const msg = queue.length > 1
+            ? `Queued ${queue.length} songs for "${rawQ}" next${wantsShuffle ? ' (shuffled)' : ''}.`
+            : `Queued "${queue[0].title}" next.`;
+          setMessages((m) => [...m, { role: 'assistant', content: msg }]);
+          return;
+        }
+        playTrack(queue[0], wantsCollection ? queue : hits, 0);
         const msg = wantsCollection && queue.length > 1
-          ? `Playing "${hits[0].title}" and ${queue.length - 1} more songs for "${rawQ}".`
-          : `Playing "${hits[0].title}" by ${hits[0].artist}.`;
+          ? `Playing "${queue[0].title}" and ${queue.length - 1} more songs for "${rawQ}"${wantsShuffle ? ' (shuffled)' : ''}.`
+          : `Playing "${queue[0].title}" by ${queue[0].artist}.`;
         setMessages((m) => [...m, { role: 'assistant', content: msg }]);
         return;
       }

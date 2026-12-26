@@ -553,12 +553,65 @@
       if (navigator.onLine === false) {
         return `"${action.query}" is not downloaded offline. Download it first or connect to the internet.`;
       }
-      const hit = await resolveTrackOnYtMusic({ title: action.query, artist: '' });
-      if (hit && typeof playTrack === 'function') {
-        playTrack(hit, [hit], 0);
-        return `Playing "${hit.title}"${hit.artist ? ` by ${hit.artist}` : ''}.`;
+      const rawQ = String(action.query || '').trim();
+      const wantsNext = /\b(?:next|up next|in queue|to queue|in the queue)\b/i.test(rawQ);
+      const wantsShuffle = /\b(?:in shuffle|shuffled|on shuffle|with shuffle|shuffle)\b/i.test(rawQ);
+      const cleanQ = rawQ
+        .replace(/\b(?:up\s+next|next\s+in\s+shuffle|in\s+shuffle|on\s+shuffle|with\s+shuffle|shuffled|shuffle|in\s+the\s+queue|in\s+queue|to\s+queue|next)\b/gi, ' ')
+        .replace(/^(?:the|some|a|an)\s+/i, '')
+        .replace(/\s+/g, ' ')
+        .trim() || rawQ;
+      const wantsCollection = /\b(?:movie|film|soundtrack|ost|album|songs|gaane|jukebox|playlist|mix)\b/i.test(cleanQ);
+
+      if (wantsCollection) {
+        const resAll = await window.api.search(cleanQ, 'all').catch(() => null);
+        let list = Array.isArray(resAll?.songs) ? resAll.songs.slice(0, 15) : [];
+        if (!list.length) {
+          const resSong = await window.api.search(cleanQ, 'song').catch(() => null);
+          list = Array.isArray(resSong) ? resSong.slice(0, 15) : (Array.isArray(resSong?.items) ? resSong.items.slice(0, 15) : []);
+        }
+        if (list.length > 0) {
+          if (wantsShuffle) {
+            list = [...list];
+            for (let i = list.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [list[i], list[j]] = [list[j], list[i]];
+            }
+          }
+          if (wantsNext && typeof state !== 'undefined' && Array.isArray(state?.queue) && state.queue.length > 0 && state.queueIndex >= 0) {
+            state.queue.splice(state.queueIndex + 1, 0, ...list);
+            if (typeof rebuildShuffleBag === 'function') rebuildShuffleBag(state.queueIndex);
+            if (typeof renderQueue === 'function') renderQueue();
+            if (wantsShuffle && !state.isShuffle) document.getElementById('btn-shuffle')?.click();
+            return `Queued ${list.length} songs for "${cleanQ}" next${wantsShuffle ? ' (shuffled)' : ''}.`;
+          }
+          if (typeof playTrack === 'function') {
+            playTrack(list[0], list, 0);
+            if (wantsShuffle && typeof state !== 'undefined' && !state.isShuffle) {
+              document.getElementById('btn-shuffle')?.click();
+            }
+            return `Playing "${list[0].title}" and ${Math.max(0, list.length - 1)} more songs for "${cleanQ}"${wantsShuffle ? ' (shuffled)' : ''}.`;
+          }
+        }
       }
-      return `Couldn't find "${action.query}" on YouTube Music.`;
+
+      const hit = await resolveTrackOnYtMusic({ title: cleanQ, artist: '' });
+      if (hit) {
+        if (wantsNext && typeof state !== 'undefined' && Array.isArray(state?.queue) && state.queue.length > 0 && state.queueIndex >= 0) {
+          state.queue.splice(state.queueIndex + 1, 0, hit);
+          if (typeof rebuildShuffleBag === 'function') rebuildShuffleBag(state.queueIndex);
+          if (typeof renderQueue === 'function') renderQueue();
+          return `Queued "${hit.title}" next.`;
+        }
+        if (typeof playTrack === 'function') {
+          playTrack(hit, [hit], 0);
+          if (wantsShuffle && typeof state !== 'undefined' && !state.isShuffle) {
+            document.getElementById('btn-shuffle')?.click();
+          }
+          return `Playing "${hit.title}"${hit.artist ? ` by ${hit.artist}` : ''}.`;
+        }
+      }
+      return `Couldn't find "${cleanQ}" on YouTube Music.`;
     }
     return null;
   }

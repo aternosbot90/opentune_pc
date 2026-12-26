@@ -896,12 +896,12 @@ object GlobalWakeWordController {
             return
         }
 
-        parsePlayCommand(clean)?.let { (rawQuery, wantsPlaylist, preferLibrary) ->
+        parsePlayCommand(clean)?.let { (rawQuery, wantsPlaylist, preferLibrary, wantsNext, wantsShuffle) ->
             val conn = connectionProvider()
             if (conn != null) {
                 showOverlay("thinking", if (wantsPlaylist) "Finding playlist \"$rawQuery\"..." else "Finding \"$rawQuery\"...")
                 scope.launch {
-                    val played = playDirect(rawQuery, wantsPlaylist, preferLibrary, conn, player, databaseProvider())
+                    val played = playDirect(rawQuery, wantsPlaylist, preferLibrary, conn, player, databaseProvider(), wantsNext, wantsShuffle)
                     if (played != null) {
                         statusText.value = played
                         showOverlay("reply", played)
@@ -1216,7 +1216,13 @@ object GlobalWakeWordController {
         return null
     }
 
-    data class PlayCommand(val query: String, val wantsPlaylist: Boolean, val preferLibrary: Boolean)
+    data class PlayCommand(
+        val query: String,
+        val wantsPlaylist: Boolean,
+        val preferLibrary: Boolean,
+        val wantsNext: Boolean = false,
+        val wantsShuffle: Boolean = false,
+    )
 
     fun parsePlayCommand(normalizedLower: String): PlayCommand? {
         val t = normalizedLower.trim().trimEnd('.', ',', '!', '?')
@@ -1228,17 +1234,23 @@ object GlobalWakeWordController {
         }
         val hasMy = rest.startsWith("my ") || rest.startsWith("our ")
         val hasPlaylistWord = Regex("\\bplaylist\\b").containsMatchIn(rest)
+        val wantsNext = Regex("\\b(?:up\\s+next|next|in\\s+(?:the\\s+)?queue|to\\s+queue)\\b").containsMatchIn(rest)
+        val wantsShuffle = Regex("\\b(?:in\\s+shuffle|on\\s+shuffle|with\\s+shuffle|shuffled|shuffle)\\b").containsMatchIn(rest)
         val cleaned = rest
-            .replace(Regex("^(?:my|the|our)\\s+"), "")
+            .replace(Regex("\\b(?:up\\s+next|next\\s+in\\s+shuffle|in\\s+shuffle|on\\s+shuffle|with\\s+shuffle|shuffled|shuffle|in\\s+the\\s+queue|in\\s+queue|to\\s+queue|next)\\b"), " ")
+            .replace(Regex("^(?:my|the|our|some|a|an)\\s+"), "")
             .replace(Regex("^playlist\\s+(?:called|named)?\\s*"), "")
             .replace(Regex("\\s+playlist$"), "")
             .replace(Regex("\\s+from\\s+(?:my\\s+)?library$"), "")
+            .replace(Regex("\\s+"), " ")
             .trim()
         if (cleaned.isBlank()) return null
         return PlayCommand(
             query = cleaned,
             wantsPlaylist = hasPlaylistWord || hasMy,
             preferLibrary = hasPlaylistWord || hasMy,
+            wantsNext = wantsNext,
+            wantsShuffle = wantsShuffle,
         )
     }
 
@@ -1252,6 +1264,8 @@ object GlobalWakeWordController {
         conn: PlayerConnection,
         player: Player?,
         db: MusicDatabase?,
+        wantsNext: Boolean = false,
+        wantsShuffle: Boolean = false,
     ): String? {
         return withContext(Dispatchers.IO) {
             val normQuery = normalizeMatch(query)
@@ -1409,21 +1423,44 @@ object GlobalWakeWordController {
             val songSearch = if (summarySongs.isEmpty()) YouTube.search(correctedQuery, YouTube.SearchFilter.FILTER_SONG).getOrNull() else null
             val allSongs = (summarySongs + listOfNotNull(sugSong) + songSearch?.items.orEmpty().filterIsInstance<SongItem>()).distinctBy { it.id }
             if (wantsMultiQueue && allSongs.size > 1) {
-                val mediaItems = allSongs.take(15).map { it.toMediaItem() }
+                val baseItems = allSongs.take(15).map { it.toMediaItem() }
+                val mediaItems = if (wantsShuffle) baseItems.shuffled() else baseItems
                 withContext(Dispatchers.Main) {
                     restoreDuck(player)
-                    conn.playQueue(ListQueue(title = correctedQuery, items = mediaItems))
+                    if (wantsNext && player?.currentMediaItem != null) {
+                        player.addMediaItems(player.currentMediaItemIndex + 1, mediaItems)
+                    } else {
+                        conn.playQueue(ListQueue(title = correctedQuery, items = mediaItems))
+                    }
+                    if (wantsShuffle) player?.shuffleModeEnabled = true
                 }
-                return@withContext "Playing ${allSongs.first().title} and ${mediaItems.size - 1} more songs for $correctedQuery."
+                val suffix = if (wantsShuffle) " (shuffled)" else ""
+                return@withContext if (wantsNext && player?.currentMediaItem != null) {
+                    "Queued ${mediaItems.size} songs for $correctedQuery next$suffix."
+                } else {
+                    "Playing ${allSongs.first().title} and ${mediaItems.size - 1} more songs for $correctedQuery$suffix."
+                }
             }
             val song = allSongs.firstOrNull()
             if (song != null) {
+                val item = song.toMediaItem()
                 withContext(Dispatchers.Main) {
                     restoreDuck(player)
-                    conn.playQueue(YouTubeQueue(WatchEndpoint(videoId = song.id), song.toMediaMetadata()))
+                    if (wantsNext && player?.currentMediaItem != null) {
+                        player.addMediaItems(player.currentMediaItemIndex + 1, listOf(item))
+                    } else {
+                        conn.playQueue(YouTubeQueue(WatchEndpoint(videoId = song.id), song.toMediaMetadata()))
+                    }
+                    if (wantsShuffle) player?.shuffleModeEnabled = true
                 }
                 val artistName = song.artists.firstOrNull()?.name.orEmpty()
-                return@withContext if (artistName.isNotBlank()) "Playing ${song.title} by $artistName." else "Playing ${song.title}."
+                return@withContext if (wantsNext && player?.currentMediaItem != null) {
+                    "Queued ${song.title} next."
+                } else if (artistName.isNotBlank()) {
+                    "Playing ${song.title} by $artistName."
+                } else {
+                    "Playing ${song.title}."
+                }
             }
             null
         }
