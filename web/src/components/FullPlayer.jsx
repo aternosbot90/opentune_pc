@@ -773,7 +773,7 @@ export default function FullPlayer() {
                             if (!t) return;
                             setFindSearching(true);
                             setFindResults([]);
-                            const items = await searchAllLyricsProviders(t, findArtist.trim(), duration || currentTrack.duration || 0);
+                            const items = await searchAllLyricsProviders(t, findArtist.trim(), duration || currentTrack.duration || 0, currentTrack.id || '');
                             setFindResults(items);
                             setFindSearching(false);
                             if (items.length === 0) toast('No lyrics found from any provider');

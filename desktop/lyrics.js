@@ -518,31 +518,108 @@ async function fetchLyricsOvh(trackName, artistName, rawQuery = '') {
 
 async function fetchYouTubeMusicLyrics(videoId, trackName = '', artistName = '') {
   if (!lyricsInnertubeProvider || !videoId) return [];
+  const results = [];
   try {
     const yt = await Promise.race([
       lyricsInnertubeProvider(),
       new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
     ]);
-    if (!yt?.music?.getLyrics) return [];
-    const lyr = await Promise.race([
-      yt.music.getLyrics(videoId),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4500))
-    ]);
-    const plain = String(lyr?.description?.text || lyr?.text || '').trim();
-    if (!plain) return [];
-    return [{
-      id: `ytmusic:${videoId}`,
-      provider: 'YouTube Music',
-      trackName: trackName || 'YouTube Music Track',
-      artistName: artistName || 'YouTube Music',
-      albumName: lyr?.footer?.text || 'YouTube Music',
-      duration: 0,
-      hasSynced: false,
-      syncedLyrics: '',
-      plainLyrics: plain
-    }];
+    if (!yt) return [];
+
+    // 1. Try YouTube Music lyrics (timed_lyrics or plain description)
+    let plainFromYtm = '';
+    if (yt?.music?.getLyrics) {
+      const lyr = await Promise.race([
+        yt.music.getLyrics(videoId),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4500))
+      ]).catch(() => null);
+      const timedArr = Array.isArray(lyr?.timed_lyrics) ? lyr.timed_lyrics
+        : (Array.isArray(lyr?.lines) ? lyr.lines : []);
+      if (timedArr.length > 0) {
+        const lrcLines = [];
+        for (const row of timedArr) {
+          const ms = Number(row?.cue_range?.start_time_milliseconds ?? row?.start_time_ms ?? row?.startMs ?? row?.time_ms);
+          const txt = String(row?.lyric_line || row?.text || '').trim();
+          if (Number.isFinite(ms) && txt) {
+            lrcLines.push(`${formatLrcTag(ms / 1000)} ${txt}`);
+          }
+        }
+        if (lrcLines.length > 0) {
+          const syncedStr = lrcLines.join('\n');
+          results.push({
+            id: `ytmusic-synced:${videoId}`,
+            provider: 'YouTube Music',
+            trackName: trackName || 'YouTube Music Track',
+            artistName: artistName || 'YouTube Music',
+            albumName: lyr?.footer?.text || 'YouTube Music Synced',
+            duration: 0,
+            hasSynced: true,
+            syncedLyrics: syncedStr,
+            plainLyrics: stripLrcTimestamps(syncedStr)
+          });
+        }
+      }
+      plainFromYtm = String(lyr?.description?.text || lyr?.text || '').trim();
+    }
+
+    // 2. Try YouTube timed captions / subtitles (json3) for synced timestamps if not already synced
+    if (results.length === 0 && typeof yt.getInfo === 'function') {
+      try {
+        const info = await Promise.race([
+          yt.getInfo(videoId),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000))
+        ]);
+        const tracks = info?.captions?.caption_tracks || [];
+        const picked = tracks.find(t => t?.base_url && !String(t.vss_id || '').startsWith('a.'))
+          || tracks.find(t => t?.base_url);
+        if (picked?.base_url) {
+          const capUrl = `${picked.base_url}${picked.base_url.includes('?') ? '&' : '?'}fmt=json3`;
+          const capRes = await fetch(capUrl, { signal: AbortSignal.timeout(4000) });
+          if (capRes.ok) {
+            const capJson = await capRes.json().catch(() => null);
+            const events = Array.isArray(capJson?.events) ? capJson.events : [];
+            const lrcLines = [];
+            for (const ev of events) {
+              if (!Array.isArray(ev?.segs) || typeof ev?.tStartMs !== 'number') continue;
+              const txt = ev.segs.map(s => s?.utf8 || '').join('').replace(/\s+/g, ' ').trim();
+              if (!txt || /^\[.*\]$/.test(txt)) continue;
+              lrcLines.push(`${formatLrcTag(ev.tStartMs / 1000)} ${txt}`);
+            }
+            if (lrcLines.length >= 4) {
+              const syncedStr = lrcLines.join('\n');
+              results.push({
+                id: `ytmusic-sub:${videoId}`,
+                provider: 'YouTube Music',
+                trackName: trackName || 'YouTube Music Track',
+                artistName: artistName || 'YouTube Music',
+                albumName: 'YouTube Captions (Synced)',
+                duration: 0,
+                hasSynced: true,
+                syncedLyrics: syncedStr,
+                plainLyrics: stripLrcTimestamps(syncedStr)
+              });
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (results.length === 0 && plainFromYtm) {
+      results.push({
+        id: `ytmusic:${videoId}`,
+        provider: 'YouTube Music',
+        trackName: trackName || 'YouTube Music Track',
+        artistName: artistName || 'YouTube Music',
+        albumName: 'YouTube Music',
+        duration: 0,
+        hasSynced: false,
+        syncedLyrics: '',
+        plainLyrics: plainFromYtm
+      });
+    }
+    return results;
   } catch (_) {
-    return [];
+    return results;
   }
 }
 

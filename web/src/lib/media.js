@@ -496,11 +496,11 @@ export async function fetchLyricsData(title, artist, provider = 'auto', duration
   return { lines: [], plain: '', provider: '' };
 }
 
-export async function searchAllLyricsProviders(title, artist, duration = 0) {
+export async function searchAllLyricsProviders(title, artist, duration = 0, videoId = '') {
   if (!title) return [];
   try {
     const r = await fetch(
-      `/api/lyrics?all=1&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(duration || 0)}`,
+      `/api/lyrics?all=1&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(duration || 0)}&videoId=${encodeURIComponent(videoId || '')}`,
       { signal: AbortSignal.timeout(10000) }
     );
     if (r.ok) {
