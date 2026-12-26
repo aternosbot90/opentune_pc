@@ -961,6 +961,7 @@ export default function FullPlayer() {
                             stream={npVideo.stream}
                             embedFallback={npVideo.embed}
                             initialTime={npVideo.startTime || 0}
+                            hideControls
                             onTimeUpdate={(t) => {
                               setVidTime(t);
                               syncInlineVideo({ currentTime: t });

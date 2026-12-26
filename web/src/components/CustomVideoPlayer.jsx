@@ -14,6 +14,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
     onPlayingChange,
     onEmbedFallback,
     onVideoError,
+    hideControls = false,
   },
   ref
 ) {
@@ -471,7 +472,8 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         </div>
       )}
 
-      {/* Custom Top/Bottom HUD (Speed, Quality, Mute, Fullscreen — no duplicate seekbar) */}
+      {/* Custom Top HUD (Speed, Quality, Mute, Fullscreen — hidden inside FullPlayer so all controls stay below) */}
+      {!hideControls && (
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -621,29 +623,9 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label={playing ? 'Pause video' : 'Play video'}
-            style={{
-              background: 'rgba(20, 22, 28, 0.72)',
-              color: '#fff',
-              border: '1px solid rgba(255,255,255,0.18)',
-              borderRadius: '50%',
-              width: 42,
-              height: 42,
-              display: 'grid',
-              placeItems: 'center',
-              backdropFilter: 'blur(10px)',
-            }}
-          >
-            {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 2 }} />}
-          </button>
-        </div>
-
         <div style={{ height: 4 }} />
       </div>
+      )}
     </div>
   );
 });

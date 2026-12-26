@@ -73,6 +73,12 @@ html, body, #root {
   overflow: hidden;
 }
 
+@media (min-width: 769px) {
+  html {
+    font-size: 14.4px;
+  }
+}
+
 /* M3E 5-Blob Mesh Gradient */
 .ambient-bg {
   position: fixed;
@@ -720,8 +726,8 @@ body.has-mini-player .fab-ai { bottom: calc(150px + var(--safe-bottom)); }
 }
 @media (min-width: 560px) {
   .player-sheet-backdrop { align-items: center; padding: 14px; }
-  .sheet-card.player-card { height: min(840px, 92dvh); border-radius: 32px; border: 1px solid var(--border); }
-  .sheet-card.player-card .np-art-frame { max-width: min(300px, 34dvh); }
+  .sheet-card.player-card { width: min(468px, 100%); height: min(760px, 90dvh); border-radius: 30px; border: 1px solid var(--border); }
+  .sheet-card.player-card .np-art-frame { max-width: min(280px, 32dvh); }
 }
 
 .np-drag-handle {
