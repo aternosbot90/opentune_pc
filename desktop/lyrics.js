@@ -154,6 +154,109 @@ function withTimeout(promise, ms, fallback = []) {
   ]);
 }
 
+let cachedMxmToken = '';
+let cachedMxmTokenExp = 0;
+
+async function getMusixmatchToken() {
+  if (cachedMxmToken && Date.now() < cachedMxmTokenExp) return cachedMxmToken;
+  try {
+    const res = await fetch('https://apic-desktop.musixmatch.com/ws/1.1/token.get?app_id=web-desktop-app-v1.0', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        Cookie: 'x-mxm-user-id='
+      },
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!res.ok) return '';
+    const d = await res.json().catch(() => ({}));
+    const tok = d?.message?.body?.user_token || '';
+    if (tok && !tok.includes('UpgradeOnly')) {
+      cachedMxmToken = tok;
+      cachedMxmTokenExp = Date.now() + 10 * 60 * 1000;
+      return tok;
+    }
+  } catch (_) {}
+  return '';
+}
+
+async function fetchMusixmatchLyrics(trackName, artistName, durationSec = 0) {
+  const t = sanitizeTrack(trackName) || String(trackName || '').trim();
+  const a = sanitizeArtist(artistName) || String(artistName || '').trim();
+  if (!t) return [];
+  try {
+    const token = await getMusixmatchToken();
+    if (!token) return [];
+    const mxHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      Cookie: 'x-mxm-user-id='
+    };
+    const params = new URLSearchParams({
+      format: 'json',
+      app_id: 'web-desktop-app-v1.0',
+      usertoken: token,
+      q_track: t,
+      q_artist: a,
+      subtitle_format: 'lrc'
+    });
+    if (durationSec && Number(durationSec) > 45) {
+      params.set('f_subtitle_length', String(Math.round(Number(durationSec))));
+    }
+    const res = await fetch(`https://apic-desktop.musixmatch.com/ws/1.1/matcher.subtitle.get?${params.toString()}`, {
+      headers: mxHeaders,
+      signal: AbortSignal.timeout(4500)
+    });
+    if (res.ok) {
+      const d = await res.json().catch(() => ({}));
+      const raw = d?.message?.body?.subtitle?.subtitle_body || '';
+      const synced = parseLrc(raw);
+      if (synced.length > 0) {
+        return [{
+          id: `musixmatch:${t}:${a}`,
+          provider: 'Musixmatch',
+          trackName: t,
+          artistName: a || 'Unknown Artist',
+          albumName: 'Musixmatch Synced',
+          duration: Number(durationSec) || 0,
+          hasSynced: true,
+          syncedLyrics: raw,
+          plainLyrics: stripLrcTimestamps(raw)
+        }];
+      }
+    }
+    const lp = new URLSearchParams({
+      format: 'json',
+      app_id: 'web-desktop-app-v1.0',
+      usertoken: token,
+      q_track: t,
+      q_artist: a
+    });
+    const lr = await fetch(`https://apic-desktop.musixmatch.com/ws/1.1/matcher.lyrics.get?${lp.toString()}`, {
+      headers: mxHeaders,
+      signal: AbortSignal.timeout(4000)
+    });
+    if (lr.ok) {
+      const ld = await lr.json().catch(() => ({}));
+      const body = String(ld?.message?.body?.lyrics?.lyrics_body || '')
+        .replace(/\*+[\s\S]*This Lyrics is NOT for Commercial use[\s\S]*$/i, '')
+        .trim();
+      if (body) {
+        return [{
+          id: `musixmatch-plain:${t}:${a}`,
+          provider: 'Musixmatch',
+          trackName: t,
+          artistName: a || 'Unknown Artist',
+          albumName: 'Musixmatch',
+          duration: Number(durationSec) || 0,
+          hasSynced: false,
+          syncedLyrics: '',
+          plainLyrics: body
+        }];
+      }
+    }
+  } catch (_) {}
+  return [];
+}
+
 async function fetchBetterLyricsSingle(trackName, artistName) {
   if (!trackName) return [];
   try {
@@ -551,9 +654,10 @@ async function getLyrics(trackName, artistName, durationSec, videoId = '') {
     console.warn('LRCLIB lyrics fetch warning:', err.message);
   }
 
-  // 2. Fallback across BetterLyrics (Apple TTML), KuGou, NetEase, YouTube Music, and Lyrics.ovh
+  // 2. Fallback across Musixmatch, BetterLyrics (Apple TTML), SimpMusic, KuGou, NetEase, YouTube Music, and Lyrics.ovh
   try {
     const providerSettled = await Promise.allSettled([
+      fetchMusixmatchLyrics(cleanTrack, cleanArtist, durationSec),
       fetchBetterLyrics(cleanTrack, cleanArtist),
       videoId ? fetchSimpMusicLyrics(videoId) : Promise.resolve([]),
       fetchKuGouLyrics(`${cleanTrack} ${cleanArtist}`, cleanTrack, cleanArtist),
@@ -623,6 +727,7 @@ async function searchLyrics(payload) {
 
   const settled = await Promise.allSettled([
     withTimeout(lrclibSearch(), 6000, []),
+    withTimeout(fetchMusixmatchLyrics(effectiveTrack, effectiveArtist), 6500, []),
     withTimeout(fetchBetterLyrics(effectiveTrack, effectiveArtist, query), 6500, []),
     videoId ? withTimeout(fetchSimpMusicLyrics(videoId), 5000, []) : Promise.resolve([]),
     withTimeout(fetchKuGouLyrics(query, effectiveTrack, effectiveArtist), 6500, []),

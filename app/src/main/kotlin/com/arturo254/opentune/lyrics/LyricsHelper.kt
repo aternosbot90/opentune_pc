@@ -40,6 +40,7 @@ constructor(
 ) {
     private val baseProviders =
         listOf(
+            MusixmatchLyricsProvider,
             SimpMusicLyricsProvider,
             BetterLyricsProvider,
             LrcLibLyricsProvider,

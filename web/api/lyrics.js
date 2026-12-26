@@ -188,6 +188,165 @@ async function tryLyricsOvh(title, artist) {
   return null;
 }
 
+let cachedMxmToken = '';
+let cachedMxmTokenExp = 0;
+
+async function getMusixmatchToken() {
+  if (cachedMxmToken && Date.now() < cachedMxmTokenExp) return cachedMxmToken;
+  try {
+    const r = await fetch('https://apic-desktop.musixmatch.com/ws/1.1/token.get?app_id=web-desktop-app-v1.0', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        Cookie: 'x-mxm-user-id=',
+      },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!r.ok) return '';
+    const d = await r.json().catch(() => ({}));
+    const tok = d?.message?.body?.user_token || '';
+    if (tok && !tok.includes('UpgradeOnly')) {
+      cachedMxmToken = tok;
+      cachedMxmTokenExp = Date.now() + 10 * 60 * 1000;
+      return tok;
+    }
+  } catch {}
+  return '';
+}
+
+async function tryMusixmatch(title, artist, duration) {
+  const t = cleanTitle(title);
+  const a = cleanArtist(artist);
+  if (!t) return null;
+  try {
+    const token = await getMusixmatchToken();
+    if (!token) return null;
+    const mxHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      Cookie: 'x-mxm-user-id=',
+    };
+    const params = new URLSearchParams({
+      format: 'json',
+      app_id: 'web-desktop-app-v1.0',
+      usertoken: token,
+      q_track: t,
+      q_artist: a,
+      subtitle_format: 'lrc',
+    });
+    if (duration > 45) params.set('f_subtitle_length', String(Math.round(duration)));
+    const r = await fetch(`https://apic-desktop.musixmatch.com/ws/1.1/matcher.subtitle.get?${params.toString()}`, {
+      headers: mxHeaders,
+      signal: AbortSignal.timeout(4500),
+    });
+    if (r.ok) {
+      const d = await r.json().catch(() => ({}));
+      const raw = d?.message?.body?.subtitle?.subtitle_body || '';
+      const lines = parseLrc(raw);
+      if (lines.length) {
+        const plain = lines.map((l) => l.text).join('\n');
+        return { provider: 'Musixmatch', syncedLyrics: raw, plainLyrics: plain, lines };
+      }
+    }
+    const lp = new URLSearchParams({
+      format: 'json',
+      app_id: 'web-desktop-app-v1.0',
+      usertoken: token,
+      q_track: t,
+      q_artist: a,
+    });
+    const lr = await fetch(`https://apic-desktop.musixmatch.com/ws/1.1/matcher.lyrics.get?${lp.toString()}`, {
+      headers: mxHeaders,
+      signal: AbortSignal.timeout(4000),
+    });
+    if (lr.ok) {
+      const ld = await lr.json().catch(() => ({}));
+      const body = String(ld?.message?.body?.lyrics?.lyrics_body || '')
+        .replace(/\*+[\s\S]*This Lyrics is NOT for Commercial use[\s\S]*$/i, '')
+        .trim();
+      if (body) return { provider: 'Musixmatch', syncedLyrics: '', plainLyrics: body, lines: [] };
+    }
+  } catch {}
+  return null;
+}
+
+async function trySimpMusic(videoId, duration) {
+  const vid = String(videoId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) return null;
+  try {
+    const r = await fetch(`https://api-lyrics.simpmusic.org/v1/${encodeURIComponent(vid)}`, {
+      headers: { 'User-Agent': 'SimpMusicLyrics/1.0' },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return null;
+    const d = await r.json().catch(() => ({}));
+    const list = Array.isArray(d?.data) ? d.data : [];
+    const pick =
+      (duration > 0 && list.find((x) => Math.abs((x?.durationSeconds || 0) - duration) <= 10 && x?.syncedLyrics)) ||
+      list.find((x) => x?.syncedLyrics) ||
+      list[0];
+    if (!pick) return null;
+    const raw = pick.syncedLyrics || '';
+    const lines = parseLrc(raw);
+    const plain = (pick.plainLyric || lines.map((l) => l.text).join('\n')).trim();
+    if (!lines.length && !plain) return null;
+    return { provider: 'SimpMusic', syncedLyrics: lines.length ? raw : '', plainLyrics: plain, lines };
+  } catch {
+    return null;
+  }
+}
+
+function parseTtmlTimeSec(ts) {
+  const s = String(ts || '').trim();
+  if (!s) return NaN;
+  if (s.endsWith('s')) return parseFloat(s);
+  const parts = s.split(':').map(Number);
+  if (parts.some(Number.isNaN)) return NaN;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0];
+}
+
+async function tryBetterLyrics(title, artist) {
+  const t = cleanTitle(title);
+  const a = cleanArtist(artist);
+  if (!t) return null;
+  try {
+    const r = await fetch(
+      `https://lyrics-api.boidu.dev/getLyrics?s=${encodeURIComponent(t)}&a=${encodeURIComponent(a)}`,
+      { headers: { 'User-Agent': 'OpenTune-Web/3.1.28' }, signal: AbortSignal.timeout(4000) }
+    );
+    if (!r.ok) return null;
+    const d = await r.json().catch(() => ({}));
+    const ttml = String(d?.ttml || '');
+    if (!ttml) return null;
+    const lrcRows = [];
+    const plainRows = [];
+    const pRegex = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+    let m;
+    while ((m = pRegex.exec(ttml)) !== null) {
+      const attrs = m[1] || '';
+      const beginMatch = attrs.match(/\bbegin="([^"]+)"/i);
+      const text = m[2].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&apos;/g, "'").replace(/&quot;/g, '"').trim();
+      if (!text) continue;
+      plainRows.push(text);
+      if (beginMatch?.[1]) {
+        const sec = parseTtmlTimeSec(beginMatch[1]);
+        if (Number.isFinite(sec)) {
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = (sec % 60).toFixed(2).padStart(5, '0');
+          lrcRows.push(`[${mm}:${ss}] ${text}`);
+        }
+      }
+    }
+    const raw = lrcRows.join('\n');
+    const lines = parseLrc(raw);
+    const plain = plainRows.join('\n').trim();
+    if (!lines.length && !plain) return null;
+    return { provider: 'BetterLyrics', syncedLyrics: lines.length ? raw : '', plainLyrics: plain, lines };
+  } catch {
+    return null;
+  }
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
@@ -195,6 +354,7 @@ module.exports = async (req, res) => {
 
   const title = String(req.query?.title || '').trim();
   const artist = String(req.query?.artist || '').trim();
+  const videoId = String(req.query?.videoId || '').trim();
   const duration = Number(req.query?.duration || 0) || 0;
   const provider = String(req.query?.provider || 'auto').toLowerCase();
   const allMode = req.query?.all === '1' || req.query?.all === 'true';
@@ -202,6 +362,9 @@ module.exports = async (req, res) => {
   if (!title) return res.status(400).json({ ok: false, error: 'Missing title', lines: [], plainLyrics: '' });
 
   const runners = {
+    musixmatch: () => tryMusixmatch(title, artist, duration),
+    simpmusic: () => trySimpMusic(videoId, duration),
+    betterlyrics: () => tryBetterLyrics(title, artist),
     lrclib: () => tryLrcLib(title, artist, duration),
     netease: () => tryNetEase(title, artist),
     kugou: () => tryKuGou(title, artist, duration),
@@ -209,7 +372,10 @@ module.exports = async (req, res) => {
   };
 
   if (allMode) {
-    const [lrcGet, lrcList, netease, kugou, ovh] = await Promise.allSettled([
+    const [mxm, simp, better, lrcGet, lrcList, netease, kugou, ovh] = await Promise.allSettled([
+      tryMusixmatch(title, artist, duration),
+      trySimpMusic(videoId, duration),
+      tryBetterLyrics(title, artist),
       tryLrcLib(title, artist, duration),
       tryLrcLibSearchAll(title, artist),
       tryNetEase(title, artist),
@@ -217,8 +383,10 @@ module.exports = async (req, res) => {
       tryLyricsOvh(title, artist),
     ]);
     const rawList = [];
-    if (lrcGet.status === 'fulfilled' && lrcGet.value) {
-      rawList.push({ title, artist, duration, ...lrcGet.value });
+    for (const s of [mxm, simp, better, lrcGet]) {
+      if (s.status === 'fulfilled' && s.value) {
+        rawList.push({ title, artist, duration, ...s.value });
+      }
     }
     if (lrcList.status === 'fulfilled' && Array.isArray(lrcList.value)) {
       rawList.push(...lrcList.value);
@@ -251,7 +419,7 @@ module.exports = async (req, res) => {
   }
 
   // Parallel race: prefer synced results in priority order
-  const priority = ['lrclib', 'netease', 'kugou', 'lyricsovh'];
+  const priority = ['musixmatch', 'simpmusic', 'betterlyrics', 'lrclib', 'netease', 'kugou', 'lyricsovh'];
   const settled = await Promise.allSettled(priority.map((k) => runners[k]()));
   const results = settled.map((s) => (s.status === 'fulfilled' ? s.value : null)).filter(Boolean);
   const synced = results.find((r) => r.lines && r.lines.length > 0);

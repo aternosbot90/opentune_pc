@@ -126,7 +126,10 @@ export const EQ_PRESETS = [
 ];
 
 export const LYRICS_PROVIDERS = [
-  { id: 'auto', label: 'Auto (LRCLIB, NetEase, KuGou, Lyrics.ovh)' },
+  { id: 'auto', label: 'Auto (Musixmatch, SimpMusic, BetterLyrics, LRCLIB...)' },
+  { id: 'musixmatch', label: 'Musixmatch (Synced)' },
+  { id: 'simpmusic', label: 'SimpMusic (Synced)' },
+  { id: 'betterlyrics', label: 'BetterLyrics (Synced)' },
   { id: 'lrclib', label: 'LRCLIB (Synced)' },
   { id: 'netease', label: 'NetEase (Synced)' },
   { id: 'kugou', label: 'KuGou (Synced)' },

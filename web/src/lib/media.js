@@ -457,11 +457,11 @@ export function parseLrc(raw) {
   return out.sort((a, b) => a.time - b.time);
 }
 
-export async function fetchLyricsData(title, artist, provider = 'auto', duration = 0) {
+export async function fetchLyricsData(title, artist, provider = 'auto', duration = 0, videoId = '') {
   if (!title) return { lines: [], plain: '', provider: '' };
   try {
     const r = await fetch(
-      `/api/lyrics?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(duration || 0)}&provider=${encodeURIComponent(provider)}`,
+      `/api/lyrics?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(duration || 0)}&provider=${encodeURIComponent(provider)}&videoId=${encodeURIComponent(videoId || '')}`,
       { signal: AbortSignal.timeout(10000) }
     );
     if (r.ok) {

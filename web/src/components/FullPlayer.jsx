@@ -529,7 +529,8 @@ export default function FullPlayer() {
       customTitle || currentTrack.title,
       customArtist !== '' ? customArtist : currentTrack.artist,
       prefs.lyricsProvider || 'auto',
-      currentTrack.duration
+      currentTrack.duration,
+      currentTrack.id || ''
     );
     setLyrics({ ...data, trackId: currentTrack.id, loading: false });
   };
