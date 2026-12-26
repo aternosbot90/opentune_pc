@@ -412,7 +412,7 @@ async function callAi(messages, opts = {}) {
       const wantsPlaylist = /\b(?:playlist|mix|album|jukebox|songs|gaane)\b/i.test(userMsg);
       if (ytmusic?.search) {
         try {
-          const allRes = await ytmusic.search(musicQ, wantsPlaylist ? 'all' : 'song');
+          const allRes = await ytmusic.search(musicQ, 'all');
           const songsList = Array.isArray(allRes) ? allRes : (Array.isArray(allRes?.songs) ? allRes.songs : []);
           const firstSong = songsList.find(s => s && s.title);
           if (wantsPlaylist) {

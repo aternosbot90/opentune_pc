@@ -108,7 +108,7 @@ export async function callAi(aiConfig, messages, temp = 0.7) {
     const musicQ = extractWebMusicQuery(userMsg);
     if (musicQ) {
       const wantsPlaylist = /\b(?:playlist|mix|album|jukebox|songs|gaane)\b/i.test(userMsg);
-      const hits = await bgSearchWebMusic(musicQ, wantsPlaylist ? 'all' : 'song');
+      const hits = await bgSearchWebMusic(musicQ, 'all');
       const songHit = hits.find((h) => h && h.title && (h.itemType === 'song' || !h.itemType));
       if (wantsPlaylist && hits.length > 0) {
         return `Playing "${musicQ}" playlist! [ACTION:PLAYLIST|${musicQ}]`;

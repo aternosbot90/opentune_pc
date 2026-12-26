@@ -66,23 +66,23 @@
   async function resolveTrackOnYtMusic(suggestion) {
     const q = `${suggestion.title} ${suggestion.artist || ''}`.trim();
     try {
+      // Check 'all' (YouTube Music Top Result + Songs) first so movie/character queries match Top Result songs (e.g. FA9LA)
+      const resAll = await window.api.search(q, 'all').catch(() => null);
+      const allSongs = Array.isArray(resAll?.songs) ? resAll.songs : (Array.isArray(resAll) ? resAll : (Array.isArray(resAll?.items) ? resAll.items : []));
+      const topHit = allSongs.find(it => it && (it.id || it.videoId) && it.type !== 'artist');
+      if (topHit) {
+        return {
+          ...topHit,
+          id: topHit.id || topHit.videoId,
+          aiReason: suggestion.reason || ''
+        };
+      }
       const res = await window.api.search(q, 'song');
       const items = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
       if (items.length > 0) {
         const hit = items[0];
         return {
           ...hit,
-          aiReason: suggestion.reason || ''
-        };
-      }
-      // Fallback: try broader search without 'song' filter
-      const resAll = await window.api.search(q, 'all');
-      const allItems = Array.isArray(resAll) ? resAll : (Array.isArray(resAll?.items) ? resAll.items : []);
-      const songHit = allItems.find(it => it && (it.id || it.videoId) && it.type !== 'artist');
-      if (songHit) {
-        return {
-          ...songHit,
-          id: songHit.id || songHit.videoId,
           aiReason: suggestion.reason || ''
         };
       }

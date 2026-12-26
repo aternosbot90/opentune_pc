@@ -459,6 +459,8 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
     const untypedItems = untypedRes.status === 'fulfilled' ? (untypedRes.value?.items || []) : [];
     // 1. Top Result from untyped first
     pushUnique(untypedItems.filter((x) => x.isTopResult));
+    // 1b. Sub-songs inside the Top Result card (e.g. FA9LA inside a playlist/movie Top Result)
+    pushUnique(untypedItems.filter((x) => !x.isTopResult && x.itemType === 'song'), 'song');
     // 2. Official Top Results from get_search_suggestions (ensures songs visible in suggestions always appear)
     pushUnique(suggestData.items.filter((x) => x.itemType === 'song'), 'song');
     // 3. Real Songs from the Songs tab (just like desktop)

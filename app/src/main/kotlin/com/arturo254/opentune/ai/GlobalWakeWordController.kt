@@ -1402,10 +1402,12 @@ object GlobalWakeWordController {
                 return@withContext "\"$query\" is not downloaded offline. Please download it first or connect to the internet."
             }
 
-            // 3. Direct song playback from YouTube Music (preferring suggestion Top Results + corrected query)
+            // 3. Direct song playback from YouTube Music (preferring Top Result from searchSummary, then suggestions & FILTER_SONG)
+            val summary = YouTube.searchSummary(correctedQuery).getOrNull()
+            val summarySongs = summary?.summaries.orEmpty().flatMap { it.items }.filterIsInstance<SongItem>()
             val sugSong = sug?.recommendedItems.orEmpty().filterIsInstance<SongItem>().firstOrNull()
-            val songSearch = YouTube.search(correctedQuery, YouTube.SearchFilter.FILTER_SONG).getOrNull()
-            val allSongs = (listOfNotNull(sugSong) + songSearch?.items.orEmpty().filterIsInstance<SongItem>()).distinctBy { it.id }
+            val songSearch = if (summarySongs.isEmpty()) YouTube.search(correctedQuery, YouTube.SearchFilter.FILTER_SONG).getOrNull() else null
+            val allSongs = (summarySongs + listOfNotNull(sugSong) + songSearch?.items.orEmpty().filterIsInstance<SongItem>()).distinctBy { it.id }
             if (wantsMultiQueue && allSongs.size > 1) {
                 val mediaItems = allSongs.take(15).map { it.toMediaItem() }
                 withContext(Dispatchers.Main) {

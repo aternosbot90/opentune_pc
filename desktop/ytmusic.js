@@ -827,6 +827,16 @@ function appendUntypedSearchBuckets(results, buckets) {
         } else if (bid.startsWith('MPRE')) {
           const al = formatAlbumItem(shelf);
           if (al && !buckets.albums.some(x => x.id === al.id)) buckets.albums.unshift(al);
+        } else if (bid.startsWith('VL') || bid.startsWith('PL') || bid.startsWith('RDCLAK')) {
+          const pl = formatPlaylistItem(shelf);
+          if (pl && !buckets.playlists.some(x => x.id === pl.id)) buckets.playlists.unshift(pl);
+        }
+      }
+      // Also extract sub-items inside the Top Result card (e.g. "FA9LA" inside a movie/dance playlist card)
+      for (const sub of items) {
+        if (sub?.id || sub?.videoId || sub?.on_tap?.payload?.videoId || sub?.flex_columns) {
+          const subSong = formatSongItem(sub);
+          if (subSong && !buckets.songs.some(x => x.id === subSong.id)) buckets.songs.push(subSong);
         }
       }
       continue;

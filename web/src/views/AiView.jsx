@@ -108,7 +108,9 @@ export default function AiView() {
     if (playMatch) {
       const rawQ = playMatch[1].trim();
       const wantsCollection = /\b(?:movie|film|soundtrack|ost|album|songs|gaane|jukebox|playlist|mix)\b/i.test(rawQ);
-      const hits = await searchSongs(rawQ, 'song').catch(() => []);
+      const allHits = await searchSongs(rawQ, 'all').catch(() => []);
+      const songHits = allHits.filter((h) => h && (!h.itemType || h.itemType === 'song' || h.itemType === 'video'));
+      const hits = songHits.length ? songHits : await searchSongs(rawQ, 'song').catch(() => []);
       if (hits[0]) {
         const queue = wantsCollection ? hits.slice(0, 15) : hits;
         playTrack(hits[0], queue, 0);

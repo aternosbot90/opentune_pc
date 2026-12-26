@@ -506,11 +506,14 @@ object OpenTuneAiService {
                 val wantsPlaylist = Regex("\\b(?:playlist|mix|album|jukebox|songs|gaane)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lastUser)
                 val sug = runCatching { YouTube.searchSuggestions(musicQuery).getOrNull() }.getOrNull()
                 val corrected = resolveCorrectedQuery(musicQuery, sug?.queries.orEmpty())
+                val summary = runCatching { YouTube.searchSummary(corrected).getOrNull() }.getOrNull()
+                val summaryItems = summary?.summaries.orEmpty().flatMap { it.items }
                 if (wantsPlaylist) {
-                    val pl = runCatching {
-                        YouTube.search(corrected, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
-                            ?.items?.filterIsInstance<PlaylistItem>()?.firstOrNull()
-                    }.getOrNull()
+                    val pl = summaryItems.filterIsInstance<PlaylistItem>().firstOrNull()
+                        ?: runCatching {
+                            YouTube.search(corrected, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
+                                ?.items?.filterIsInstance<PlaylistItem>()?.firstOrNull()
+                        }.getOrNull()
                     if (pl != null) {
                         val jsonReply = JSONObject().apply {
                             put("reply", "Playing playlist \"${pl.title}\".")
@@ -519,7 +522,8 @@ object OpenTuneAiService {
                         return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-live")
                     }
                 }
-                val topSong = sug?.recommendedItems.orEmpty().filterIsInstance<SongItem>().firstOrNull()
+                val topSong = summaryItems.filterIsInstance<SongItem>().firstOrNull()
+                    ?: sug?.recommendedItems.orEmpty().filterIsInstance<SongItem>().firstOrNull()
                     ?: runCatching {
                         YouTube.search(corrected, YouTube.SearchFilter.FILTER_SONG).getOrNull()
                             ?.items?.filterIsInstance<SongItem>()?.firstOrNull()
