@@ -1754,12 +1754,31 @@
       handleRunAiDj(true);
     });
 
-    // Quick trigger from Now Playing Lyrics Panel
-    document.getElementById('np-lyrics-ai-btn')?.addEventListener('click', () => {
-      if (typeof navigateTo === 'function') navigateTo('ai');
-      switchAiTab('lyrics');
-      handleAnalyzeLyrics('both');
-    });
+    // Quick trigger from Now Playing Lyrics Panel (auto-hides after 10s)
+    const npLyricsAiBtn = document.getElementById('np-lyrics-ai-btn');
+    let npLyricsAiHideTimer = null;
+    function showNpLyricsAiBtnTemporarily() {
+      if (!npLyricsAiBtn) return;
+      npLyricsAiBtn.classList.remove('is-hidden');
+      clearTimeout(npLyricsAiHideTimer);
+      npLyricsAiHideTimer = setTimeout(() => {
+        npLyricsAiBtn.classList.add('is-hidden');
+      }, 10000);
+    }
+    if (npLyricsAiBtn) {
+      showNpLyricsAiBtnTemporarily();
+      npLyricsAiBtn.addEventListener('click', () => {
+        if (typeof navigateTo === 'function') navigateTo('ai');
+        switchAiTab('lyrics');
+        handleAnalyzeLyrics('both');
+      });
+      const bodyObs = new MutationObserver(() => {
+        if (document.body.classList.contains('now-playing-open')) {
+          showNpLyricsAiBtnTemporarily();
+        }
+      });
+      bodyObs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
 
     // Now Playing inline Quick AI Control bar (works offline for local commands!)
     const npBar = document.getElementById('np-ai-bar');
