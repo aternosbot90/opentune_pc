@@ -380,7 +380,7 @@ const CustomVideoPlayer = React.forwardRef(function CustomVideoPlayer(
         aspectRatio: isFs ? undefined : '16 / 9',
         height: isFs ? '100%' : 'auto',
         minHeight: isFs ? '100%' : 170,
-        maxHeight: isFs ? '100%' : 270,
+        maxHeight: isFs ? '100%' : '100%',
         margin: '0 auto',
         background: '#000',
         borderRadius: isFs ? 0 : 14,
