@@ -12365,6 +12365,17 @@ function initAppUpdaterUI() {
 
   const APP_CHANGELOG = [
     {
+      version: '3.1.54',
+      date: '2026-12-26',
+      title: 'OpenTune Mini Default, Top Result Song Extraction & Queue/Shuffle Commands',
+      items: [
+        'Set OpenTune Mini (Inbuilt Offline) as the default AI engine with instant Test Connection and live YouTube Music background search.',
+        'Extracted YouTube Music Top Result card nested sub-songs (e.g. movie/dance hits) first so queries like "akshaye khanna entry song" play the exact track.',
+        'Added support for natural queue & shuffle modifiers ("play ... next in shuffle") and multi-song movie/album/playlist queueing.',
+        'Fixed the OpenTune AI chat input bar getting hidden behind the floating bottom player bar.'
+      ]
+    },
+    {
       version: '3.1.53',
       date: '2026-12-24',
       title: 'Spotify PKCE OAuth Login, Search Accuracy, AI Commands & Dialog Theming',
