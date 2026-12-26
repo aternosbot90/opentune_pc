@@ -55,17 +55,47 @@ export function extractJson(raw) {
   return null;
 }
 
+function extractWebMusicQuery(raw) {
+  const t = String(raw || '').trim().replace(/[.!?,]+$/, '');
+  const m = t.match(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:play|listen to|put on|i want to (?:hear|listen(?: to)?)|suggest and play|find and play|chalao|sunao|baja)\s+(.+)$/i);
+  if (m?.[1]) {
+    return m[1].replace(/^(?:some|the|a|an|this|that)\s+/i, '').trim() || null;
+  }
+  if (/\b(?:movie song|movie songs|film song|soundtrack|ost|gaana|gaane|playlist|album|jukebox)\b/i.test(t)) {
+    return t.replace(/^(?:please\s+|play\s+|find\s+|search\s+|this\s+|that\s+)+/i, '').trim() || null;
+  }
+  return null;
+}
+
+async function bgSearchWebMusic(query, type = 'song') {
+  try {
+    const r = await fetch(`/api/search?q=${encodeURIComponent(query)}&type=${encodeURIComponent(type)}&gl=IN&hl=en`);
+    if (!r.ok) return [];
+    const d = await r.json().catch(() => ({}));
+    return Array.isArray(d?.items) ? d.items : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function callAi(aiConfig, messages, temp = 0.7) {
   if (aiConfig?.provider === 'opentune_mini') {
     const sys = String(messages?.find((m) => m.role === 'system')?.content || '');
     const userMsg = String([...(messages || [])].reverse().find((m) => m.role === 'user')?.content || '');
     if ((sys.includes('Playlist Curator') || sys.includes('AI DJ')) && sys.includes('"tracks"')) {
       const cleanPrompt = userMsg.replace(/Now playing:.*?Vibe:/i, '').trim() || 'OpenTune Mix';
+      const liveHits = await bgSearchWebMusic(cleanPrompt, 'song');
+      const liveTracks = liveHits
+        .filter((h) => h && h.title)
+        .slice(0, 10)
+        .map((h) => ({ title: h.title, artist: h.artist || 'Various Artists' }));
       return JSON.stringify({
         title: `${cleanPrompt.slice(0, 26)} Mix`,
-        intro: `OpenTune Mini built a local mix for "${cleanPrompt.slice(0, 40)}".`,
-        description: 'Generated offline by OpenTune Mini',
-        tracks: [
+        intro: liveTracks.length
+          ? `OpenTune Mini curated ${liveTracks.length} live tracks for "${cleanPrompt.slice(0, 40)}".`
+          : `OpenTune Mini built a local mix for "${cleanPrompt.slice(0, 40)}".`,
+        description: liveTracks.length ? `Live YouTube Music mix for ${cleanPrompt}` : 'Generated offline by OpenTune Mini',
+        tracks: liveTracks.length ? liveTracks : [
           { title: 'Chaleya', artist: 'Arijit Singh' },
           { title: 'Kesariya', artist: 'Arijit Singh' },
           { title: '295', artist: 'Sidhu Moose Wala' },
@@ -75,9 +105,23 @@ export async function callAi(aiConfig, messages, temp = 0.7) {
         ],
       });
     }
+    const musicQ = extractWebMusicQuery(userMsg);
+    if (musicQ) {
+      const wantsPlaylist = /\b(?:playlist|mix|album|jukebox|songs|gaane)\b/i.test(userMsg);
+      const hits = await bgSearchWebMusic(musicQ, wantsPlaylist ? 'all' : 'song');
+      const songHit = hits.find((h) => h && h.title && (h.itemType === 'song' || !h.itemType));
+      if (wantsPlaylist && hits.length > 0) {
+        return `Playing "${musicQ}" playlist! [ACTION:PLAYLIST|${musicQ}]`;
+      }
+      if (songHit) {
+        const label = songHit.artist ? `${songHit.title} ${songHit.artist}` : songHit.title;
+        return `Playing "${songHit.title}"${songHit.artist ? ` by ${songHit.artist}` : ''}. [ACTION:PLAY|${label}]`;
+      }
+      return `Searching and playing "${musicQ}". [ACTION:PLAY|${musicQ}]`;
+    }
     const webContext = await webSearchContext(userMsg);
     if (webContext) return webContext;
-    return "I'm OpenTune Mini (Instant Engine). Ask me to play any song, control playback, or ask a question!";
+    return "I'm OpenTune Mini (Instant Engine). Ask me to play any song, movie song, playlist, control playback, or ask a question!";
   }
   const p = PROVIDERS[aiConfig.provider] || PROVIDERS.pollinations;
   const endpoint = aiConfig.provider === 'custom' ? aiConfig.customEndpoint : p.endpoint;

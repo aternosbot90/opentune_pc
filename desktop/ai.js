@@ -348,19 +348,47 @@ function predictTrainedIntent(text) {
   return { intent: bestIntent, score: Number(bestScore.toFixed(3)), action: meta.action || null, reply: meta.reply || '' };
 }
 
+function extractDesktopMusicIntentQuery(raw, predictedIntent) {
+  const t = String(raw || '').trim().replace(/[.!?,]+$/, '');
+  const m = t.match(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:play|listen to|put on|i want to (?:hear|listen(?: to)?)|suggest and play|find and play|chalao|sunao|baja)\s+(.+)$/i);
+  if (m?.[1]) {
+    return m[1].replace(/^(?:some|the|a|an|this|that)\s+/i, '').trim() || null;
+  }
+  if (/\b(?:movie song|movie songs|film song|soundtrack|ost|gaana|gaane|playlist|album|jukebox)\b/i.test(t) || ['play_song', 'song_search'].includes(predictedIntent)) {
+    return t.replace(/^(?:please\s+|play\s+|find\s+|search\s+|this\s+|that\s+)+/i, '').trim() || null;
+  }
+  return null;
+}
+
 async function callAi(messages, opts = {}) {
   const cfg = opts.configOverride ? { ...getConfig(), ...opts.configOverride } : getConfig();
   if (cfg.provider === 'opentune_mini') {
     const userMsg = String([...(messages || [])].reverse().find(m => m.role === 'user')?.content || '');
     const sysMsg = String(messages?.find(m => m.role === 'system')?.content || '');
+    let ytmusic = null;
+    try { ytmusic = require('./ytmusic'); } catch (_) {}
+
     if ((sysMsg.includes('Playlist Curator') || sysMsg.includes('AI DJ')) && sysMsg.includes('"tracks"')) {
+      const cleanTopic = userMsg.replace(/Now playing:.*?Vibe:/i, '').trim() || userMsg.trim();
+      let liveTracks = [];
+      if (ytmusic?.search && cleanTopic) {
+        try {
+          const hits = await ytmusic.search(cleanTopic, 'song');
+          const list = Array.isArray(hits) ? hits : (Array.isArray(hits?.items) ? hits.items : []);
+          liveTracks = list.filter(x => x && x.title).slice(0, 10).map(x => ({
+            title: x.title,
+            artist: x.artist || 'Various Artists',
+            reason: `Live match for "${cleanTopic.slice(0, 28)}"`
+          }));
+        } catch (_) {}
+      }
       return {
         text: JSON.stringify({
-          reply: 'OpenTune Mini built a local mix for you.',
-          djIntro: `OpenTune Mini built a local mix for "${userMsg.slice(0, 32)}".`,
+          reply: liveTracks.length ? `OpenTune Mini curated ${liveTracks.length} live tracks for "${cleanTopic.slice(0, 28)}".` : 'OpenTune Mini built a local mix for you.',
+          djIntro: `OpenTune Mini built a mix for "${cleanTopic.slice(0, 32)}".`,
           action: null,
-          playlistTitle: `${userMsg.slice(0, 28) || 'OpenTune'} Mix`,
-          tracks: [
+          playlistTitle: `${cleanTopic.slice(0, 28) || 'OpenTune'} Mix`,
+          tracks: liveTracks.length ? liveTracks : [
             { title: 'Chaleya', artist: 'Arijit Singh', reason: 'Smooth upbeat vibe' },
             { title: '295', artist: 'Sidhu Moose Wala', reason: 'High-energy anthem' },
             { title: 'Blinding Lights', artist: 'The Weeknd', reason: 'Synth drive hit' },
@@ -368,7 +396,7 @@ async function callAi(messages, opts = {}) {
           ]
         }),
         provider: 'opentune_mini',
-        model: 'opentune-mini-v1'
+        model: liveTracks.length ? 'opentune-mini-live' : 'opentune-mini-v1'
       };
     }
     const pred = predictTrainedIntent(userMsg);
@@ -377,6 +405,46 @@ async function callAi(messages, opts = {}) {
         text: JSON.stringify({ reply: pred.reply, action: pred.action || null }),
         provider: 'opentune_mini',
         model: 'opentune-mini-v2'
+      };
+    }
+    const musicQ = extractDesktopMusicIntentQuery(userMsg, pred?.intent);
+    if (musicQ) {
+      const wantsPlaylist = /\b(?:playlist|mix|album|jukebox|songs|gaane)\b/i.test(userMsg);
+      if (ytmusic?.search) {
+        try {
+          const allRes = await ytmusic.search(musicQ, wantsPlaylist ? 'all' : 'song');
+          const songsList = Array.isArray(allRes) ? allRes : (Array.isArray(allRes?.songs) ? allRes.songs : []);
+          const firstSong = songsList.find(s => s && s.title);
+          if (wantsPlaylist) {
+            return {
+              text: JSON.stringify({
+                reply: firstSong ? `Playing "${musicQ}" mix starting with ${firstSong.title}.` : `Playing "${musicQ}" playlist.`,
+                action: { type: 'play_playlist', name: musicQ }
+              }),
+              provider: 'opentune_mini',
+              model: 'opentune-mini-live'
+            };
+          }
+          if (firstSong) {
+            const fullQ = firstSong.artist ? `${firstSong.title} ${firstSong.artist}` : firstSong.title;
+            return {
+              text: JSON.stringify({
+                reply: `Playing "${firstSong.title}"${firstSong.artist ? ` by ${firstSong.artist}` : ''}.`,
+                action: { type: 'play_song', query: fullQ }
+              }),
+              provider: 'opentune_mini',
+              model: 'opentune-mini-live'
+            };
+          }
+        } catch (_) {}
+      }
+      return {
+        text: JSON.stringify({
+          reply: `Searching and playing "${musicQ}".`,
+          action: wantsPlaylist ? { type: 'play_playlist', name: musicQ } : { type: 'play_song', query: musicQ }
+        }),
+        provider: 'opentune_mini',
+        model: 'opentune-mini-live'
       };
     }
     const ws = await webSearch(userMsg).catch(() => ({ answer: '' }));

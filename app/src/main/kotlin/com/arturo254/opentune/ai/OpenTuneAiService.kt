@@ -7,6 +7,9 @@
 package com.arturo254.opentune.ai
 
 import android.content.Context
+import com.arturo254.opentune.innertube.YouTube
+import com.arturo254.opentune.innertube.models.PlaylistItem
+import com.arturo254.opentune.innertube.models.SongItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -441,18 +444,43 @@ object OpenTuneAiService {
                 ?.optString("content")
                 .orEmpty()
             if ((sysText.contains("Playlist Curator") || sysText.contains("AI DJ")) && sysText.contains("\"tracks\"")) {
+                val rawTopic = lastUser
+                    .replace(Regex("Now playing:.*?\\.", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("(?:Vibe|Prompt|Mood):\\s*", RegexOption.IGNORE_CASE), "")
+                    .trim()
+                    .ifBlank { lastUser.trim() }
+                val sug = runCatching { YouTube.searchSuggestions(rawTopic).getOrNull() }.getOrNull()
+                val correctedTopic = resolveCorrectedQuery(rawTopic, sug?.queries.orEmpty())
+                val liveSongs = runCatching {
+                    val res = YouTube.search(correctedTopic, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                    val sugSongs = sug?.recommendedItems.orEmpty().filterIsInstance<SongItem>()
+                    (sugSongs + res?.items.orEmpty().filterIsInstance<SongItem>()).distinctBy { it.id }.take(10)
+                }.getOrDefault(emptyList())
+
+                val tracksArr = JSONArray()
+                if (liveSongs.isNotEmpty()) {
+                    for (s in liveSongs) {
+                        val artistName = s.artists.joinToString(", ") { it.name }.ifBlank { "Various Artists" }
+                        tracksArr.put(
+                            JSONObject()
+                                .put("title", s.title)
+                                .put("artist", artistName)
+                                .put("reason", "Live match for \"$correctedTopic\""),
+                        )
+                    }
+                } else {
+                    tracksArr.put(JSONObject().put("title", "Chaleya").put("artist", "Arijit Singh").put("reason", "Smooth upbeat vibe"))
+                    tracksArr.put(JSONObject().put("title", "295").put("artist", "Sidhu Moose Wala").put("reason", "High-energy anthem"))
+                    tracksArr.put(JSONObject().put("title", "Blinding Lights").put("artist", "The Weeknd").put("reason", "Synth drive hit"))
+                    tracksArr.put(JSONObject().put("title", "Brown Rang").put("artist", "Yo Yo Honey Singh").put("reason", "Classic party track"))
+                }
                 val jsonReply = JSONObject().apply {
-                    put("reply", "OpenTune Mini built a local mix for you.")
-                    put("djIntro", "OpenTune Mini built a local mix for \"${lastUser.take(32)}\".")
-                    put("playlistTitle", "${lastUser.take(26).ifBlank { "OpenTune" }} Mix")
-                    put("tracks", JSONArray().apply {
-                        put(JSONObject().put("title", "Chaleya").put("artist", "Arijit Singh").put("reason", "Smooth upbeat vibe"))
-                        put(JSONObject().put("title", "295").put("artist", "Sidhu Moose Wala").put("reason", "High-energy anthem"))
-                        put(JSONObject().put("title", "Blinding Lights").put("artist", "The Weeknd").put("reason", "Synth drive hit"))
-                        put(JSONObject().put("title", "Brown Rang").put("artist", "Yo Yo Honey Singh").put("reason", "Classic party track"))
-                    })
+                    put("reply", if (liveSongs.isNotEmpty()) "OpenTune Mini curated ${liveSongs.size} tracks for \"$correctedTopic\"." else "OpenTune Mini built a local mix for you.")
+                    put("djIntro", "OpenTune Mini curated a mix for \"${correctedTopic.take(36)}\".")
+                    put("playlistTitle", "${correctedTopic.take(26).ifBlank { "OpenTune" }} Mix")
+                    put("tracks", tracksArr)
                 }.toString()
-                return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-v1")
+                return@withContext RawAiResult(jsonReply, "opentune_mini", if (liveSongs.isNotEmpty()) "opentune-mini-live" else "opentune-mini-v1")
             }
 
             val ctx = appContext
@@ -470,6 +498,47 @@ object OpenTuneAiService {
                     }
                 }.toString()
                 return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-v2")
+            }
+
+            // Background music/movie/playlist resolution when user asks conversationally to play or find music
+            val musicQuery = extractMusicIntentQuery(lastUser, pred?.intent)
+            if (!musicQuery.isNullOrBlank()) {
+                val wantsPlaylist = Regex("\\b(?:playlist|mix|album|jukebox|songs|gaane)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lastUser)
+                val sug = runCatching { YouTube.searchSuggestions(musicQuery).getOrNull() }.getOrNull()
+                val corrected = resolveCorrectedQuery(musicQuery, sug?.queries.orEmpty())
+                if (wantsPlaylist) {
+                    val pl = runCatching {
+                        YouTube.search(corrected, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
+                            ?.items?.filterIsInstance<PlaylistItem>()?.firstOrNull()
+                    }.getOrNull()
+                    if (pl != null) {
+                        val jsonReply = JSONObject().apply {
+                            put("reply", "Playing playlist \"${pl.title}\".")
+                            put("action", JSONObject().put("type", "play_playlist").put("name", corrected))
+                        }.toString()
+                        return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-live")
+                    }
+                }
+                val topSong = sug?.recommendedItems.orEmpty().filterIsInstance<SongItem>().firstOrNull()
+                    ?: runCatching {
+                        YouTube.search(corrected, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                            ?.items?.filterIsInstance<SongItem>()?.firstOrNull()
+                    }.getOrNull()
+                if (topSong != null) {
+                    val artistName = topSong.artists.firstOrNull()?.name.orEmpty()
+                    val fullQ = if (artistName.isNotBlank()) "${topSong.title} $artistName" else topSong.title
+                    val replyText = if (artistName.isNotBlank()) "Playing \"${topSong.title}\" by $artistName." else "Playing \"${topSong.title}\"."
+                    val jsonReply = JSONObject().apply {
+                        put("reply", replyText)
+                        put("action", JSONObject().put("type", "play_song").put("query", fullQ))
+                    }.toString()
+                    return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-live")
+                }
+                val jsonReply = JSONObject().apply {
+                    put("reply", "Searching and playing \"$corrected\".")
+                    put("action", JSONObject().put("type", if (wantsPlaylist) "play_playlist" else "play_song").put(if (wantsPlaylist) "name" else "query", corrected))
+                }.toString()
+                return@withContext RawAiResult(jsonReply, "opentune_mini", "opentune-mini-live")
             }
 
             val webCtx = runCatching { webSearch(lastUser) }.getOrDefault("")
@@ -767,5 +836,42 @@ object OpenTuneAiService {
             }
         }
         ""
+    }
+
+    private fun resolveCorrectedQuery(baseQuery: String, queries: List<String>): String {
+        val topQuery = queries.firstOrNull { it.isNotBlank() } ?: return baseQuery
+        if (topQuery.equals(baseQuery, ignoreCase = true)) return baseQuery
+        val rawWords = baseQuery.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val topWords = topQuery.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val useCorrected =
+            rawWords.size == topWords.size &&
+                rawWords.indices.all { i ->
+                    val w = rawWords[i]
+                    w == topWords[i] || (w.length >= 4 && topWords[i].startsWith(w.take(3)))
+                }
+        return if (useCorrected) topQuery else baseQuery
+    }
+
+    private fun extractMusicIntentQuery(raw: String, predictedIntent: String?): String? {
+        val t = raw.trim().trimEnd('.', ',', '!', '?')
+        val explicit = Regex(
+            "^(?:please\\s+)?(?:can you\\s+|could you\\s+)?(?:play|listen to|put on|i want to (?:hear|listen(?: to)?)|suggest and play|find and play|chalao|sunao|baja)\\s+(.+)$",
+            RegexOption.IGNORE_CASE,
+        ).find(t)?.groupValues?.getOrNull(1)?.trim()
+        if (!explicit.isNullOrBlank()) {
+            return explicit
+                .replace(Regex("^(?:some|the|a|an|this|that)\\s+", RegexOption.IGNORE_CASE), "")
+                .trim()
+                .ifBlank { null }
+        }
+        val hasMusicNoun = Regex("\\b(?:movie song|movie songs|film song|soundtrack|ost|gaana|gaane|playlist|album|jukebox)\\b", RegexOption.IGNORE_CASE)
+            .containsMatchIn(t)
+        if (hasMusicNoun || predictedIntent in setOf("play_song", "song_search")) {
+            return t
+                .replace(Regex("^(?:please\\s+|play\\s+|find\\s+|search\\s+|this\\s+|that\\s+)+", RegexOption.IGNORE_CASE), "")
+                .trim()
+                .ifBlank { null }
+        }
+        return null
     }
 }

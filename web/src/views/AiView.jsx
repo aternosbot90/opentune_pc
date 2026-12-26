@@ -106,10 +106,16 @@ export default function AiView() {
     }
     const playMatch = clean.match(/^play\s+(.+)/i);
     if (playMatch) {
-      const hits = await searchSongs(playMatch[1].trim(), 'song').catch(() => []);
+      const rawQ = playMatch[1].trim();
+      const wantsCollection = /\b(?:movie|film|soundtrack|ost|album|songs|gaane|jukebox|playlist|mix)\b/i.test(rawQ);
+      const hits = await searchSongs(rawQ, 'song').catch(() => []);
       if (hits[0]) {
-        playTrack(hits[0], hits, 0);
-        setMessages((m) => [...m, { role: 'assistant', content: `Playing "${hits[0].title}" by ${hits[0].artist}.` }]);
+        const queue = wantsCollection ? hits.slice(0, 15) : hits;
+        playTrack(hits[0], queue, 0);
+        const msg = wantsCollection && queue.length > 1
+          ? `Playing "${hits[0].title}" and ${queue.length - 1} more songs for "${rawQ}".`
+          : `Playing "${hits[0].title}" by ${hits[0].artist}.`;
+        setMessages((m) => [...m, { role: 'assistant', content: msg }]);
         return;
       }
     }
@@ -120,6 +126,7 @@ export default function AiView() {
           content:
             'You are OpenTune AI, a concise music assistant that can control the OpenTune player. ' +
             'When the user asks to play a song, reply briefly and append [ACTION:PLAY|<song title and artist>] at the end. ' +
+            'When the user asks to play a playlist/movie songs, append [ACTION:PLAYLIST|<playlist or movie name>]. ' +
             'When the user asks to queue/add a song next, append [ACTION:QUEUE|<song title and artist>]. ' +
             'When the user asks to pause, resume, skip/next, previous, shuffle, repeat, or like the song, append [ACTION:CMD|<command>]. ' +
             'Keep replies short and helpful.',
@@ -129,12 +136,23 @@ export default function AiView() {
 
       let displayReply = String(rawReply || '').trim();
       const actionPlay = displayReply.match(/\[ACTION:PLAY\|([^\]]+)\]/i);
+      const actionPlaylist = displayReply.match(/\[ACTION:PLAYLIST\|([^\]]+)\]/i);
       const actionQueue = displayReply.match(/\[ACTION:QUEUE\|([^\]]+)\]/i);
       const actionCmd = displayReply.match(/\[ACTION:CMD\|([^\]]+)\]/i);
       displayReply = displayReply.replace(/\[ACTION:[^\]]+\]/gi, '').trim();
 
       if (actionCmd?.[1]) {
         runOfflineCommand(actionCmd[1].trim());
+      } else if (actionPlaylist?.[1]) {
+        const plQ = actionPlaylist[1].trim();
+        const hits = (offlineMode || !online)
+          ? (offlineTracks || []).filter((t) => `${t.title} ${t.artist || ''}`.toLowerCase().includes(plQ.toLowerCase()))
+          : await searchSongs(plQ, 'song', { gl: prefs?.contentCountry || 'IN', hl: prefs?.contentLang || 'en' }).catch(() => []);
+        if (hits[0]) {
+          playTrack(hits[0], hits.slice(0, 15), 0);
+        } else {
+          displayReply += ` (Could not find "${plQ}" to play)`;
+        }
       } else if (actionPlay?.[1] || actionQueue?.[1]) {
         const songQ = (actionPlay?.[1] || actionQueue?.[1]).trim();
         const hits = (offlineMode || !online)

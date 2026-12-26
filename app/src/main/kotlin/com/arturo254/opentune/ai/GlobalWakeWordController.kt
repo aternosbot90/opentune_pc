@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import com.arturo254.opentune.db.MusicDatabase
 import com.arturo254.opentune.extensions.toMediaItem
 import com.arturo254.opentune.innertube.YouTube
+import com.arturo254.opentune.innertube.models.AlbumItem
 import com.arturo254.opentune.innertube.models.PlaylistItem
 import com.arturo254.opentune.innertube.models.SongItem
 import com.arturo254.opentune.innertube.models.WatchEndpoint
@@ -1308,10 +1309,22 @@ object GlobalWakeWordController {
                 }
             }
 
-            // 2. Fall back to YouTube Music community playlist if playlist was explicitly requested
+            // 2. Check YouTube Music suggestions (with spelling correction) & movie/album/playlist intent
+            val sug = YouTube.searchSuggestions(query).getOrNull()
+            val topQuery = sug?.queries.orEmpty().firstOrNull { it.isNotBlank() }
+            val correctedQuery = if (!topQuery.isNullOrBlank() && !topQuery.equals(query, ignoreCase = true)) {
+                val rw = query.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+                val tw = topQuery.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+                if (rw.size == tw.size && rw.indices.all { i -> rw[i] == tw[i] || (rw[i].length >= 4 && tw[i].startsWith(rw[i].take(3))) }) topQuery else query
+            } else query
+
+            val isMovieOrCollection = wantsPlaylist || Regex("\\b(movie|film|soundtrack|ost|album|songs|gaane|jukebox|mix|playlist)\\b").containsMatchIn(normQuery)
+            val wantsMultiQueue = wantsPlaylist || Regex("\\b(songs|gaane|album|jukebox|mix|playlist|soundtrack)\\b").containsMatchIn(normQuery)
+
             if (wantsPlaylist) {
-                val plSearch = YouTube.search(query, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
-                val pl = plSearch?.items?.filterIsInstance<PlaylistItem>()?.firstOrNull()
+                val plSearch = YouTube.search(correctedQuery, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
+                val pl = sug?.recommendedItems.orEmpty().filterIsInstance<PlaylistItem>().firstOrNull()
+                    ?: plSearch?.items?.filterIsInstance<PlaylistItem>()?.firstOrNull()
                 if (pl != null) {
                     val plPage = YouTube.playlist(pl.id).getOrNull()
                     val mediaItems = plPage?.songs?.map { it.toMediaItem() }.orEmpty()
@@ -1320,7 +1333,26 @@ object GlobalWakeWordController {
                             restoreDuck(player)
                             conn.playQueue(ListQueue(title = pl.title, items = mediaItems))
                         }
-                        return@withContext "Playing playlist ${pl.title}."
+                        return@withContext "Playing playlist ${pl.title} (${mediaItems.size} songs)."
+                    }
+                }
+            }
+
+            if (isMovieOrCollection) {
+                val sugAlbum = sug?.recommendedItems.orEmpty().filterIsInstance<AlbumItem>().firstOrNull()
+                val album = sugAlbum ?: if (wantsMultiQueue) {
+                    YouTube.search(correctedQuery, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+                        ?.items?.filterIsInstance<AlbumItem>()?.firstOrNull()
+                } else null
+                if (wantsMultiQueue && album != null) {
+                    val albumPage = YouTube.album(album.browseId).getOrNull()
+                    val albumItems = albumPage?.songs?.map { it.toMediaItem() }.orEmpty()
+                    if (albumItems.isNotEmpty()) {
+                        withContext(Dispatchers.Main) {
+                            restoreDuck(player)
+                            conn.playQueue(ListQueue(title = album.title, items = albumItems))
+                        }
+                        return@withContext "Playing ${album.title} (${albumItems.size} songs)."
                     }
                 }
             }
@@ -1370,9 +1402,19 @@ object GlobalWakeWordController {
                 return@withContext "\"$query\" is not downloaded offline. Please download it first or connect to the internet."
             }
 
-            // 3. Direct song playback from YouTube Music
-            val songSearch = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
-            val song = songSearch?.items?.filterIsInstance<SongItem>()?.firstOrNull()
+            // 3. Direct song playback from YouTube Music (preferring suggestion Top Results + corrected query)
+            val sugSong = sug?.recommendedItems.orEmpty().filterIsInstance<SongItem>().firstOrNull()
+            val songSearch = YouTube.search(correctedQuery, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+            val allSongs = (listOfNotNull(sugSong) + songSearch?.items.orEmpty().filterIsInstance<SongItem>()).distinctBy { it.id }
+            if (wantsMultiQueue && allSongs.size > 1) {
+                val mediaItems = allSongs.take(15).map { it.toMediaItem() }
+                withContext(Dispatchers.Main) {
+                    restoreDuck(player)
+                    conn.playQueue(ListQueue(title = correctedQuery, items = mediaItems))
+                }
+                return@withContext "Playing ${allSongs.first().title} and ${mediaItems.size - 1} more songs for $correctedQuery."
+            }
+            val song = allSongs.firstOrNull()
             if (song != null) {
                 withContext(Dispatchers.Main) {
                     restoreDuck(player)

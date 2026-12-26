@@ -50,15 +50,29 @@ constructor(
     var summaryPage by mutableStateOf<SearchSummaryPage?>(null)
     val viewStateMap = mutableStateMapOf<String, ItemsPage?>()
 
+    private fun resolveCorrectedQuery(baseQuery: String, queries: List<String>): String {
+        val topQuery = queries.firstOrNull { it.isNotBlank() } ?: return baseQuery
+        if (topQuery.equals(baseQuery, ignoreCase = true)) return baseQuery
+        val rawWords = baseQuery.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val topWords = topQuery.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val useCorrected =
+            rawWords.size == topWords.size &&
+                rawWords.indices.all { i ->
+                    val w = rawWords[i]
+                    w == topWords[i] || (w.length >= 4 && topWords[i].startsWith(w.take(3)))
+                }
+        return if (useCorrected) topQuery else baseQuery
+    }
+
     init {
         viewModelScope.launch {
             filter.collect { filter ->
                 if (filter == null) {
                     if (summaryPage == null) {
-                        val sumDeferred = async { YouTube.searchSummary(query) }
-                        val sugDeferred = async { YouTube.searchSuggestions(query).getOrNull() }
-                        val sugItems = sugDeferred.await()?.recommendedItems.orEmpty()
-                        sumDeferred.await()
+                        val sug = YouTube.searchSuggestions(query).getOrNull()
+                        val searchQuery = resolveCorrectedQuery(query, sug?.queries.orEmpty())
+                        val sugItems = sug?.recommendedItems.orEmpty()
+                        YouTube.searchSummary(searchQuery)
                             .onSuccess { page ->
                                 val enrichedSummaries = if (sugItems.isNotEmpty() && page.summaries.isNotEmpty()) {
                                     val first = page.summaries.first()
@@ -77,9 +91,9 @@ constructor(
                     }
                 } else {
                     if (viewStateMap[filter.value] == null) {
-                        val resDeferred = async { YouTube.search(query, filter) }
-                        val sugDeferred = async { YouTube.searchSuggestions(query).getOrNull() }
-                        val sugItems = sugDeferred.await()?.recommendedItems.orEmpty().filter { item ->
+                        val sug = YouTube.searchSuggestions(query).getOrNull()
+                        val searchQuery = resolveCorrectedQuery(query, sug?.queries.orEmpty())
+                        val sugItems = sug?.recommendedItems.orEmpty().filter { item ->
                             when (filter) {
                                 YouTube.SearchFilter.FILTER_SONG,
                                 YouTube.SearchFilter.FILTER_VIDEO -> item is SongItem
@@ -90,7 +104,7 @@ constructor(
                                 else -> true
                             }
                         }
-                        resDeferred.await()
+                        YouTube.search(searchQuery, filter)
                             .onSuccess { result ->
                                 viewStateMap[filter.value] =
                                     ItemsPage(

@@ -510,10 +510,10 @@
         return `Playing playlist "${match.name || match.title}" (${match.tracks.length} songs).`;
       }
       // Fallback: search YouTube Music for a matching song/mix
-      const res = await window.api.search(`${action.name} playlist`, 'song').catch(() => null);
+      const res = await window.api.search(action.name, 'song').catch(() => null);
       const hits = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
       if (hits.length > 0 && typeof playTrack === 'function') {
-        playTrack(hits[0], hits.slice(0, 12), 0);
+        playTrack(hits[0], hits.slice(0, 15), 0);
         return `Playing "${action.name}" mix starting with ${hits[0].title}.`;
       }
       return `Couldn't find a playlist named "${action.name}".`;

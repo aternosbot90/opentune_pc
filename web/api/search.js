@@ -365,7 +365,18 @@ async function fetchYtmSearchPage(body, continuation = '') {
   };
 }
 
-async function fetchYtmSuggestTopItems(q, hl, gl) {
+function resolveCorrectedQuery(baseQuery, queries) {
+  const topQuery = (queries || []).find((q) => q && !q.isHistory && q.text)?.text || '';
+  if (!topQuery || topQuery.toLowerCase() === baseQuery.toLowerCase()) return baseQuery;
+  const rawWords = baseQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  const topWords = topQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  const useCorrected =
+    rawWords.length === topWords.length &&
+    rawWords.every((w, i) => w === topWords[i] || (w.length >= 4 && topWords[i].startsWith(w.slice(0, 3))));
+  return useCorrected ? topQuery : baseQuery;
+}
+
+async function fetchYtmSuggestData(q, hl, gl) {
   try {
     const r = await fetch('https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false', {
       method: 'POST',
@@ -383,11 +394,27 @@ async function fetchYtmSuggestTopItems(q, hl, gl) {
       }),
       signal: AbortSignal.timeout(3500),
     });
-    if (!r.ok) return [];
+    if (!r.ok) return { queries: [], items: [] };
     const j = await r.json().catch(() => ({}));
-    return extractYtmItems(j).filter((x) => x && x.id && x.itemType !== 'video');
+    const queries = [];
+    const seenQ = new Set();
+    const sections = j?.contents || [];
+    for (const sec of sections) {
+      const contents = sec?.searchSuggestionsSectionRenderer?.contents || [];
+      for (const row of contents) {
+        const hist = row?.historySuggestionRenderer;
+        const sug = row?.searchSuggestionRenderer;
+        const txt = getRunsText((hist || sug)?.suggestion?.runs);
+        if (txt && !seenQ.has(txt.toLowerCase())) {
+          seenQ.add(txt.toLowerCase());
+          queries.push({ text: txt, isHistory: Boolean(hist) });
+        }
+      }
+    }
+    const items = extractYtmItems(j).filter((x) => x && x.id && x.itemType !== 'video');
+    return { queries, items };
   } catch {
-    return [];
+    return { queries: [], items: [] };
   }
 }
 
@@ -401,16 +428,17 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
 
   const rawQuery = String(q || '').trim();
   const cleanQuery = rawQuery.startsWith('@') ? rawQuery.replace(/^@+/, '').trim() || rawQuery : rawQuery;
+  const suggestData = await fetchYtmSuggestData(cleanQuery, hl, gl);
+  const searchQuery = resolveCorrectedQuery(cleanQuery, suggestData.queries);
 
   // Match desktop/ytmusic.js: for 'all' search, query untyped + song + album + artist + playlist + suggest in parallel
   if (type === 'all') {
-    const [untypedRes, songRes, albumRes, artistRes, playlistRes, suggestItems] = await Promise.allSettled([
-      fetchYtmSearchPage({ context, query: cleanQuery }),
-      fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.song }),
-      fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.album }),
-      fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.artist }),
-      fetchYtmSearchPage({ context, query: cleanQuery, params: YTM_SEARCH_PARAMS.playlist }),
-      fetchYtmSuggestTopItems(cleanQuery, hl, gl),
+    const [untypedRes, songRes, albumRes, artistRes, playlistRes] = await Promise.allSettled([
+      fetchYtmSearchPage({ context, query: searchQuery }),
+      fetchYtmSearchPage({ context, query: searchQuery, params: YTM_SEARCH_PARAMS.song }),
+      fetchYtmSearchPage({ context, query: searchQuery, params: YTM_SEARCH_PARAMS.album }),
+      fetchYtmSearchPage({ context, query: searchQuery, params: YTM_SEARCH_PARAMS.artist }),
+      fetchYtmSearchPage({ context, query: searchQuery, params: YTM_SEARCH_PARAMS.playlist }),
     ]);
 
     const merged = [];
@@ -432,9 +460,7 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
     // 1. Top Result from untyped first
     pushUnique(untypedItems.filter((x) => x.isTopResult));
     // 2. Official Top Results from get_search_suggestions (ensures songs visible in suggestions always appear)
-    if (suggestItems.status === 'fulfilled') {
-      pushUnique(suggestItems.value.filter((x) => x.itemType === 'song'), 'song');
-    }
+    pushUnique(suggestData.items.filter((x) => x.itemType === 'song'), 'song');
     // 3. Real Songs from the Songs tab (just like desktop)
     if (songRes.status === 'fulfilled') pushUnique(songRes.value?.items, 'song');
     // 4. Videos / extra items from untyped (only true videos, never polluting Songs with UGC titles)
@@ -453,12 +479,10 @@ async function searchYtmInnerTube(q, type, hl, gl, continuation = '') {
   }
 
   const params = YTM_SEARCH_PARAMS[type];
-  const body = { context, query: cleanQuery };
+  const body = { context, query: searchQuery };
   if (params) body.params = params;
-  const [page1, suggestTop] = await Promise.all([
-    fetchYtmSearchPage(body),
-    type === 'song' ? fetchYtmSuggestTopItems(cleanQuery, hl, gl) : Promise.resolve([]),
-  ]);
+  const page1 = await fetchYtmSearchPage(body);
+  const suggestTop = type === 'song' ? suggestData.items : [];
   let allItems = [];
   const seenIds = new Set();
   if (type === 'song' && Array.isArray(suggestTop)) {
