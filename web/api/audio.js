@@ -197,10 +197,13 @@ async function resolveFromInvidious(videoId) {
 }
 
 function cleanSaavnQueryParts(title, artist) {
-  const cleanTitle = String(title || '')
+  const raw = String(title || '');
+  const cleanTitle = raw
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
     .replace(/\|.*$/g, ' ')
-    .replace(/\s+-\s+(official|lyric|audio|video|full|hd|4k).*$/i, ' ')
+    .replace(/\s+(?:ft\.?|feat\.?)\s+.*$/i, ' ')
+    .replace(/\s+-\s+(official|lyric|audio|video|full|hd|4k|slowed|reverb|lofi|remix|status).*$/i, ' ')
+    .replace(/\b(slowed|reverb|lofi|lo-fi|remix|mashup|8d|bass\s*boosted|full\s*song|official\s*video|lyric\s*video|audio)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const rawArtist = String(artist || '').trim();
@@ -256,6 +259,12 @@ async function resolveFromSaavn(title, artist) {
   const queries = [];
   if (cleanTitle && cleanArtist) queries.push(`${cleanTitle} ${cleanArtist}`);
   if (cleanTitle) queries.push(cleanTitle);
+  const shortTitle = cleanTitle.split(/\s+/).slice(0, 3).join(' ').trim();
+  if (shortTitle && shortTitle !== cleanTitle) queries.push(shortTitle);
+  // Also try pipe-separated segments (e.g. "Rahman Dakait Entry Song | Dhurandhar | FA9LA")
+  for (const seg of String(title || '').split('|').map((s) => s.replace(/\([^)]*\)|\[[^\]]*\]/g, '').trim()).filter((s) => s.length >= 3 && s.length <= 28)) {
+    if (!queries.includes(seg)) queries.push(seg);
+  }
   if (!queries.length) return null;
 
   const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
@@ -271,28 +280,38 @@ async function resolveFromSaavn(title, artist) {
       if (r.ok) {
         const data = await r.json();
         const list = Array.isArray(data?.results) ? data.results : [];
-        for (const song of list) {
-          const candTitle = song?.song || song?.title || '';
-          const candArtists =
-            song?.primary_artists ||
-            song?.singers ||
-            song?.more_info?.singers ||
-            song?.subtitle ||
-            '';
-          if (!saavnMatches(title, artist, candTitle, candArtists)) continue;
-          const enc = song?.encrypted_media_url || song?.more_info?.encrypted_media_url;
-          if (!enc) continue;
-          const authRes = await fetch(
-            `https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=${encodeURIComponent(enc)}&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0`,
-            { headers: { 'User-Agent': ua }, signal: AbortSignal.timeout(4000) }
-          );
-          if (!authRes.ok) continue;
-          const authJson = await authRes.json();
-          if (authJson?.auth_url) {
-            const aacUrl = authJson.auth_url
-              .split('?')[0]
-              .replace(/^https?:\/\/[a-z0-9.-]+\.saavncdn\.com/i, 'https://aac.saavncdn.com');
-            return { url: aacUrl, mimeType: 'audio/mp4', source: 'jiosaavn' };
+        const picked =
+          list.find((song) => {
+            const candTitle = song?.song || song?.title || '';
+            const candArtists =
+              song?.primary_artists ||
+              song?.singers ||
+              song?.more_info?.singers ||
+              song?.subtitle ||
+              '';
+            return saavnMatches(title, artist, candTitle, candArtists);
+          }) ||
+          list.find((song) => {
+            const candTitle = String(song?.song || song?.title || '').toLowerCase();
+            const qWords = q.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
+            return qWords.length > 0 && qWords.some((w) => candTitle.includes(w));
+          });
+        if (picked) {
+          const enc = picked?.encrypted_media_url || picked?.more_info?.encrypted_media_url;
+          if (enc) {
+            const authRes = await fetch(
+              `https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=${encodeURIComponent(enc)}&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0`,
+              { headers: { 'User-Agent': ua }, signal: AbortSignal.timeout(4000) }
+            );
+            if (authRes.ok) {
+              const authJson = await authRes.json();
+              if (authJson?.auth_url) {
+                const aacUrl = authJson.auth_url
+                  .split('?')[0]
+                  .replace(/^https?:\/\/[a-z0-9.-]+\.saavncdn\.com/i, 'https://aac.saavncdn.com');
+                return { url: aacUrl, mimeType: 'audio/mp4', source: 'jiosaavn' };
+              }
+            }
           }
         }
       }

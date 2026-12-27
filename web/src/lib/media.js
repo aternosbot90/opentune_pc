@@ -773,7 +773,7 @@ export async function downloadTrack(track, onToast, onProgress) {
   try {
     let blob = null;
 
-    // 1. Try resolved direct CDN URL (e.g. Saavn CDN via /api/audio is CORS-open and fast)
+    // 1. Try resolved direct CDN URL (e.g. aac.saavncdn.com via /api/audio is CORS-open and fast)
     try {
       const directUrl = await getAudioStreamUrl(track, 'auto');
       if (directUrl && !directUrl.includes('googlevideo.com')) {
@@ -782,7 +782,7 @@ export async function downloadTrack(track, onToast, onProgress) {
       }
     } catch {}
 
-    // 2. Chunked YouTube/proxy download (1MB chunks)
+    // 2. Chunked YouTube/proxy download (512KB chunks)
     for (let attempt = 0; attempt < 2 && !blob; attempt++) {
       try {
         const b = await fetchChunkedProxy(track, 'auto', onProgress);
@@ -794,6 +794,30 @@ export async function downloadTrack(track, onToast, onProgress) {
       try {
         const b = await fetchChunkedProxy(track, 'low', onProgress);
         if (b && b.size > 4096) blob = b;
+      } catch {}
+    }
+
+    // 3. Final fallback: simplified title-only JioSaavn fetch (for heavily tagged YouTube titles)
+    if (!blob && track.title) {
+      try {
+        const simpleTitle = String(track.title)
+          .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+          .replace(/\|.*$/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .split(/\s+/)
+          .slice(0, 3)
+          .join(' ');
+        if (simpleTitle) {
+          const r = await fetch(`/api/audio?title=${encodeURIComponent(simpleTitle)}&quality=auto`, {
+            signal: AbortSignal.timeout(8000),
+          });
+          const d = r.ok ? await r.json() : null;
+          if (d?.ok && d.url) {
+            const b = await fetchBlobWithProgress(d.url, onProgress, 25000);
+            if (b && b.size > 4096) blob = b;
+          }
+        }
       } catch {}
     }
 
