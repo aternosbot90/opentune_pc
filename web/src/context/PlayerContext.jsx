@@ -298,6 +298,35 @@ function loadSavedPlayback() {
   const audioRef = useRef(null);
   const wantPlayingRef = useRef(false);
   const bgResumeGuardRef = useRef(false);
+  const keepAliveCtxRef = useRef(null);
+  const keepAliveGainRef = useRef(null);
+
+  const ensureBgKeepAlive = useCallback((active) => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (active) {
+        if (!keepAliveCtxRef.current) {
+          const ctx = new AC();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 1;
+          gain.gain.value = 0.00001;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          keepAliveCtxRef.current = ctx;
+          keepAliveGainRef.current = gain;
+        }
+        if (keepAliveCtxRef.current.state === 'suspended') {
+          keepAliveCtxRef.current.resume().catch(() => {});
+        }
+      } else if (keepAliveCtxRef.current && keepAliveCtxRef.current.state === 'running') {
+        keepAliveCtxRef.current.suspend().catch(() => {});
+      }
+    } catch {}
+  }, []);
   const preloadedRef = useRef({ id: '', url: '' });
   const preloadedBlobRef = useRef({ id: '', blobUrl: '' });
   const infiniteQueueSeedRef = useRef('');
@@ -889,6 +918,7 @@ function loadSavedPlayback() {
 
     toast(`Playing ${track.title}...`);
     wantPlayingRef.current = true;
+    ensureBgKeepAlive(true);
     // 2. Try native <audio> stream FIRST (route IP-locked googlevideo URLs straight through proxy=1 so there is zero 403 stall)
     try {
       const qVal = stateRef.current.prefs.audioQuality;
@@ -1355,6 +1385,10 @@ function loadSavedPlayback() {
       });
     } catch {}
   }, [playTrack]);
+
+  useEffect(() => {
+    ensureBgKeepAlive(isPlaying);
+  }, [isPlaying, ensureBgKeepAlive]);
 
   useEffect(() => {
     if ('mediaSession' in navigator) {

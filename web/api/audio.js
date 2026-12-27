@@ -1,5 +1,24 @@
 // Vercel Serverless Function: /api/audio?id=VIDEO_ID[&title=...&artist=...&proxy=1]
-// Resolves playable audio stream URL via InnerTube VISIONOS / ANDROID_VR / IOS / youtubei.js / Piped / Invidious and optionally proxies audio bytes with CORS headers.
+// Resolves playable audio stream URL via InnerTube VISIONOS / ANDROID_VR / IOS / TVHTML5 / youtubei.js / Piped / Invidious and optionally proxies audio bytes with CORS headers.
+
+const crypto = require('crypto');
+
+function buildYtAuthHeaders(cookieStr) {
+  if (!cookieStr) return {};
+  const m = String(cookieStr).match(/(?:^|;\s*)(?:__Secure-3PAPISID|SAPISID)=([^;\s]+)/);
+  const sapisid = m ? m[1] : '';
+  const out = {
+    Cookie: cookieStr,
+    Origin: 'https://www.youtube.com',
+    'X-Goog-AuthUser': '0',
+  };
+  if (sapisid) {
+    const ts = Math.floor(Date.now() / 1000);
+    const hash = crypto.createHash('sha1').update(`${ts} ${sapisid} https://www.youtube.com`).digest('hex');
+    out.Authorization = `SAPISIDHASH ${ts}_${hash}`;
+  }
+  return out;
+}
 
 const PIPED_INSTANCES = [
   'https://pipedapi.kavin.rocks',
@@ -52,9 +71,12 @@ async function resolveFromYoutubeJs(videoId, quality = 'auto') {
 async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'ANDROID_VR') {
   const isIos = clientType === 'IOS';
   const isVision = clientType === 'VISIONOS';
+  const isTv = clientType === 'TVHTML5';
   const headers = {
     'Content-Type': 'application/json',
-    'User-Agent': isVision
+    'User-Agent': isTv
+      ? 'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/4.0 Chrome/76.0.3809.146 TV Safari/537.36'
+      : isVision
       ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
       : isIos
       ? 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)'
@@ -65,7 +87,11 @@ async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'AND
     headers['X-YouTube-Client-Version'] = '1.02';
     headers['Origin'] = 'https://www.youtube.com';
   }
-  if (process.env.YT_COOKIE) {
+  if (isTv) {
+    headers['X-YouTube-Client-Name'] = '7';
+    headers['X-YouTube-Client-Version'] = '7.20241120.10.00';
+    Object.assign(headers, buildYtAuthHeaders(process.env.YT_COOKIE));
+  } else if (process.env.YT_COOKIE) {
     headers['Cookie'] = process.env.YT_COOKIE;
   }
   const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
@@ -76,7 +102,14 @@ async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'AND
       contentCheckOk: true,
       racyCheckOk: true,
       context: {
-        client: isVision
+        client: isTv
+          ? {
+              clientName: 'TVHTML5',
+              clientVersion: '7.20241120.10.00',
+              hl: 'en',
+              gl: 'IN',
+            }
+          : isVision
           ? {
               clientName: 'VISIONOS',
               clientVersion: '1.02',
@@ -459,14 +492,18 @@ module.exports = async (req, res) => {
     }
     const resolveFreshStream = async () => {
       if (!videoId) return null;
-      return await raceFirstTruthy([
+      const racers = [
         resolveFromInnerTube(videoId, quality, 'VISIONOS'),
         resolveFromInnerTube(videoId, quality, 'ANDROID_VR'),
         resolveFromInnerTube(videoId, quality, 'IOS'),
         resolveFromYoutubeJs(videoId, quality),
         resolveFromPiped(videoId),
         resolveFromInvidious(videoId),
-      ]);
+      ];
+      if (process.env.YT_COOKIE) {
+        racers.unshift(resolveFromInnerTube(videoId, quality, 'TVHTML5'));
+      }
+      return await raceFirstTruthy(racers);
     };
 
     if (!stream?.url && (videoId || title)) {
