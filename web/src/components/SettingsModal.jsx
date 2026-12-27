@@ -181,6 +181,30 @@ export default function SettingsModal() {
     toast('Backup downloaded');
   };
 
+  const hardRefreshApp = async () => {
+    toast('Clearing cache & fetching latest app...');
+    try {
+      localStorage.removeItem('opentune_web_stream_cache_v1');
+      localStorage.removeItem('opentune_web_offline_tracks');
+      localStorage.removeItem('opentune_web_played_cache_ids_v1');
+      window.dispatchEvent(new Event('opentune:offline-updated'));
+    } catch {}
+    try {
+      if (typeof caches !== 'undefined') {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {}
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {}
+    const baseUrl = window.location.origin + window.location.pathname;
+    window.location.replace(`${baseUrl}?_refresh=${Date.now()}`);
+  };
+
   const handleImportBackup = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -400,6 +424,9 @@ export default function SettingsModal() {
                         </button>
                         <button type="button" className="squick-btn" onClick={() => setPage('backup')}>
                           <CloudUpload size={18} /><span>Backup</span>
+                        </button>
+                        <button type="button" className="squick-btn" onClick={hardRefreshApp} title="Clear app & audio cache and reload latest code">
+                          <RefreshCw size={18} /><span>Hard Refresh</span>
                         </button>
                       </div>
                     )}
@@ -867,6 +894,12 @@ export default function SettingsModal() {
                   >
                     <div className="muted small">History items: {recent.length} • Liked songs: {liked.length} • Playlists: {playlists.length}</div>
                     <button type="button" className="secondary-btn compact" onClick={clearHistory}>Clear Listen History</button>
+                    <button type="button" className="primary-btn compact" onClick={hardRefreshApp} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
+                      <RefreshCw size={15} /> Hard Refresh &amp; Clear Cache / Downloads
+                    </button>
+                    <div className="muted small">
+                      Unregisters old Service Worker, deletes cached app files, stream URLs, and downloaded songs, then loads the newest version from server.
+                    </div>
                   </motion.div>
                 )}
 
