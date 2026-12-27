@@ -126,7 +126,7 @@ function loadSavedPlayback() {
     const onPopState = (e) => {
       const ui = uiOpenRef.current;
       if (ui.voiceOpen) { setVoiceState((v) => ({ ...v, open: false })); return; }
-      if (ui.trackMenuOpen) { setTrackMenu({ open: false, track: null }); return; }
+      if (ui.trackMenuOpen) { setTrackMenu(null); return; }
       if (ui.createPlaylistOpen) { setCreatePlaylistModal({ open: false, initialTracks: [] }); return; }
       if (ui.loginOpen) { setLoginOpen(false); return; }
       if (ui.settingsOpen) { setSettingsOpen(false); return; }
@@ -142,6 +142,7 @@ function loadSavedPlayback() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  const [trackMenu, setTrackMenu] = useState(null);
   const uiOpenRef = useRef({
     playerOpen: false,
     settingsOpen: false,
@@ -159,7 +160,7 @@ function loadSavedPlayback() {
       loginOpen,
       createPlaylistOpen: createPlaylistModal.open,
       voiceOpen: voiceState.open,
-      trackMenuOpen: trackMenu.open,
+      trackMenuOpen: Boolean(trackMenu),
     };
     const prev = prevUiOpenRef.current;
     uiOpenRef.current = next;
@@ -176,7 +177,7 @@ function loadSavedPlayback() {
         window.history.pushState({ ...(window.history.state || {}), _modal: true }, '', window.location.pathname + window.location.search);
       } catch {}
     }
-  }, [playerOpen, settingsOpen, loginOpen, createPlaylistModal.open, voiceState.open, trackMenu.open]);
+  }, [playerOpen, settingsOpen, loginOpen, createPlaylistModal.open, voiceState.open, trackMenu]);
 
   const navigate = useCallback((view, playlistId = '') => {
     const nextPath = toRoutePath(view, playlistId);
@@ -2446,7 +2447,6 @@ function loadSavedPlayback() {
   }, [duckMusicVolume, restoreMusicVolume]);
 
   const [downloadQueue, setDownloadQueue] = useState([]);
-  const [trackMenu, setTrackMenu] = useState(null);
   const dlQueueRef = useRef([]);
   dlQueueRef.current = downloadQueue;
   const dlWorkersRef = useRef(0);
