@@ -1,4 +1,4 @@
-const CACHE_NAME = "opentune-react-v4";
+const CACHE_NAME = "opentune-react-v5";
 const SHELL_FILES = [
   "/",
   "/index.html",

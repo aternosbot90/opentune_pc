@@ -124,6 +124,14 @@ function loadSavedPlayback() {
       window.history.replaceState({ idx: 0, view: initialRoute.view, playlistId: initialRoute.playlistId }, '', toRoutePath(initialRoute.view, initialRoute.playlistId));
     }
     const onPopState = (e) => {
+      const ui = uiOpenRef.current;
+      if (ui.voiceOpen) { setVoiceState((v) => ({ ...v, open: false })); return; }
+      if (ui.trackMenuOpen) { setTrackMenu({ open: false, track: null }); return; }
+      if (ui.createPlaylistOpen) { setCreatePlaylistModal({ open: false, initialTracks: [] }); return; }
+      if (ui.loginOpen) { setLoginOpen(false); return; }
+      if (ui.settingsOpen) { setSettingsOpen(false); return; }
+      if (ui.playerOpen) { setPlayerOpen(false); return; }
+
       const r = e.state?.view ? { view: e.state.view, playlistId: e.state.playlistId || '' } : parseRoute(window.location.pathname);
       const idx = typeof e.state?.idx === 'number' ? e.state.idx : 0;
       setActiveViewState(r.view);
@@ -133,6 +141,42 @@ function loadSavedPlayback() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  const uiOpenRef = useRef({
+    playerOpen: false,
+    settingsOpen: false,
+    loginOpen: false,
+    createPlaylistOpen: false,
+    voiceOpen: false,
+    trackMenuOpen: false,
+  });
+  const prevUiOpenRef = useRef({ ...uiOpenRef.current });
+
+  useEffect(() => {
+    const next = {
+      playerOpen,
+      settingsOpen,
+      loginOpen,
+      createPlaylistOpen: createPlaylistModal.open,
+      voiceOpen: voiceState.open,
+      trackMenuOpen: trackMenu.open,
+    };
+    const prev = prevUiOpenRef.current;
+    uiOpenRef.current = next;
+    const newlyOpened =
+      (!prev.playerOpen && next.playerOpen) ||
+      (!prev.settingsOpen && next.settingsOpen) ||
+      (!prev.loginOpen && next.loginOpen) ||
+      (!prev.createPlaylistOpen && next.createPlaylistOpen) ||
+      (!prev.voiceOpen && next.voiceOpen) ||
+      (!prev.trackMenuOpen && next.trackMenuOpen);
+    prevUiOpenRef.current = next;
+    if (newlyOpened) {
+      try {
+        window.history.pushState({ ...(window.history.state || {}), _modal: true }, '', window.location.pathname + window.location.search);
+      } catch {}
+    }
+  }, [playerOpen, settingsOpen, loginOpen, createPlaylistModal.open, voiceState.open, trackMenu.open]);
 
   const navigate = useCallback((view, playlistId = '') => {
     const nextPath = toRoutePath(view, playlistId);
@@ -843,6 +887,7 @@ function loadSavedPlayback() {
     }
 
     toast(`Playing ${track.title}...`);
+    wantPlayingRef.current = true;
     // 2. Try native <audio> stream FIRST (route IP-locked googlevideo URLs straight through proxy=1 so there is zero 403 stall)
     try {
       const qVal = stateRef.current.prefs.audioQuality;
@@ -879,7 +924,7 @@ function loadSavedPlayback() {
       const el = audioRef.current;
       if (el) {
         engineRef.current = 'audio';
-        el.src = `/api/audio?id=${encodeURIComponent(track.id)}&quality=low&proxy=1`;
+        el.src = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=low&proxy=1`;
         el.playbackRate = stateRef.current.prefs.speed || 1;
         el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
         applyRestoreSeekSafely(el);
@@ -1341,7 +1386,7 @@ function loadSavedPlayback() {
           engineRef.current = 'audio';
           restoringSeekRef.current = pos;
           const el = audioRef.current;
-          el.src = `/api/audio?id=${encodeURIComponent(track.id)}&quality=low&proxy=1`;
+          el.src = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=low&proxy=1`;
           el.playbackRate = stateRef.current.prefs.speed || 1;
           el.play().then(() => {
             if (pos > 1) try { el.currentTime = pos; } catch {}
