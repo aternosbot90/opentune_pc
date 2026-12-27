@@ -224,9 +224,18 @@ function saavnMatches(reqTitle, reqArtist, candidateTitle, candidateArtists) {
       .filter((w) => w.length >= 2);
   const { cleanTitle, cleanArtist } = cleanSaavnQueryParts(reqTitle, reqArtist);
   const tReq = words(cleanTitle || reqTitle);
-  const tCand = new Set(words(candidateTitle));
+  const tCandArr = words(candidateTitle);
+  const tCand = new Set(tCandArr);
   if (!tReq.length || !tCand.size) return false;
-  const tHits = tReq.filter((w) => tCand.has(w)).length;
+  const wordMatches = (w) =>
+    tCand.has(w) ||
+    (w.length >= 4 &&
+      tCandArr.some(
+        (c) =>
+          Math.abs(c.length - w.length) <= 2 &&
+          (c.startsWith(w) || w.startsWith(c))
+      ));
+  const tHits = tReq.filter(wordMatches).length;
   const minRatio = tReq.length <= 2 ? 0.8 : 0.6;
   if (tHits / tReq.length < minRatio) return false;
 
