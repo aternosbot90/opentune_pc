@@ -687,8 +687,8 @@ async function fetchChunkedProxy(track, quality, onProgress) {
     if (single && single.size > 4096) return single;
   }
 
-  // Download in 1.5MB byte-range chunks to avoid Vercel 4.5MB / 10s limits
-  const chunkSize = 1500000;
+  // Download in 1MB byte-range chunks to stay safely under Vercel 4.5MB / 10s limits
+  const chunkSize = 1000000;
   const parts = [];
   let offset = 0;
   let knownTotal = total;
@@ -734,6 +734,17 @@ export async function downloadTrack(track, onToast, onProgress) {
   onToast?.(`Downloading ${track.title}...`);
   try {
     let blob = null;
+
+    // 1. Try direct Saavn CDN first (CORS-open, fast, no serverless proxy needed)
+    try {
+      const saavnUrl = await resolveSaavnStream(track.title, track.artist, 'auto');
+      if (saavnUrl) {
+        const b = await fetchBlobWithProgress(saavnUrl, onProgress, 20000);
+        if (b && b.size > 4096) blob = b;
+      }
+    } catch {}
+
+    // 2. Chunked YouTube/proxy download (1MB chunks)
     for (let attempt = 0; attempt < 2 && !blob; attempt++) {
       try {
         const b = await fetchChunkedProxy(track, 'low', onProgress);
@@ -746,14 +757,6 @@ export async function downloadTrack(track, onToast, onProgress) {
         const b = await fetchChunkedProxy(track, 'auto', onProgress);
         if (b && b.size > 4096) blob = b;
       } catch {}
-    }
-
-    if (!blob) {
-      const saavnUrl = await resolveSaavnStream(track.title, track.artist);
-      if (saavnUrl) {
-        const b = await fetchBlobWithProgress(saavnUrl, onProgress, 25000);
-        if (b && b.size > 4096) blob = b;
-      }
     }
 
     if (!blob) throw new Error('Could not download audio');

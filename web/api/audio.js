@@ -49,28 +49,44 @@ async function resolveFromYoutubeJs(videoId, quality = 'auto') {
   );
 }
 
-async function resolveFromInnerTube(videoId, quality = 'auto') {
+async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'ANDROID_VR') {
+  const isIos = clientType === 'IOS';
   const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'User-Agent': 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1)',
+      'User-Agent': isIos
+        ? 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)'
+        : 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1)',
     },
     body: JSON.stringify({
       videoId,
+      contentCheckOk: true,
+      racyCheckOk: true,
       context: {
-        client: {
-          clientName: 'ANDROID_VR',
-          clientVersion: '1.60.19',
-          androidSdkVersion: 32,
-          osName: 'Android',
-          osVersion: '12',
-          hl: 'en',
-          gl: 'IN',
-        },
+        client: isIos
+          ? {
+              clientName: 'IOS',
+              clientVersion: '19.29.1',
+              deviceMake: 'Apple',
+              deviceModel: 'iPhone16,2',
+              osName: 'iPhone',
+              osVersion: '17.5.1.21F90',
+              hl: 'en',
+              gl: 'IN',
+            }
+          : {
+              clientName: 'ANDROID_VR',
+              clientVersion: '1.60.19',
+              androidSdkVersion: 32,
+              osName: 'Android',
+              osVersion: '12',
+              hl: 'en',
+              gl: 'IN',
+            },
       },
     }),
-    signal: AbortSignal.timeout(6500),
+    signal: AbortSignal.timeout(4500),
   });
   if (!r.ok) return null;
   const d = await r.json();
@@ -85,7 +101,12 @@ async function resolveFromInnerTube(videoId, quality = 'auto') {
     if (aMp4 !== bMp4) return bMp4 - aMp4;
     return quality === 'low' ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0);
   });
-  return { url: formats[0].url, mimeType: formats[0].mimeType || 'audio/mp4', source: 'youtube' };
+  return {
+    url: formats[0].url,
+    mimeType: formats[0].mimeType || 'audio/mp4',
+    contentLength: Number(formats[0].contentLength || 0),
+    source: isIos ? 'youtube-ios' : 'youtube-vr',
+  };
 }
 
 const audioStreamCache = new Map();
@@ -453,18 +474,23 @@ module.exports = async (req, res) => {
         stream = cached.stream;
       }
     }
-    if (!stream?.url && (videoId || title)) {
+    const resolveFreshStream = async () => {
       const racers = [];
       if (videoId) {
+        racers.push(resolveFromInnerTube(videoId, quality, 'ANDROID_VR'));
+        racers.push(resolveFromInnerTube(videoId, quality, 'IOS'));
         racers.push(resolveFromYoutubeJs(videoId, quality));
-        racers.push(resolveFromInnerTube(videoId, quality));
         racers.push(resolveFromPiped(videoId));
         racers.push(resolveFromInvidious(videoId));
       }
       if (title) {
         racers.push(resolveFromSaavn(title, artist));
       }
-      stream = await raceFirstTruthy(racers);
+      return await raceFirstTruthy(racers);
+    };
+
+    if (!stream?.url && (videoId || title)) {
+      stream = await resolveFreshStream();
       if (stream?.url && videoId) {
         audioStreamCache.set(cacheKey, { stream, expireAt: Date.now() + 20 * 60 * 1000 });
         if (audioStreamCache.size > 300) {
@@ -495,10 +521,13 @@ module.exports = async (req, res) => {
       signal: AbortSignal.timeout(9000),
     }).catch(() => null);
 
-    if ((!upstream || (!upstream.ok && upstream.status !== 206)) && title && stream.source !== 'saavn') {
-      const saavn = await resolveFromSaavn(title, artist).catch(() => null);
-      if (saavn?.url) {
-        upstream = await fetch(saavn.url, { headers: fetchHeaders, signal: AbortSignal.timeout(9000) }).catch(() => null);
+    // If cached/direct URL failed (e.g. 403 IP-lock or expired), re-resolve across ALL providers
+    if (!upstream || (!upstream.ok && upstream.status !== 206)) {
+      audioStreamCache.delete(cacheKey);
+      const fresh = await resolveFreshStream().catch(() => null);
+      if (fresh?.url) {
+        stream = fresh;
+        upstream = await fetch(fresh.url, { headers: fetchHeaders, signal: AbortSignal.timeout(9000) }).catch(() => null);
       }
     }
 
@@ -506,14 +535,31 @@ module.exports = async (req, res) => {
       return res.status(502).json({ ok: false, error: `Upstream HTTP ${upstream?.status || 502}` });
     }
 
+    let buf = Buffer.from(await upstream.arrayBuffer());
+    let status = upstream.status === 206 ? 206 : 200;
+    let cr = upstream.headers.get('content-range');
+    let len = upstream.headers.get('content-length');
+
+    // If upstream ignored Range and sent full >4MB file, slice cleanly so Vercel 4.5MB limit never fails
+    if (reqRange && status === 200) {
+      const m = reqRange.match(/bytes=(\d+)-(\d*)/i);
+      if (m) {
+        const start = Number(m[1]);
+        const end = Math.min(buf.length - 1, m[2] ? Number(m[2]) : start + 1048575);
+        const totalLen = buf.length;
+        buf = buf.subarray(start, end + 1);
+        status = 206;
+        cr = `bytes ${start}-${end}/${totalLen}`;
+        len = String(buf.length);
+      }
+    }
+
     res.setHeader('Content-Type', upstream.headers.get('content-type') || stream.mimeType || 'audio/mp4');
-    const len = upstream.headers.get('content-length');
-    const cr = upstream.headers.get('content-range');
     if (len) res.setHeader('Content-Length', len);
     if (cr) res.setHeader('Content-Range', cr);
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    return res.status(upstream.status === 206 ? 206 : 200).send(buf);
+    return res.status(status).send(buf);
   } catch (e) {
     return res.status(500).json({ ok: false, error: e.message });
   }

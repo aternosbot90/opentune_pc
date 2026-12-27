@@ -1058,12 +1058,14 @@ function loadSavedPlayback() {
           preloadedBlobRef.current = { id: nextTrack.id, blobUrl: freshBlobUrl };
         }
       } catch {}
-      // Also warm stream URLs for the next 2 tracks after nextUpIndex
+      // Also warm stream URLs & Cache Storage for the next 3 tracks in the queue
       if (!offlineMode) {
-        for (const offset of [1, 2]) {
+        for (const offset of [1, 2, 3]) {
           const t = queue[(nextUpIndex + offset) % queue.length];
           if (t?.id && t.id !== currentTrack?.id && t.id !== nextTrack.id) {
-            prefetchAudioStream(t, quality);
+            getAudioStreamUrl(t, quality)
+              .then((u) => { if (!cancelled && u) autoCachePlayedTrack(t, u); })
+              .catch(() => {});
           }
         }
       }

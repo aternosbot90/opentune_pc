@@ -54,6 +54,7 @@ function localApiPlugin() {
               if (!res.getHeader('Content-Type')) res.setHeader('Content-Type', 'application/json');
               res.end(JSON.stringify(obj));
             },
+            send(data) { res.end(data); },
             end(txt = '') { res.end(txt); },
           };
 
