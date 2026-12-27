@@ -254,6 +254,7 @@ function loadSavedPlayback() {
   const preloadAudioRef = useRef(null);
   const preloadedRef = useRef({ id: '', url: '' });
   const preloadedBlobRef = useRef({ id: '', blobUrl: '' });
+  const infiniteQueueSeedRef = useRef('');
   const ytPlayerRef = useRef(null);
   const ytReadyRef = useRef(false);
   const ytHostRef = useRef(null);
@@ -1074,6 +1075,43 @@ function loadSavedPlayback() {
     };
   }, [nextUpIndex, queue, currentTrack?.id, prefs.audioQuality, online, offlineMode]);
 
+  const extendInfiniteQueue = useCallback(async (seedTrack, autoPlayAdded = false) => {
+    if (!seedTrack?.id || !seedTrack?.title || !online || offlineMode) return;
+    if (infiniteQueueSeedRef.current === seedTrack.id && !autoPlayAdded) return;
+    infiniteQueueSeedRef.current = seedTrack.id;
+    try {
+      const tasteHits = await getTasteRadioTracks(seedTrack, {
+        gl: stateRef.current.prefs.contentCountry,
+        hl: stateRef.current.prefs.contentLang,
+      });
+      if (!tasteHits.length) return;
+      const curQ = stateRef.current.queue || [];
+      const existingIds = new Set(curQ.map((t) => t?.id).filter(Boolean));
+      const fresh = tasteHits.filter((t) => t?.id && !existingIds.has(t.id)).slice(0, 15);
+      if (!fresh.length) return;
+      const startIdx = curQ.length;
+      const updated = [...curQ, ...fresh];
+      setQueue(updated);
+      stateRef.current = { ...stateRef.current, queue: updated };
+      if (autoPlayAdded && fresh[0]) {
+        playTrack(fresh[0], null, startIdx);
+      }
+    } catch {}
+  }, [online, offlineMode, playTrack]);
+
+  // Automatically make any single/random song or end-of-queue infinite
+  useEffect(() => {
+    if (!currentTrack?.id || !online || offlineMode) return;
+    if (repeatMode === 'one') return;
+    const remaining = queue.length - 1 - queueIndex;
+    if (queue.length <= 2 || remaining <= 2) {
+      const t = setTimeout(() => {
+        extendInfiniteQueue(currentTrack, false);
+      }, 600);
+      return () => clearTimeout(t);
+    }
+  }, [currentTrack?.id, queue.length, queueIndex, repeatMode, online, offlineMode, extendInfiniteQueue]);
+
   const playNext = useCallback((opts = {}) => {
     const { queue: q, queueIndex: qi, isShuffle: sh, repeatMode: rm } = stateRef.current;
     if (!q.length) return;
@@ -1098,11 +1136,16 @@ function loadSavedPlayback() {
       }
     }
     if (nextIdx >= q.length || nextIdx < 0) {
-      if (rm === 'all') nextIdx = 0;
-      else return;
+      if (rm === 'all') {
+        nextIdx = 0;
+      } else {
+        const seed = q[qi] || stateRef.current.currentTrack;
+        if (seed) extendInfiniteQueue(seed, true);
+        return;
+      }
     }
     playTrack(q[nextIdx], null, nextIdx, opts);
-  }, [playTrack, seekTo, nextShuffleIdx, pickNextShuffleIdx]);
+  }, [playTrack, seekTo, nextShuffleIdx, pickNextShuffleIdx, extendInfiniteQueue]);
 
   playNextRef.current = playNext;
 

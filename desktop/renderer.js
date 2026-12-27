@@ -1064,6 +1064,9 @@ async function playTrack(track, queue = null, explicitIndex = null, options = {}
   syncNowPlayingUI();
   renderQueue();
   savePersistentQueue();
+  if (typeof proactivelyExtendInfiniteQueue === 'function') {
+    proactivelyExtendInfiniteQueue(track);
+  }
 
   // Background fetch stats (views, likes, rating) & high-res official album cover to enrich Now Playing & track rows
   (async () => {
@@ -1579,6 +1582,36 @@ btnPlayPause.addEventListener('click', () => {
     updatePlayPauseUI();
   }
 });
+
+let _infiniteQueueSeed = '';
+function proactivelyExtendInfiniteQueue(seedTrack) {
+  if (!seedTrack?.id || settings.autoplayRadio === false || state.repeatMode === 'one') return;
+  const remaining = (state.queue?.length || 0) - 1 - (state.queueIndex ?? -1);
+  if (remaining > 2) return;
+  if (_infiniteQueueSeed === seedTrack.id) return;
+  _infiniteQueueSeed = seedTrack.id;
+  window.api.getUpNext(seedTrack.id).then(items => {
+    const existingIds = new Set((state.queue || []).map(t => t?.id).filter(Boolean));
+    const fresh = Array.isArray(items)
+      ? items.filter(t => t && t.id && !existingIds.has(t.id))
+      : [];
+    if (fresh.length > 0) {
+      const startIdx = state.queue.length;
+      state.queue.push(...fresh);
+      if (state.isShuffle) {
+        for (let i = startIdx; i < state.queue.length; i++) {
+          state.shuffleBag.push(i);
+        }
+      }
+      renderQueue();
+      savePersistentQueue();
+    }
+  }).catch(() => {}).finally(() => {
+    setTimeout(() => {
+      if (_infiniteQueueSeed === seedTrack.id) _infiniteQueueSeed = '';
+    }, 5000);
+  });
+}
 
 function triggerAutoplayRadioFallback() {
   if (settings.autoplayRadio !== false && state.currentTrack) {
