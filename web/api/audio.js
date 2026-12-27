@@ -247,21 +247,23 @@ function saavnMatches(reqTitle, reqArtist, candidateTitle, candidateArtists) {
   if (aReq.length && candidateArtists) {
     const aCand = new Set(words(candidateArtists));
     if (aCand.size && !aReq.some((w) => aCand.has(w))) {
-      // Allow exact/strong title match even if JioSaavn credits differ (e.g. composer vs singer)
-      if (tHits / tReq.length < 0.9) return false;
+      // Only allow if every single requested title word matches and candidate has no extra conflicting words
+      if (!(tHits === tReq.length && tCandArr.length === tReq.length)) return false;
     }
   }
   return true;
 }
 
 async function resolveFromSaavn(title, artist) {
+  // Never substitute studio JioSaavn audio when the user specifically chose a remix/slowed/mashup/cover edit
+  if (/\b(slowed|reverb|lofi|lo-fi|remix|mashup|8d|bass\s*boosted|cover|sped\s*up)\b/i.test(String(title || ''))) {
+    return null;
+  }
   const { cleanTitle, cleanArtist } = cleanSaavnQueryParts(title, artist);
   const queries = [];
   if (cleanTitle && cleanArtist) queries.push(`${cleanTitle} ${cleanArtist}`);
   if (cleanTitle) queries.push(cleanTitle);
-  const shortTitle = cleanTitle.split(/\s+/).slice(0, 3).join(' ').trim();
-  if (shortTitle && shortTitle !== cleanTitle) queries.push(shortTitle);
-  // Also try pipe-separated segments (e.g. "Rahman Dakait Entry Song | Dhurandhar | FA9LA")
+  // Also try pipe-separated segments only when artist matches
   for (const seg of String(title || '').split('|').map((s) => s.replace(/\([^)]*\)|\[[^\]]*\]/g, '').trim()).filter((s) => s.length >= 3 && s.length <= 28)) {
     if (!queries.includes(seg)) queries.push(seg);
   }
@@ -280,22 +282,16 @@ async function resolveFromSaavn(title, artist) {
       if (r.ok) {
         const data = await r.json();
         const list = Array.isArray(data?.results) ? data.results : [];
-        const picked =
-          list.find((song) => {
-            const candTitle = song?.song || song?.title || '';
-            const candArtists =
-              song?.primary_artists ||
-              song?.singers ||
-              song?.more_info?.singers ||
-              song?.subtitle ||
-              '';
-            return saavnMatches(title, artist, candTitle, candArtists);
-          }) ||
-          list.find((song) => {
-            const candTitle = String(song?.song || song?.title || '').toLowerCase();
-            const qWords = q.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
-            return qWords.length > 0 && qWords.some((w) => candTitle.includes(w));
-          });
+        const picked = list.find((song) => {
+          const candTitle = song?.song || song?.title || '';
+          const candArtists =
+            song?.primary_artists ||
+            song?.singers ||
+            song?.more_info?.singers ||
+            song?.subtitle ||
+            '';
+          return saavnMatches(title, artist, candTitle, candArtists);
+        });
         if (picked) {
           const enc = picked?.encrypted_media_url || picked?.more_info?.encrypted_media_url;
           if (enc) {
