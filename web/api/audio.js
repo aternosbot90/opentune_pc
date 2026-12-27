@@ -207,6 +207,7 @@ function cleanSaavnQueryParts(title, artist) {
   const isBogusArtist =
     !rawArtist ||
     /^\d+:\d+$/.test(rawArtist) ||
+    /\bviews?\b/i.test(rawArtist) ||
     /^(episode|unknown|various artists|topic|official|youtube|yt\b)/i.test(rawArtist);
   const cleanArtist = isBogusArtist
     ? ''
