@@ -65,6 +65,9 @@ async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'AND
     headers['X-YouTube-Client-Version'] = '1.02';
     headers['Origin'] = 'https://www.youtube.com';
   }
+  if (process.env.YT_COOKIE) {
+    headers['Cookie'] = process.env.YT_COOKIE;
+  }
   const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
     method: 'POST',
     headers,
@@ -599,19 +602,21 @@ module.exports = async (req, res) => {
       }
     }
     const resolveFreshStream = async () => {
-      const racers = [];
       if (videoId) {
-        racers.push(resolveFromInnerTube(videoId, quality, 'VISIONOS'));
-        racers.push(resolveFromInnerTube(videoId, quality, 'ANDROID_VR'));
-        racers.push(resolveFromInnerTube(videoId, quality, 'IOS'));
-        racers.push(resolveFromYoutubeJs(videoId, quality));
-        racers.push(resolveFromPiped(videoId));
-        racers.push(resolveFromInvidious(videoId));
+        const ytStream = await raceFirstTruthy([
+          resolveFromInnerTube(videoId, quality, 'VISIONOS'),
+          resolveFromInnerTube(videoId, quality, 'ANDROID_VR'),
+          resolveFromInnerTube(videoId, quality, 'IOS'),
+          resolveFromYoutubeJs(videoId, quality),
+          resolveFromPiped(videoId),
+          resolveFromInvidious(videoId),
+        ]);
+        if (ytStream?.url) return ytStream;
       }
       if (title) {
-        racers.push(resolveFromSaavn(title, artist));
+        return await resolveFromSaavn(title, artist);
       }
-      return await raceFirstTruthy(racers);
+      return null;
     };
 
     if (!stream?.url && (videoId || title)) {
