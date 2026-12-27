@@ -340,7 +340,7 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
   const task = (async () => {
     const fastUrl = await fetch(
       `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${encodeURIComponent(quality)}`,
-      { signal: AbortSignal.timeout(8500) }
+      { signal: AbortSignal.timeout(4500) }
     )
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => (d?.ok && d.url ? d.url : ''))

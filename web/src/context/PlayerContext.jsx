@@ -843,16 +843,20 @@ function loadSavedPlayback() {
     }
 
     toast(`Playing ${track.title}...`);
-    // 2. Try native <audio> stream FIRST so background & lock-screen playback continue when minimized/locked
+    // 2. Try native <audio> stream FIRST (route IP-locked googlevideo URLs straight through proxy=1 so there is zero 403 stall)
     try {
+      const qVal = stateRef.current.prefs.audioQuality;
       const url = (preloadedRef.current.id === track.id && preloadedRef.current.url)
         ? preloadedRef.current.url
-        : await getAudioStreamUrl(track, stateRef.current.prefs.audioQuality);
+        : await getAudioStreamUrl(track, qVal);
       if (playSeqRef.current !== seq) return;
+      const playableUrl = /^https:\/\/[a-z0-9.-]+\.googlevideo\.com\//i.test(url)
+        ? `/api/audio?id=${encodeURIComponent(track.id)}&quality=${encodeURIComponent(qVal)}&proxy=1&u=${encodeURIComponent(url)}`
+        : url;
       engineRef.current = 'audio';
       const el = audioRef.current;
       if (el) {
-        el.src = url;
+        el.src = playableUrl;
         el.playbackRate = stateRef.current.prefs.speed || 1;
         el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
         applyRestoreSeekSafely(el);
