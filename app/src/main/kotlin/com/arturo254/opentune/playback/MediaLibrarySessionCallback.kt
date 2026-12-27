@@ -39,6 +39,9 @@ import com.arturo254.opentune.db.entities.PlaylistEntity
 import com.arturo254.opentune.db.entities.Song
 import com.arturo254.opentune.extensions.toMediaItem
 import com.arturo254.opentune.extensions.toggleRepeatMode
+import com.arturo254.opentune.innertube.YouTube
+import com.arturo254.opentune.innertube.models.SongItem
+import com.arturo254.opentune.models.toMediaMetadata
 import com.arturo254.opentune.utils.dataStore
 import com.arturo254.opentune.utils.get
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -50,6 +53,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.plus
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.math.min
 
@@ -61,6 +65,8 @@ constructor(
     val downloadUtil: DownloadUtil,
 ) : MediaLibrarySession.Callback {
     private val scope = CoroutineScope(Dispatchers.Main) + Job()
+    private val onlineSearchCache = ConcurrentHashMap<String, List<MediaItem>>()
+    private val onlineSongCache = ConcurrentHashMap<String, SongItem>()
     var toggleLike: () -> Unit = {}
     var toggleStartRadio: () -> Unit = {}
     var toggleLibrary: () -> Unit = {}
@@ -154,13 +160,108 @@ constructor(
         }
     }
 
+    private suspend fun performSearch(query: String, requested: Int): List<MediaItem> {
+        val q = query.trim()
+        if (q.isBlank() || requested <= 0) return emptyList()
+
+        val items = ArrayList<MediaItem>(min(requested, 200))
+        val seenSongIds = HashSet<String>()
+
+        val songs = database.searchSongs(q, previewSize = requested).first()
+        songs.forEach { song ->
+            seenSongIds.add(song.id)
+            items += song.toMediaItem(MusicService.SONG)
+        }
+
+        // Also search YouTube Music online so Android Auto search works for any track
+        if (items.size < requested) {
+            val ytSongs = runCatching {
+                YouTube.search(q, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                    ?.items
+                    ?.filterIsInstance<SongItem>()
+                    .orEmpty()
+            }.getOrDefault(emptyList())
+
+            ytSongs.forEach { ytSong ->
+                if (items.size < requested && seenSongIds.add(ytSong.id)) {
+                    onlineSongCache[ytSong.id] = ytSong
+                    items += ytSong.toAutoMediaItem("${YT_SONG}/${ytSong.id}")
+                }
+            }
+        }
+
+        if (items.size < requested) {
+            val remaining = requested - items.size
+            val artists = database.searchArtists(q, previewSize = remaining).first()
+            items +=
+                artists.map { artist ->
+                    browsableMediaItem(
+                        "${MusicService.ARTIST}/${artist.id}",
+                        artist.title,
+                        context.resources.getQuantityString(
+                            R.plurals.n_song,
+                            artist.songCount,
+                            artist.songCount,
+                        ),
+                        artist.thumbnailUrl?.toUri(),
+                        MediaMetadata.MEDIA_TYPE_ARTIST,
+                    )
+                }
+        }
+
+        if (items.size < requested) {
+            val remaining = requested - items.size
+            val albums = database.searchAlbums(q, previewSize = remaining).first()
+            items +=
+                albums.map { album ->
+                    browsableMediaItem(
+                        "${MusicService.ALBUM}/${album.id}",
+                        album.title,
+                        album.artists.joinToString { it.name },
+                        album.thumbnailUrl?.toUri(),
+                        MediaMetadata.MEDIA_TYPE_ALBUM,
+                    )
+                }
+        }
+
+        if (items.size < requested) {
+            val remaining = requested - items.size
+            val playlists = database.searchPlaylists(q, previewSize = remaining).first()
+            items +=
+                playlists.map { playlist ->
+                    browsableMediaItem(
+                        "${MusicService.PLAYLIST}/${playlist.id}",
+                        playlist.title,
+                        context.resources.getQuantityString(
+                            R.plurals.n_song,
+                            playlist.songCount,
+                            playlist.songCount,
+                        ),
+                        playlist.thumbnails.firstOrNull()?.toUri(),
+                        MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                    )
+                }
+        }
+
+        return items
+    }
+
     override fun onSearch(
         session: MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
         query: String,
         params: MediaLibraryService.LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> =
-        Futures.immediateFuture(LibraryResult.ofVoid(params))
+        scope.future(Dispatchers.IO) {
+            val q = query.trim()
+            val results = if (q.isNotBlank()) {
+                performSearch(q, 50).also { onlineSearchCache[q] = it }
+            } else {
+                emptyList()
+            }
+            session.notifySearchResultChanged(browser, query, results.size, params)
+            LibraryResult.ofVoid(params)
+        }
 
     override fun onGetSearchResult(
         session: MediaLibrarySession,
@@ -177,65 +278,11 @@ constructor(
             }
 
             val requested = (page + 1) * pageSize
-            val items = ArrayList<MediaItem>(min(requested, 200))
-
-            val songs = database.searchSongs(q, previewSize = requested).first()
-            items += songs.map { it.toMediaItem(MusicService.SONG) }
-
-            if (items.size < requested) {
-                val remaining = requested - items.size
-
-                val artists = database.searchArtists(q, previewSize = remaining).first()
-                items +=
-                    artists.map { artist ->
-                        browsableMediaItem(
-                            "${MusicService.ARTIST}/${artist.id}",
-                            artist.title,
-                            context.resources.getQuantityString(
-                                R.plurals.n_song,
-                                artist.songCount,
-                                artist.songCount,
-                            ),
-                            artist.thumbnailUrl?.toUri(),
-                            MediaMetadata.MEDIA_TYPE_ARTIST,
-                        )
-                    }
-            }
-
-            if (items.size < requested) {
-                val remaining = requested - items.size
-
-                val albums = database.searchAlbums(q, previewSize = remaining).first()
-                items +=
-                    albums.map { album ->
-                        browsableMediaItem(
-                            "${MusicService.ALBUM}/${album.id}",
-                            album.title,
-                            album.artists.joinToString { it.name },
-                            album.thumbnailUrl?.toUri(),
-                            MediaMetadata.MEDIA_TYPE_ALBUM,
-                        )
-                    }
-            }
-
-            if (items.size < requested) {
-                val remaining = requested - items.size
-
-                val playlists = database.searchPlaylists(q, previewSize = remaining).first()
-                items +=
-                    playlists.map { playlist ->
-                        browsableMediaItem(
-                            "${MusicService.PLAYLIST}/${playlist.id}",
-                            playlist.title,
-                            context.resources.getQuantityString(
-                                R.plurals.n_song,
-                                playlist.songCount,
-                                playlist.songCount,
-                            ),
-                            playlist.thumbnails.firstOrNull()?.toUri(),
-                            MediaMetadata.MEDIA_TYPE_PLAYLIST,
-                        )
-                    }
+            val cached = onlineSearchCache[q]
+            val items = if (cached != null && cached.size >= requested) {
+                cached
+            } else {
+                performSearch(q, requested).also { onlineSearchCache[q] = it }
             }
 
             val from = page * pageSize
@@ -272,7 +319,9 @@ constructor(
             
             LibraryResult.ofItemList(
                 when (parentId) {
-                    MusicService.ROOT ->
+                    MusicService.ROOT -> {
+                        val simplifiedMode =
+                            context.dataStore[AndroidAutoConstants.AndroidAutoSimplifiedModeKey, false]
                         buildList {
                             add(
                                 browsableMediaItem(
@@ -283,24 +332,26 @@ constructor(
                                     MediaMetadata.MEDIA_TYPE_PLAYLIST,
                                 )
                             )
-                            add(
-                                browsableMediaItem(
-                                    MusicService.ARTIST,
-                                    context.getString(R.string.artists),
-                                    null,
-                                    drawableUri(R.drawable.artist),
-                                    MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS,
+                            if (!simplifiedMode) {
+                                add(
+                                    browsableMediaItem(
+                                        MusicService.ARTIST,
+                                        context.getString(R.string.artists),
+                                        null,
+                                        drawableUri(R.drawable.artist),
+                                        MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS,
+                                    )
                                 )
-                            )
-                            add(
-                                browsableMediaItem(
-                                    MusicService.ALBUM,
-                                    context.getString(R.string.albums),
-                                    null,
-                                    drawableUri(R.drawable.album),
-                                    MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS,
+                                add(
+                                    browsableMediaItem(
+                                        MusicService.ALBUM,
+                                        context.getString(R.string.albums),
+                                        null,
+                                        drawableUri(R.drawable.album),
+                                        MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS,
+                                    )
                                 )
-                            )
+                            }
                             add(
                                 browsableMediaItem(
                                     MusicService.PLAYLIST,
@@ -325,6 +376,7 @@ constructor(
                                 )
                             }
                         }
+                    }
 
                     MusicService.SONG -> database.songs(songSortType, descending = true).first()
                         .limit()
@@ -559,6 +611,13 @@ constructor(
                         null,
                     )
 
+                mediaId.startsWith("${YT_SONG}/") -> {
+                    val songId = mediaId.removePrefix("${YT_SONG}/")
+                    onlineSongCache[songId]?.toAutoMediaItem(mediaId)?.let {
+                        LibraryResult.ofItem(it, null)
+                    } ?: LibraryResult.ofError(SessionError.ERROR_UNKNOWN)
+                }
+
                 mediaId.startsWith("${MusicService.SONG}/") ->
                     database.song(mediaId.removePrefix("${MusicService.SONG}/")).first()?.let {
                         LibraryResult.ofItem(it.toMediaItem(MusicService.SONG), null)
@@ -731,18 +790,55 @@ constructor(
                     )
                 }
 
+                YT_SONG -> {
+                    val songId = path.getOrNull(1) ?: return@future defaultResult
+                    val cached = onlineSongCache[songId]
+                    val resolved = cached ?: runCatching {
+                        YouTube.queue(listOf(songId)).getOrNull()?.firstOrNull()
+                    }.getOrNull()
+                    if (resolved != null) {
+                        onlineSongCache[resolved.id] = resolved
+                        MediaSession.MediaItemsWithStartPosition(
+                            listOf(resolved.toMediaMetadata().toMediaItem()),
+                            0,
+                            startPositionMs,
+                        )
+                    } else {
+                        defaultResult
+                    }
+                }
+
                 else -> {
                     val query = firstItem.requestMetadata.searchQuery?.trim().orEmpty()
                     if (query.isBlank()) return@future defaultResult
 
                     val matchedSongs = database.searchSongs(query, previewSize = 50).first()
-                    val songId = matchedSongs.firstOrNull()?.id ?: return@future defaultResult
-                    val allSongs = database.songsByCreateDateAsc().first()
-                    MediaSession.MediaItemsWithStartPosition(
-                        allSongs.map { it.toMediaItem() },
-                        allSongs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
-                        startPositionMs,
-                    )
+                    val songId = matchedSongs.firstOrNull()?.id
+                    if (songId != null) {
+                        val allSongs = database.songsByCreateDateAsc().first()
+                        MediaSession.MediaItemsWithStartPosition(
+                            allSongs.map { it.toMediaItem() },
+                            allSongs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
+                            startPositionMs,
+                        )
+                    } else {
+                        val ytResults = runCatching {
+                            YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                                ?.items
+                                ?.filterIsInstance<SongItem>()
+                                .orEmpty()
+                        }.getOrDefault(emptyList())
+                        if (ytResults.isNotEmpty()) {
+                            ytResults.forEach { onlineSongCache[it.id] = it }
+                            MediaSession.MediaItemsWithStartPosition(
+                                ytResults.map { it.toMediaMetadata().toMediaItem() },
+                                0,
+                                startPositionMs,
+                            )
+                        } else {
+                            defaultResult
+                        }
+                    }
                 }
             }
         }
@@ -798,6 +894,24 @@ constructor(
                     .build(),
             ).build()
 
+    private fun SongItem.toAutoMediaItem(mediaId: String) =
+        MediaItem
+            .Builder()
+            .setMediaId(mediaId)
+            .setMediaMetadata(
+                MediaMetadata
+                    .Builder()
+                    .setTitle(title)
+                    .setSubtitle(artists.joinToString { it.name })
+                    .setArtist(artists.joinToString { it.name })
+                    .setArtworkUri(thumbnail.toUri())
+                    .setIsPlayable(true)
+                    .setIsBrowsable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                    .setExtras(playableExtras())
+                    .build(),
+            ).build()
+
     companion object {
         private const val EXTRA_CONTENT_STYLE_SUPPORTED = "android.media.browse.CONTENT_STYLE_SUPPORTED"
         private const val EXTRA_CONTENT_STYLE_BROWSABLE_HINT =
@@ -809,5 +923,6 @@ constructor(
         private const val CONTENT_STYLE_GRID_ITEM = 2
 
         private const val HISTORY = "history"
+        private const val YT_SONG = "yt_song"
     }
 }

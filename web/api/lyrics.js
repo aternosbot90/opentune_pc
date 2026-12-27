@@ -418,9 +418,42 @@ async function tryYouTubeMusic(videoId) {
   return null;
 }
 
+async function tryLyricsPlus(title, artist, duration) {
+  try {
+    const params = new URLSearchParams({ title: title || '', artist: artist || '' });
+    if (duration > 0) params.set('duration', String(Math.round(duration)));
+    const r = await fetch(`https://lyricsplus.prjktla.my.id/v2/lyrics/get?${params.toString()}`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const rawLines = Array.isArray(d?.lyrics) ? d.lyrics : [];
+    if (!rawLines.length) return null;
+    const lines = rawLines
+      .map((l) => ({
+        time: Math.max(0, Number(l.time || 0)) / 1000,
+        text: String(l.text || '').trim(),
+      }))
+      .filter((l) => l.text);
+    if (!lines.length) return null;
+    const syncedLyrics = lines
+      .map((l) => {
+        const m = Math.floor(l.time / 60).toString().padStart(2, '0');
+        const s = (l.time % 60).toFixed(2).padStart(5, '0');
+        return `[${m}:${s}] ${l.text}`;
+      })
+      .join('\n');
+    const plainLyrics = lines.map((l) => l.text).join('\n');
+    return { provider: 'LyricsPlus', syncedLyrics, plainLyrics, lines };
+  } catch {
+    return null;
+  }
+}
+
   const runners = {
     ytmusic: () => tryYouTubeMusic(videoId),
     betterlyrics: () => tryBetterLyrics(title, artist),
+    lyricsplus: () => tryLyricsPlus(title, artist, duration),
     lrclib: () => tryLrcLib(title, artist, duration),
     netease: () => tryNetEase(title, artist),
     kugou: () => tryKuGou(title, artist, duration),
@@ -428,9 +461,10 @@ async function tryYouTubeMusic(videoId) {
   };
 
   if (allMode) {
-    const [ytm, better, lrcGet, lrcList, netease, kugou, ovh] = await Promise.allSettled([
+    const [ytm, better, lplus, lrcGet, lrcList, netease, kugou, ovh] = await Promise.allSettled([
       tryYouTubeMusic(videoId),
       tryBetterLyrics(title, artist),
+      tryLyricsPlus(title, artist, duration),
       tryLrcLib(title, artist, duration),
       tryLrcLibSearchAll(title, artist),
       tryNetEase(title, artist),
@@ -438,7 +472,7 @@ async function tryYouTubeMusic(videoId) {
       tryLyricsOvh(title, artist),
     ]);
     const rawList = [];
-    for (const s of [ytm, better, lrcGet]) {
+    for (const s of [ytm, better, lplus, lrcGet]) {
       if (s.status === 'fulfilled' && s.value) {
         rawList.push({ title, artist, duration, ...s.value });
       }
@@ -474,7 +508,7 @@ async function tryYouTubeMusic(videoId) {
   }
 
   // Parallel race: prefer synced results in priority order
-  const priority = ['ytmusic', 'betterlyrics', 'lrclib', 'netease', 'kugou', 'lyricsovh'];
+  const priority = ['ytmusic', 'betterlyrics', 'lyricsplus', 'lrclib', 'netease', 'kugou', 'lyricsovh'];
   const settled = await Promise.allSettled(priority.map((k) => runners[k]()));
   const results = settled.map((s) => (s.status === 'fulfilled' ? s.value : null)).filter(Boolean);
   const synced = results.find((r) => r.lines && r.lines.length > 0);

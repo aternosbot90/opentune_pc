@@ -306,7 +306,10 @@ fun AccountSettings(
 
                     UpdateAvailableItem(
                         latestVersion = latestVersionName,
-                        onClick = { uriHandler.openUri(Updater.getLatestDownloadUrl()) }
+                        onClick = {
+                            onClose()
+                            navController.navigate("settings/update")
+                        }
                     )
                 }
             }

@@ -1,26 +1,27 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import AiBotIcon from './components/AiBotIcon';
 import TopBar from './components/TopBar';
 import BottomNav from './components/BottomNav';
 import MiniPlayer from './components/MiniPlayer';
-import FullPlayer from './components/FullPlayer';
-import SettingsModal from './components/SettingsModal';
-import LoginModal from './components/LoginModal';
-import CreatePlaylistModal from './components/CreatePlaylistModal';
-import VoiceOverlay from './components/VoiceOverlay';
 import DownloadQueuePill from './components/DownloadQueuePill';
 import TrackContextMenu from './components/TrackContextMenu';
 import HomeView from './views/HomeView';
-import SearchView from './views/SearchView';
-import LibraryView from './views/LibraryView';
-import VideoView from './views/VideoView';
-import AiView from './views/AiView';
-import HistoryView from './views/HistoryView';
-import StatsView from './views/StatsView';
-import ArtistView from './views/ArtistView';
-import BrowseView from './views/BrowseView';
+
+const FullPlayer = lazy(() => import('./components/FullPlayer'));
+const SettingsModal = lazy(() => import('./components/SettingsModal'));
+const LoginModal = lazy(() => import('./components/LoginModal'));
+const CreatePlaylistModal = lazy(() => import('./components/CreatePlaylistModal'));
+const VoiceOverlay = lazy(() => import('./components/VoiceOverlay'));
+const SearchView = lazy(() => import('./views/SearchView'));
+const LibraryView = lazy(() => import('./views/LibraryView'));
+const VideoView = lazy(() => import('./views/VideoView'));
+const AiView = lazy(() => import('./views/AiView'));
+const HistoryView = lazy(() => import('./views/HistoryView'));
+const StatsView = lazy(() => import('./views/StatsView'));
+const ArtistView = lazy(() => import('./views/ArtistView'));
+const BrowseView = lazy(() => import('./views/BrowseView'));
 
 const VIEWS = {
   home: HomeView,
@@ -85,7 +86,9 @@ function AppShell() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             >
-              <ActiveComponent />
+              <Suspense fallback={<div className="muted small" style={{ padding: '24px 8px' }}>Loading...</div>}>
+                <ActiveComponent />
+              </Suspense>
             </motion.div>
           </main>
           <div className="custom-scroll-track" aria-hidden="true">
@@ -121,11 +124,13 @@ function AppShell() {
         <BottomNav />
       </div>
 
-      <FullPlayer />
-      <SettingsModal />
-      <LoginModal />
-      <CreatePlaylistModal />
-      <VoiceOverlay />
+      <Suspense fallback={null}>
+        <FullPlayer />
+        <SettingsModal />
+        <LoginModal />
+        <CreatePlaylistModal />
+        <VoiceOverlay />
+      </Suspense>
       <DownloadQueuePill />
       <TrackContextMenu />
 

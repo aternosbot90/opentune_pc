@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.datastore.preferences.core.edit
 import com.arturo254.opentune.BuildConfig
@@ -463,16 +464,20 @@ object Updater {
             val assets = JSONObject(response).optJSONArray("assets")
                 ?: return@runCatching fallback
 
+            var fallbackApkUrl: String? = null
             for (i in 0 until assets.length()) {
                 val asset = assets.getJSONObject(i)
-                if (asset.optString("name").equals(APK_ASSET_NAME, ignoreCase = true)) {
-                    return@runCatching asset.optString("browser_download_url")
-                        .takeIf { it.isNotBlank() }
-                        ?: fallback
+                val name = asset.optString("name")
+                val url = asset.optString("browser_download_url").takeIf { it.isNotBlank() } ?: continue
+                if (name.equals(APK_ASSET_NAME, ignoreCase = true)) {
+                    return@runCatching url
+                }
+                if (fallbackApkUrl == null && name.endsWith(".apk", ignoreCase = true)) {
+                    fallbackApkUrl = url
                 }
             }
 
-            fallback
+            fallbackApkUrl ?: fallback
         }.getOrDefault(fallback)
     }
 
@@ -503,6 +508,19 @@ object Updater {
     }.flowOn(Dispatchers.IO)
 
     fun installApk(context: Context, apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(settingsIntent)
+            return
+        }
+
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.FileProvider",

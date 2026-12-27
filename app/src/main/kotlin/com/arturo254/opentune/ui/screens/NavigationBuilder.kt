@@ -134,6 +134,9 @@ fun NavGraphBuilder.navigationBuilder(
     composable(MusicVideoRoute) {
         MusicVideoScreen(navController)
     }
+    composable(CarModeRoute) {
+        CarModeScreen(navController)
+    }
     composable(Screens.MoodAndGenres.route) {
         MoodAndGenresScreen(navController)
     }

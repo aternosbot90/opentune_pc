@@ -208,6 +208,48 @@ fun OpenTuneTheme(
                     surfaceContainerHigh = Color(0xFF26232B),
                 )
             } else baseColorScheme
+            UiDesignStyle.BITCHORD -> if (darkTheme) {
+                baseColorScheme.copy(
+                    primary = Color(0xFFFA2D48),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFF331118),
+                    onPrimaryContainer = Color(0xFFFFD9DF),
+                    secondary = Color(0xFFFA586A),
+                    background = Color(0xFF000000),
+                    onBackground = Color.White,
+                    surface = Color(0xFF0D0D0F),
+                    onSurface = Color.White,
+                    surfaceVariant = Color(0xFF1C1C1E),
+                    onSurfaceVariant = Color(0xFF8E8E93),
+                    surfaceContainerLowest = Color(0xFF000000),
+                    surfaceContainerLow = Color(0xFF0D0D0F),
+                    surfaceContainer = Color(0xFF141416),
+                    surfaceContainerHigh = Color(0xFF1C1C1E),
+                    surfaceContainerHighest = Color(0xFF2C2C2E),
+                    outline = Color(0xFF2C2C2E),
+                    outlineVariant = Color(0x33FFFFFF),
+                )
+            } else {
+                baseColorScheme.copy(
+                    primary = Color(0xFFD60017),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFFFDADF),
+                    onPrimaryContainer = Color(0xFF410006),
+                    background = Color(0xFFFFFFFF),
+                    onBackground = Color.Black,
+                    surface = Color(0xFFF7F7F9),
+                    onSurface = Color.Black,
+                    surfaceVariant = Color(0xFFF2F2F7),
+                    onSurfaceVariant = Color(0xFF6E6E73),
+                    surfaceContainerLowest = Color(0xFFFFFFFF),
+                    surfaceContainerLow = Color(0xFFF7F7F9),
+                    surfaceContainer = Color(0xFFF2F2F7),
+                    surfaceContainerHigh = Color(0xFFE5E5EA),
+                    surfaceContainerHighest = Color(0xFFD1D1D6),
+                    outline = Color(0xFFE5E5EA),
+                    outlineVariant = Color(0x1F000000),
+                )
+            }
             else -> baseColorScheme
         }
     }
@@ -220,7 +262,7 @@ fun OpenTuneTheme(
 
     val frostedGlassTokens = remember(enableFrostedGlass, uiDesignStyle, disableBlur, animatedColorScheme) {
         resolveFrostedGlassTokens(
-            isEnabled = enableFrostedGlass || uiDesignStyle == UiDesignStyle.LIQUID_GLASS,
+            isEnabled = enableFrostedGlass || uiDesignStyle == UiDesignStyle.LIQUID_GLASS || uiDesignStyle == UiDesignStyle.BITCHORD,
             disableBlur = disableBlur,
             fallbackColor = animatedColorScheme.surfaceContainer,
         )
@@ -234,6 +276,13 @@ fun OpenTuneTheme(
                 medium = RoundedCornerShape(8.dp),
                 large = RoundedCornerShape(10.dp),
                 extraLarge = RoundedCornerShape(12.dp),
+            )
+            UiDesignStyle.BITCHORD -> Shapes(
+                extraSmall = RoundedCornerShape(5.dp),
+                small = RoundedCornerShape(7.dp),
+                medium = RoundedCornerShape(10.dp),
+                large = RoundedCornerShape(14.dp),
+                extraLarge = RoundedCornerShape(20.dp),
             )
             UiDesignStyle.IMPECCABLE, UiDesignStyle.LIQUID_GLASS -> Shapes(
                 extraSmall = RoundedCornerShape(10.dp),

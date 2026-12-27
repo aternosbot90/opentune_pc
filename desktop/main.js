@@ -2,7 +2,9 @@ const dns = require('dns');
 if (typeof dns.setDefaultResultOrder === 'function') {
   dns.setDefaultResultOrder('ipv4first');
 }
-const { app, BrowserWindow, ipcMain, session, shell, dialog, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, dialog, screen, Tray, Menu, nativeImage } = require('electron');
+let appTray = null;
+let isQuitting = false;
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -210,6 +212,13 @@ function createMainWindow() {
       mainWindow.webContents.send('window-maximized-state', false);
     }
   });
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     console.error('Renderer gone:', details.reason);
     if (details.reason !== 'clean-exit' && mainWindow && !mainWindow.isDestroyed()) {
@@ -3105,6 +3114,31 @@ app.whenReady().then(() => {
 
   createMainWindow();
 
+  // System Tray so music keeps playing in background even when window is closed (BitChord-PC style)
+  try {
+    const iconPath = path.join(__dirname, 'assets', 'icon.png');
+    const trayImg = fs.existsSync(iconPath)
+      ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
+      : nativeImage.createEmpty();
+    appTray = new Tray(trayImg);
+    appTray.setToolTip('OpenTune — Playing in Background');
+    const restoreWin = () => {
+      if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    };
+    appTray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Show OpenTune', click: restoreWin },
+      { type: 'separator' },
+      { label: 'Quit OpenTune', click: () => { isQuitting = true; app.quit(); } },
+    ]));
+    appTray.on('click', restoreWin);
+    appTray.on('double-click', restoreWin);
+  } catch (e) {
+    console.warn('Tray init notice:', e.message);
+  }
+
   // Background auto-check for updates on startup (packaged builds only)
   setTimeout(() => {
     const updater = initAutoUpdater();
@@ -3114,10 +3148,19 @@ app.whenReady().then(() => {
   }, 6000);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+    if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
+    else {
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
 });
 
+app.on('before-quit', () => {
+  isQuitting = true;
+});
+
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // Keep alive in system tray when closed unless explicitly quitting
+  if (isQuitting && process.platform !== 'darwin') app.quit();
 });

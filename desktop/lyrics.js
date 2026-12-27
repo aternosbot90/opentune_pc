@@ -760,10 +760,46 @@ async function getLyrics(trackName, artistName, durationSec, videoId = '') {
     console.warn('LRCLIB lyrics fetch warning:', err.message);
   }
 
-  // 2. Fallback across BetterLyrics (Apple TTML), KuGou, NetEase, YouTube Music (Synced), and Lyrics.ovh
+  // 2. Fallback across BetterLyrics (Apple TTML), LyricsPlus, KuGou, NetEase, YouTube Music (Synced), and Lyrics.ovh
   try {
+    const fetchLyricsPlus = async () => {
+      try {
+        const params = new URLSearchParams({ title: cleanTrack || '', artist: cleanArtist || '' });
+        if (durationSec > 0) params.set('duration', String(Math.round(durationSec)));
+        const res = await fetch(`https://lyricsplus.prjktla.my.id/v2/lyrics/get?${params.toString()}`, {
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) return [];
+        const d = await res.json();
+        const raw = Array.isArray(d?.lyrics) ? d.lyrics : [];
+        if (!raw.length) return [];
+        const syncedLyrics = raw
+          .map((l) => {
+            const sec = Math.max(0, Number(l.time || 0)) / 1000;
+            const txt = String(l.text || '').trim();
+            if (!txt) return '';
+            const m = Math.floor(sec / 60).toString().padStart(2, '0');
+            const s = (sec % 60).toFixed(2).padStart(5, '0');
+            return `[${m}:${s}] ${txt}`;
+          })
+          .filter(Boolean)
+          .join('\n');
+        if (!syncedLyrics) return [];
+        return [{
+          id: `lyricsplus:${cleanTrack}`,
+          provider: 'LyricsPlus',
+          hasSynced: true,
+          syncedLyrics,
+          plainLyrics: stripLrcTimestamps(syncedLyrics),
+        }];
+      } catch {
+        return [];
+      }
+    };
+
     const providerSettled = await Promise.allSettled([
       fetchBetterLyrics(cleanTrack, cleanArtist),
+      fetchLyricsPlus(),
       videoId ? fetchYouTubeMusicLyrics(videoId, cleanTrack, cleanArtist) : Promise.resolve([]),
       fetchKuGouLyrics(`${cleanTrack} ${cleanArtist}`, cleanTrack, cleanArtist),
       fetchNetEaseLyrics(`${cleanTrack} ${cleanArtist}`, cleanTrack, cleanArtist),

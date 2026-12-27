@@ -28,6 +28,7 @@ body[data-theme="crimson"] { --accent: #ed5564; --accent-2: #f97316; --accent-so
 body[data-theme="lavender"] { --accent: #c084fc; --accent-2: #f472b6; --accent-soft: rgba(192, 132, 252, 0.24); --accent-text: #f3e8ff; --bg: #0e0914; --surface: rgba(26, 18, 36, 0.76); --surface-strong: rgba(20, 14, 28, 0.95); --card-bg: rgba(24, 16, 32, 0.88); }
 body[data-theme="amber"] { --accent: #f59e0b; --accent-2: #fbbf24; --accent-soft: rgba(245, 158, 11, 0.24); --accent-text: #fef3c7; --bg: #110b06; --surface: rgba(32, 22, 12, 0.76); --surface-strong: rgba(24, 16, 10, 0.95); --card-bg: rgba(28, 20, 12, 0.88); }
 body[data-theme="emerald"] { --accent: #10b981; --accent-2: #34d399; --accent-soft: rgba(16, 185, 129, 0.24); --accent-text: #d1fae5; --bg: #06110d; --surface: rgba(12, 28, 22, 0.76); --surface-strong: rgba(9, 22, 17, 0.95); --card-bg: rgba(12, 26, 20, 0.88); }
+body[data-theme="bitchord"] { --accent: #fa233b; --accent-2: #fa586a; --accent-soft: rgba(250, 35, 59, 0.22); --accent-text: #ffd6dc; --bg: #1f1f1f; --surface: rgba(38, 38, 40, 0.72); --surface-strong: rgba(28, 28, 30, 0.96); --card-bg: rgba(43, 43, 43, 0.88); }
 
 body.no-glass { --blur-amt: 0px; }
 body.no-glass .glass-card,
@@ -1379,6 +1380,86 @@ body[data-ui-theme="impeccable"] .modal-sheet {
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
 
+/* BitChord-PC Apple Music Glass UI Style */
+body[data-ui-theme="bitchord"] {
+  background: #1f1f1f !important;
+  --accent: #fa233b;
+  --accent-2: #fa586a;
+  --blur-amt: 16px;
+}
+body[data-ui-theme="bitchord"] .glass-card,
+body[data-ui-theme="bitchord"] .mini-player,
+body[data-ui-theme="bitchord"] .bottom-nav,
+body[data-ui-theme="bitchord"] .modal-sheet {
+  background: rgba(38, 38, 40, 0.72) !important;
+  backdrop-filter: saturate(220%) blur(16px) !important;
+  -webkit-backdrop-filter: saturate(220%) blur(16px) !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36) !important;
+}
+body[data-ui-theme="bitchord"] .pick-art-wrap,
+body[data-ui-theme="bitchord"] .hero-slide {
+  border-radius: 10px !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.22) !important;
+}
+body[data-ui-theme="bitchord"] .track-row {
+  border-radius: 6px !important;
+  transition: background-color 0.2s cubic-bezier(0.215, 0.61, 0.355, 1) !important;
+}
+body[data-ui-theme="bitchord"] .track-row:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+body[data-ui-theme="bitchord"] .primary-btn,
+body[data-ui-theme="bitchord"] .pill-btn {
+  border-radius: 1000px !important;
+}
+
+/* BitChord-PC Animated Icons across all interactive controls */
+@keyframes bcIconPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+@keyframes bcSpinSoft {
+  from { transform: rotate(-180deg) scale(0.9); }
+  to { transform: rotate(0deg) scale(1); }
+}
+.ctrl-btn svg,
+.play-fab svg,
+.mini-ctrl-btn svg,
+.nav-btn svg,
+.v4-action-tile svg,
+.icon-btn svg,
+.fab-ai svg {
+  transition: transform 0.24s cubic-bezier(0.215, 0.61, 0.355, 1), opacity 0.2s ease;
+  will-change: transform;
+}
+.ctrl-btn:hover svg,
+.play-fab:hover svg,
+.mini-ctrl-btn:hover svg,
+.nav-btn:hover svg,
+.v4-action-tile:hover svg,
+.icon-btn:hover svg,
+.fab-ai:hover svg {
+  transform: scale(1.14);
+}
+.ctrl-btn:active svg,
+.play-fab:active svg,
+.mini-ctrl-btn:active svg,
+.nav-btn:active svg,
+.v4-action-tile:active svg,
+.icon-btn:active svg,
+.fab-ai:active svg {
+  transform: scale(0.86);
+}
+.nav-btn.active svg,
+.v4-action-tile.liked svg {
+  animation: bcIconPop 0.34s cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+.ctrl-btn.active svg {
+  animation: bcSpinSoft 0.42s cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
 /* Prevent native mobile text/image callout glitch on long-press */
 .track-row,
 .pick-card,
@@ -1435,6 +1516,16 @@ html, body, #root, .app-shell {
   .mini-art-ring { width: 38px; height: 38px; }
   .mini-ctrl-btn { width: 30px; height: 30px; }
   .mini-cookie-play { width: 38px; height: 38px; border-radius: 14px; }
+
+  /* Small iPhone screens: prevent player buttons from cropping */
+  .controls-row { gap: 6px; }
+  .ctrl-btn.small-sq { width: 34px; height: 34px; border-radius: 10px; }
+  .ctrl-btn.large-sq { width: 40px; height: 40px; border-radius: 12px; }
+  .play-fab { width: 54px; height: 54px; border-radius: 18px; }
+  .player-action-pills { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .player-chip { padding: 7px 5px; font-size: 0.71rem; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .player-bottom-bar { gap: 6px; }
+  .player-bar-btn { padding: 9px 10px; font-size: 0.78rem; gap: 5px; min-width: 0; white-space: nowrap; }
 
   .hero-slide { flex: 0 0 74%; max-width: 220px; height: 220px; }
   .pick-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }

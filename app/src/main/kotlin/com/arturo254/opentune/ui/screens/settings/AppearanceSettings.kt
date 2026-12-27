@@ -461,6 +461,7 @@ fun AppearanceSettings(
                     UiDesignStyle.HAIRLINE -> "Hairline Minimal (1px Crisp)"
                     UiDesignStyle.SPECTRAL -> "Spectral Glow (Perceptual Aura)"
                     UiDesignStyle.IMPECCABLE -> "Impeccable Editorial"
+                    UiDesignStyle.BITCHORD -> "BitChord (Apple Music)"
                 }
             },
         )

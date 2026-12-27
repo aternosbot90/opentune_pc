@@ -70,6 +70,7 @@ export const HOME_CHIPS = [
 
 export const THEMES = [
   { id: 'rustle', label: 'Rustle (Default)' },
+  { id: 'bitchord', label: 'BitChord (Apple Music)' },
   { id: 'monet', label: 'Monet (Dynamic Song Theme)' },
   { id: 'ocean', label: 'Ocean Blue' },
   { id: 'spotify', label: 'Spotify Green' },
@@ -92,6 +93,7 @@ export const PLAYER_STYLES = [
 
 export const UI_THEME_STYLES = [
   { id: 'default', name: 'Default', desc: 'OpenTune Expressive' },
+  { id: 'bitchord', name: 'BitChord', desc: 'Apple Music Glass' },
   { id: 'liquid-glass', name: 'Liquid Glass', desc: 'Refractive Blur' },
   { id: 'hairline', name: 'Hairline', desc: '1px Crisp Minimal' },
   { id: 'spectral', name: 'Spectral Glow', desc: 'Perceptual Aura' },

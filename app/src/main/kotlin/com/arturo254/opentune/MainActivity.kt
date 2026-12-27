@@ -558,6 +558,7 @@ class MainActivity : ComponentActivity() {
             val menuState = remember { MenuState() }
             val uriHandler = LocalUriHandler.current
             val releaseNotesState = remember { mutableStateOf<String?>(null) }
+            var latestUpdateInfo by remember { mutableStateOf<com.arturo254.opentune.utils.UpdateInfo?>(null) }
             val updateScope = rememberCoroutineScope()
             var isDownloadingUpdate by remember { mutableStateOf(false) }
             var updateDownloadProgress by remember { mutableFloatStateOf(0f) }
@@ -633,8 +634,9 @@ class MainActivity : ComponentActivity() {
                             updateScope.launch {
                                 isDownloadingUpdate = true
                                 val destination = java.io.File(cacheDir, "update.apk")
+                                val downloadUrl = latestUpdateInfo?.downloadUrl ?: Updater.getLatestDownloadUrl()
                                 try {
-                                    Updater.downloadApk(Updater.getLatestDownloadUrl(), destination).collectLatest { progress ->
+                                    Updater.downloadApk(downloadUrl, destination).collectLatest { progress ->
                                         updateDownloadProgress = progress
                                     }
                                     isDownloadingUpdate = false
@@ -642,7 +644,7 @@ class MainActivity : ComponentActivity() {
                                 } catch (_: Exception) {
                                     isDownloadingUpdate = false
                                     try {
-                                        uriHandler.openUri(Updater.getLatestDownloadUrl())
+                                        uriHandler.openUri(downloadUrl)
                                     } catch (_: Exception) {}
                                 }
                             }
@@ -651,6 +653,18 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Text(text = stringResource(R.string.update_text))
                     }
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                val info = withContext(Dispatchers.IO) {
+                    Updater.checkForUpdate(BuildConfig.VERSION_NAME, forceRefresh = true).getOrNull()
+                }
+                if (info != null) {
+                    latestVersionName = info.versionName
+                    latestUpdateInfo = info
+                    releaseNotesState.value = info.releaseNotes
+                    bottomSheetPageState.show(updateSheetContent)
                 }
             }
 
@@ -814,6 +828,7 @@ class MainActivity : ComponentActivity() {
                     val currentRoute = navBackStackEntry?.destination?.route
                     val isYearInMusicScreen = currentRoute == "year_in_music"
                     val isAlwaysOnDisplayScreen = currentRoute == "always_on_display"
+                    val isCarModeScreen = currentRoute == com.arturo254.opentune.ui.screens.CarModeRoute
 
 
                     val haptic = LocalHapticFeedback.current
@@ -1471,6 +1486,17 @@ class MainActivity : ComponentActivity() {
 
                                                     IconButton(
                                                         modifier = Modifier.size(40.dp),
+                                                        onClick = { navController.navigate(com.arturo254.opentune.ui.screens.CarModeRoute) }
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.directions_car),
+                                                            contentDescription = "Car Auto Mode",
+                                                            modifier = Modifier.size(22.dp)
+                                                        )
+                                                    }
+
+                                                    IconButton(
+                                                        modifier = Modifier.size(40.dp),
                                                         onClick = { navController.navigate("history") }
                                                     ) {
                                                         Icon(
@@ -1730,15 +1756,16 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 bottomBar = {
-                                    Box {
-                                        BottomSheetPlayer(
-                                            state = playerBottomSheetState,
-                                            navController = navController,
-                                            pureBlack = pureBlack,
-                                            lyricsSyncOffset = lyricsSyncOffset,
-                                        )
+                                    if (!isCarModeScreen) {
+                                        Box {
+                                            BottomSheetPlayer(
+                                                state = playerBottomSheetState,
+                                                navController = navController,
+                                                pureBlack = pureBlack,
+                                                lyricsSyncOffset = lyricsSyncOffset,
+                                            )
 
-                                        if(useRail) return@Box
+                                            if(useRail) return@Box
 
                                         val navSlideDistance =
                                             bottomInset + floatingBarsBottomPadding + navVisibleHeight
@@ -1876,6 +1903,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 },
                                             )
+                                        }
                                         }
                                     }
                                 },

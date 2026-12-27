@@ -5843,6 +5843,114 @@ body[data-ui-theme="ios-glass"] .btn-primary {
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
 }
 
+/* BitChord-PC Theme (Apple Music Glass & Tokens) */
+body[data-ui-theme="bitchord"] {
+  --accent: #fa233b;
+  --accent-hover: #ff5f7a;
+  --accent-container: rgba(250, 35, 59, 0.16);
+  --md-sys-color-primary: #fa586a;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-surface: #1f1f1f;
+  --md-sys-color-surface-container-lowest: #161618;
+  --md-sys-color-surface-container-low: #1c1c1e;
+  --md-sys-color-surface-container: #262628;
+  --md-sys-color-surface-container-high: #2c2c2e;
+  --md-sys-color-surface-container-highest: #3a3a3c;
+  --md-sys-color-outline-variant: rgba(255, 255, 255, 0.12);
+  --bg-main: #1f1f1f;
+  --bg-sidebar: rgba(28, 28, 30, 0.84);
+  --bg-player: rgba(38, 38, 40, 0.72);
+  --bg-card: rgba(255, 255, 255, 0.05);
+  --frosted-blur: saturate(220%) blur(16px);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  background: #1f1f1f !important;
+}
+body[data-ui-theme="bitchord"] .track-card,
+body[data-ui-theme="bitchord"] .album-card,
+body[data-ui-theme="bitchord"] .settings-card,
+body[data-ui-theme="bitchord"] .bento-card {
+  border-radius: 10px;
+  background: rgba(38, 38, 40, 0.65);
+  border: 0.5px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: saturate(220%) blur(16px);
+  -webkit-backdrop-filter: saturate(220%) blur(16px);
+}
+body[data-ui-theme="bitchord"] .track-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+}
+body[data-ui-theme="bitchord"] .btn-primary {
+  border-radius: 1000px;
+  background: #fa233b;
+  color: #ffffff;
+}
+body.light-theme[data-ui-theme="bitchord"] {
+  --accent: #d60017;
+  --accent-hover: #a20000;
+  --md-sys-color-primary: #d60017;
+  --md-sys-color-surface: #ffffff;
+  --md-sys-color-surface-container-low: #f7f7f9;
+  --md-sys-color-surface-container: #f2f2f7;
+  --md-sys-color-surface-container-high: #e5e5ea;
+  --bg-main: #ffffff;
+  --bg-sidebar: rgba(245, 245, 247, 0.78);
+  --bg-player: rgba(255, 255, 255, 0.84);
+  --bg-card: rgba(0, 0, 0, 0.04);
+  background: #ffffff !important;
+}
+body.light-theme[data-ui-theme="bitchord"] .track-card,
+body.light-theme[data-ui-theme="bitchord"] .album-card,
+body.light-theme[data-ui-theme="bitchord"] .settings-card,
+body.light-theme[data-ui-theme="bitchord"] .bento-card {
+  border-radius: 10px;
+  background: rgba(245, 245, 247, 0.78);
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+}
+
+/* BitChord-PC Animated Icons across all interactive controls */
+@keyframes bitchordIconPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+@keyframes bitchordSpinOnce {
+  from { transform: rotate(-180deg) scale(0.9); }
+  to { transform: rotate(0deg) scale(1); }
+}
+m3e-icon,
+.nav-item svg,
+.control-btn svg,
+.topbar-btn svg,
+.icon-btn svg,
+.play-btn svg {
+  transition: transform 0.24s cubic-bezier(0.215, 0.61, 0.355, 1), opacity 0.2s ease, filter 0.2s ease;
+  will-change: transform;
+}
+.nav-item:hover svg,
+.control-btn:hover svg,
+.topbar-btn:hover svg,
+.icon-btn:hover svg,
+.play-btn:hover svg,
+.player-bar m3e-icon-button:hover m3e-icon {
+  transform: scale(1.14);
+}
+.nav-item:active svg,
+.control-btn:active svg,
+.topbar-btn:active svg,
+.icon-btn:active svg,
+.play-btn:active svg,
+.player-bar m3e-icon-button:active m3e-icon {
+  transform: scale(0.86);
+}
+.nav-item.active svg {
+  animation: bitchordIconPop 0.34s cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+.control-btn.active svg {
+  animation: bitchordSpinOnce 0.4s cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
 /* Light iOS Style Glass */
 body.light-theme[data-ui-theme="ios-glass"] {
   --bg-sidebar: rgba(248, 250, 254, 0.78);

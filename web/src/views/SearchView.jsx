@@ -21,6 +21,7 @@ export default function SearchView() {
   const {
     currentTrack,
     playTrack,
+    playWithTasteRadio,
     openVideo,
     openArtist,
     openBrowseItem,
@@ -421,7 +422,7 @@ export default function SearchView() {
                 if (isArtist) return openArtist(t.title, t.browseId || t.id);
                 if (isCollection) return openBrowseItem(t);
                 if (kind === 'video') return openVideo(t.id);
-                return playTrack(t, playableTracks.length ? playableTracks : [t], playIdx);
+                return playWithTasteRadio(t);
               }}
             >
               <ArtImage

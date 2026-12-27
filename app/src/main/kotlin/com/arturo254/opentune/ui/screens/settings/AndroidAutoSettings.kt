@@ -150,6 +150,26 @@ fun AndroidAutoSettings(
                 itemLimit = itemLimit,
             )
 
+            androidx.compose.material3.Button(
+                onClick = { navController.navigate(com.arturo254.opentune.ui.screens.CarModeRoute) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.directions_car),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Launch Car Auto Screen",
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
             SettingsSectionHeader(
                 title = stringResource(R.string.android_auto_library),
                 description = stringResource(R.string.android_auto_show_youtube_playlists_desc),

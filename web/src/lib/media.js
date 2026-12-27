@@ -254,7 +254,7 @@ export async function resolveSaavnStream(title, artist, quality = 'auto') {
   if (!q) return '';
   try {
     const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=5`, {
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(4500),
     });
     if (!r.ok) return '';
     const d = await r.json();
@@ -291,7 +291,7 @@ const streamUrlCache = (() => {
 const inflightStreamMap = new Map();
 
 function saveStreamUrlCache(key, url) {
-  const entry = { url, expireAt: Date.now() + 15 * 60 * 1000 };
+  const entry = { url, expireAt: Date.now() + 25 * 60 * 1000 };
   streamUrlCache.set(key, entry);
   try {
     const obj = {};
@@ -342,7 +342,7 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
     const fastUrl = await raceFirstString([
       fetch(
         `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${encodeURIComponent(quality)}`,
-        { signal: AbortSignal.timeout(6500) }
+        { signal: AbortSignal.timeout(5000) }
       )
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => (d?.ok && d.url ? d.url : ''))
@@ -367,6 +367,52 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
 export function prefetchAudioStream(track, quality = 'auto') {
   if (!track?.id || String(track.id).startsWith('itunes_')) return;
   getAudioStreamUrl(track, quality).catch(() => {});
+}
+
+function normalizeBaseTitle(title) {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/\s*[\(\[][^\)\]]*[\)\]]\s*/g, ' ')
+    .replace(/\b(feat\.?|ft\.?|official|video|audio|lyrics|slowed|reverb|lofi|remix|cover|unplugged|live)\b/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export async function getTasteRadioTracks(seedTrack, opts = {}) {
+  if (!seedTrack?.title) return [];
+  const baseTitle = normalizeBaseTitle(seedTrack.title);
+  const artist = String(seedTrack.artist || '').split(/[,&]/)[0].trim();
+  const queries = [];
+  if (artist && artist.toLowerCase() !== 'unknown' && artist.toLowerCase() !== 'youtube') {
+    queries.push(`${artist} top songs`);
+    queries.push(`songs like ${artist} ${seedTrack.title}`.slice(0, 60));
+  } else {
+    queries.push(`${seedTrack.title} similar songs mix`);
+  }
+
+  const results = [];
+  const seenIds = new Set([seedTrack.id]);
+  const seenTitles = new Set(baseTitle ? [baseTitle] : []);
+
+  for (const q of queries) {
+    try {
+      const hits = await searchSongs(q, 'song', opts);
+      for (const h of hits) {
+        if (!h?.id || seenIds.has(h.id)) continue;
+        const normT = normalizeBaseTitle(h.title);
+        if (baseTitle && normT && (normT === baseTitle || normT.includes(baseTitle) || baseTitle.includes(normT))) {
+          continue;
+        }
+        if (normT && seenTitles.has(normT)) continue;
+        seenIds.add(h.id);
+        if (normT) seenTitles.add(normT);
+        results.push(h);
+        if (results.length >= 18) return results;
+      }
+    } catch {}
+  }
+  return results;
 }
 
 export async function resolveVideoStreamClient(videoId) {

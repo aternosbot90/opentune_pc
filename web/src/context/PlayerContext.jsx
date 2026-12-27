@@ -13,6 +13,7 @@ import {
   loadYtIframeApi,
   normalizeTrack,
   prefetchAudioStream,
+  getTasteRadioTracks,
   removeOfflineTrack,
   searchSongs,
 } from '../lib/media';
@@ -252,6 +253,7 @@ function loadSavedPlayback() {
   const audioRef = useRef(null);
   const preloadAudioRef = useRef(null);
   const preloadedRef = useRef({ id: '', url: '' });
+  const preloadedBlobRef = useRef({ id: '', blobUrl: '' });
   const ytPlayerRef = useRef(null);
   const ytReadyRef = useRef(false);
   const ytHostRef = useRef(null);
@@ -597,20 +599,21 @@ function loadSavedPlayback() {
     };
   }, []);
 
-  const playTrack = useCallback(async (rawTrack, newQueue = null, idx = 0) => {
+  const playTrack = useCallback(async (rawTrack, newQueue = null, idx = 0, opts = {}) => {
     if (!rawTrack?.id) return;
     const seq = ++playSeqRef.current;
+    const alreadyStartedUrl = opts?.alreadyStartedUrl || '';
 
-    // Immediately stop any previous song so clicking another song never leaves the old one playing
-    try {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.removeAttribute('src');
-        audioRef.current.load();
-      }
-    } catch {}
+    // Pause previous song unless onEnded already started the preloaded next track synchronously
+    if (!alreadyStartedUrl) {
+      try {
+        if (audioRef.current && !audioRef.current.paused) {
+          audioRef.current.pause();
+        }
+      } catch {}
+    }
     try { ytPlayerRef.current?.stopVideo?.(); } catch {}
-    setIsPlaying(false);
+    if (!alreadyStartedUrl) setIsPlaying(false);
 
     let track = normalizeTrack(rawTrack);
     delete track.previewUrl;
@@ -679,11 +682,52 @@ function loadSavedPlayback() {
 
     if ('mediaSession' in navigator) {
       try {
+        const art = track.thumbnail || '/icon.png';
         navigator.mediaSession.metadata = new MediaMetadata({
           title: track.title,
           artist: track.artist || 'OpenTune',
-          artwork: [{ src: track.thumbnail || '/icon.png', sizes: '512x512', type: 'image/png' }],
+          album: track.album || '',
+          artwork: [
+            { src: art, sizes: '96x96', type: 'image/jpeg' },
+            { src: art, sizes: '128x128', type: 'image/jpeg' },
+            { src: art, sizes: '256x256', type: 'image/jpeg' },
+            { src: art, sizes: '512x512', type: 'image/jpeg' },
+          ],
         });
+      } catch {}
+    }
+
+    // 0. If onEnded already started this track synchronously from preloaded cache/URL, just sync state & preload next
+    if (alreadyStartedUrl && audioRef.current) {
+      engineRef.current = 'audio';
+      setIsPlaying(true);
+      const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
+      const curI = Array.isArray(newQueue) ? idx : (typeof idx === 'number' && idx >= 0 ? idx : stateRef.current.queueIndex);
+      if (qList?.[curI + 1]) prefetchAudioStream(qList[curI + 1], stateRef.current.prefs.audioQuality);
+      if (qList?.[curI + 2]) prefetchAudioStream(qList[curI + 2], stateRef.current.prefs.audioQuality);
+      return;
+    }
+
+    // 0b. Instantaneous in-memory preloaded Blob URL (0ms wait)
+    if (preloadedBlobRef.current.id === track.id && preloadedBlobRef.current.blobUrl && audioRef.current) {
+      try {
+        if (offlineBlobUrlRef.current && offlineBlobUrlRef.current !== preloadedBlobRef.current.blobUrl) {
+          URL.revokeObjectURL(offlineBlobUrlRef.current);
+        }
+        offlineBlobUrlRef.current = preloadedBlobRef.current.blobUrl;
+        engineRef.current = 'audio';
+        const el = audioRef.current;
+        el.src = preloadedBlobRef.current.blobUrl;
+        el.playbackRate = stateRef.current.prefs.speed || 1;
+        el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+        await el.play();
+        if (playSeqRef.current !== seq) { el.pause(); return; }
+        setIsPlaying(true);
+        const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
+        const curI = Array.isArray(newQueue) ? idx : (typeof idx === 'number' && idx >= 0 ? idx : stateRef.current.queueIndex);
+        if (qList?.[curI + 1]) prefetchAudioStream(qList[curI + 1], stateRef.current.prefs.audioQuality);
+        if (qList?.[curI + 2]) prefetchAudioStream(qList[curI + 2], stateRef.current.prefs.audioQuality);
+        return;
       } catch {}
     }
 
@@ -813,7 +857,7 @@ function loadSavedPlayback() {
     if (!track?.title) return;
     toast(`Starting radio from ${track.title}...`);
     try {
-      const hits = await searchSongs(`${track.artist || track.title} mix songs`, 'song', {
+      const hits = await getTasteRadioTracks(track, {
         gl: stateRef.current.prefs.contentCountry,
         hl: stateRef.current.prefs.contentLang,
       });
@@ -825,6 +869,26 @@ function loadSavedPlayback() {
       toast('Could not start radio');
     }
   }, [currentTrack, toast]);
+
+  const playWithTasteRadio = useCallback(async (rawTrack) => {
+    if (!rawTrack?.id) return;
+    const norm = normalizeTrack(rawTrack);
+    await playTrack(norm, [norm], 0);
+    getTasteRadioTracks(norm, {
+      gl: stateRef.current.prefs.contentCountry,
+      hl: stateRef.current.prefs.contentLang,
+    }).then((tasteHits) => {
+      if (!tasteHits.length) return;
+      if (stateRef.current.currentTrack?.id !== norm.id) return;
+      const merged = [norm, ...tasteHits.filter((h) => h.id !== norm.id)].slice(0, 20);
+      setQueue(merged);
+      setQueueIndex(0);
+      stateRef.current = { ...stateRef.current, queue: merged, queueIndex: 0 };
+      const q = stateRef.current.prefs.audioQuality;
+      if (merged[1]) prefetchAudioStream(merged[1], q);
+      if (merged[2]) prefetchAudioStream(merged[2], q);
+    }).catch(() => {});
+  }, [playTrack]);
 
   const registerInlineVideo = useCallback((ctrl) => {
     inlineVideoCtrlRef.current = ctrl || null;
@@ -943,9 +1007,9 @@ function loadSavedPlayback() {
     return -1;
   }, [queue.length, queueIndex, repeatMode, isShuffle, nextShuffleIdx]);
 
-  // Pre-buffer the next upcoming track in a hidden <audio preload="auto"> element for seamless transitions
+  // Pre-buffer & cache the next upcoming track in memory/Cache Storage for seamless zero-wait transitions
   useEffect(() => {
-    if (offlineMode || !online) return;
+    if (!online) return;
     if (nextUpIndex < 0 || nextUpIndex >= queue.length) return;
     const nextTrack = queue[nextUpIndex];
     if (!nextTrack?.id || nextTrack.id === currentTrack?.id || String(nextTrack.id).startsWith('itunes_')) return;
@@ -954,6 +1018,23 @@ function loadSavedPlayback() {
     const quality = prefs.audioQuality;
     const timer = setTimeout(async () => {
       try {
+        // 1. If already in offline Cache Storage, load Blob URL into memory immediately
+        const cachedBlobUrl = await getOfflineAudioUrl(nextTrack.id);
+        if (cancelled) {
+          if (cachedBlobUrl) URL.revokeObjectURL(cachedBlobUrl);
+          return;
+        }
+        if (cachedBlobUrl) {
+          if (preloadedBlobRef.current.blobUrl && preloadedBlobRef.current.blobUrl !== cachedBlobUrl) {
+            URL.revokeObjectURL(preloadedBlobRef.current.blobUrl);
+          }
+          preloadedBlobRef.current = { id: nextTrack.id, blobUrl: cachedBlobUrl };
+          preloadedRef.current = { id: nextTrack.id, url: cachedBlobUrl };
+          return;
+        }
+
+        if (offlineMode) return;
+        // 2. Resolve stream URL and pre-cache audio bytes into Cache Storage + memory Blob
         const url = await getAudioStreamUrl(nextTrack, quality);
         if (cancelled || !url) return;
         preloadedRef.current = { id: nextTrack.id, url };
@@ -962,15 +1043,30 @@ function loadSavedPlayback() {
           pEl.src = url;
           pEl.load();
         }
+        await autoCachePlayedTrack(nextTrack, url);
+        if (cancelled) return;
+        const freshBlobUrl = await getOfflineAudioUrl(nextTrack.id);
+        if (cancelled) {
+          if (freshBlobUrl) URL.revokeObjectURL(freshBlobUrl);
+          return;
+        }
+        if (freshBlobUrl) {
+          if (preloadedBlobRef.current.blobUrl && preloadedBlobRef.current.blobUrl !== freshBlobUrl) {
+            URL.revokeObjectURL(preloadedBlobRef.current.blobUrl);
+          }
+          preloadedBlobRef.current = { id: nextTrack.id, blobUrl: freshBlobUrl };
+        }
       } catch {}
       // Also warm stream URLs for the next 2 tracks after nextUpIndex
-      for (const offset of [1, 2]) {
-        const t = queue[(nextUpIndex + offset) % queue.length];
-        if (t?.id && t.id !== currentTrack?.id && t.id !== nextTrack.id) {
-          prefetchAudioStream(t, quality);
+      if (!offlineMode) {
+        for (const offset of [1, 2]) {
+          const t = queue[(nextUpIndex + offset) % queue.length];
+          if (t?.id && t.id !== currentTrack?.id && t.id !== nextTrack.id) {
+            prefetchAudioStream(t, quality);
+          }
         }
       }
-    }, 250);
+    }, 200);
 
     return () => {
       cancelled = true;
@@ -978,7 +1074,7 @@ function loadSavedPlayback() {
     };
   }, [nextUpIndex, queue, currentTrack?.id, prefs.audioQuality, online, offlineMode]);
 
-  const playNext = useCallback(() => {
+  const playNext = useCallback((opts = {}) => {
     const { queue: q, queueIndex: qi, isShuffle: sh, repeatMode: rm } = stateRef.current;
     if (!q.length) return;
     if (rm === 'one') {
@@ -1005,7 +1101,7 @@ function loadSavedPlayback() {
       if (rm === 'all') nextIdx = 0;
       else return;
     }
-    playTrack(q[nextIdx], null, nextIdx);
+    playTrack(q[nextIdx], null, nextIdx, opts);
   }, [playTrack, seekTo, nextShuffleIdx, pickNextShuffleIdx]);
 
   playNextRef.current = playNext;
@@ -2575,7 +2671,7 @@ function loadSavedPlayback() {
     SPEECH_PACKS, installedSpeechPacks, speechDownload, downloadSpeechPack, deleteSpeechPack,
     prefs, updatePref, detectRegionByIp,
     aiConfig, saveAiConfig,
-    playTrack, startRadio, togglePlayback, playNext, playPrev, pauseAll, registerInlineVideo, syncInlineVideo, resumeAudioAt,
+    playTrack, playWithTasteRadio, startRadio, togglePlayback, playNext, playPrev, pauseAll, registerInlineVideo, syncInlineVideo, resumeAudioAt,
     toggleLike, savePlaylist, createPlaylistModal, openCreatePlaylist, closeCreatePlaylist, createPlaylistWithSync, addTrackToPlaylist, deletePlaylist, clearHistory, clearQueue, moveQueueItem, removeFromQueue,
     trackMenu, openTrackMenu, closeTrackMenu, playNextInQueue, addToQueue,
     openVideo, openArtist, openBrowseItem, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithSpotifyToken, loginWithSpotifyCookie, syncSpotifyLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
@@ -2593,12 +2689,39 @@ function loadSavedPlayback() {
         playsInline
         preload="auto"
         onTimeUpdate={(e) => {
-          if (engineRef.current !== 'audio' || document.hidden || inlineVideoCtrlRef.current) return;
-          setCurrentTime(e.currentTarget.currentTime || 0);
-          if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
+          if (engineRef.current !== 'audio' || inlineVideoCtrlRef.current) return;
+          const curT = e.currentTarget.currentTime || 0;
+          const durT = Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0;
+          if (!document.hidden) {
+            setCurrentTime(curT);
+            if (durT > 0) setDuration(durT);
+          }
+          if (durT > 0 && 'mediaSession' in navigator && typeof navigator.mediaSession.setPositionState === 'function') {
+            const now = Date.now();
+            if (!audioRef.current._lastPosSync || now - audioRef.current._lastPosSync > 2000) {
+              audioRef.current._lastPosSync = now;
+              try {
+                navigator.mediaSession.setPositionState({
+                  duration: durT,
+                  playbackRate: e.currentTarget.playbackRate || 1,
+                  position: Math.min(durT, Math.max(0, curT)),
+                });
+              } catch {}
+            }
+          }
         }}
-        onPlay={() => { if (engineRef.current === 'audio' && !inlineVideoCtrlRef.current) setIsPlaying(true); }}
-        onPause={() => { if (engineRef.current === 'audio') setIsPlaying(false); }}
+        onPlay={() => {
+          if (engineRef.current === 'audio' && !inlineVideoCtrlRef.current) {
+            setIsPlaying(true);
+            try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; } catch {}
+          }
+        }}
+        onPause={() => {
+          if (engineRef.current === 'audio') {
+            setIsPlaying(false);
+            try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; } catch {}
+          }
+        }}
         onEnded={() => {
           if (engineRef.current !== 'audio') return;
           if (stateRef.current.sleepEndAt === -1) {
@@ -2606,7 +2729,38 @@ function loadSavedPlayback() {
             setIsPlaying(false);
             toast('Sleep timer paused playback');
           } else {
-            playNext();
+            // Synchronously kick off preloaded next track (preferring in-memory cached Blob) so auto-next never stalls
+            const { queue: q, queueIndex: qi, isShuffle: sh, repeatMode: rm } = stateRef.current;
+            const candidateIdx = (!sh && rm !== 'one' && qi + 1 < q.length)
+              ? qi + 1
+              : (rm === 'all' && q.length > 0 ? 0 : -1);
+            const nextT = candidateIdx >= 0 ? q[candidateIdx] : null;
+            let startedUrl = '';
+            if (nextT && audioRef.current) {
+              const readyUrl = (preloadedBlobRef.current.id === nextT.id && preloadedBlobRef.current.blobUrl)
+                ? preloadedBlobRef.current.blobUrl
+                : (preloadedRef.current.id === nextT.id && preloadedRef.current.url)
+                  ? preloadedRef.current.url
+                  : '';
+              if (readyUrl) {
+                try {
+                  audioRef.current.src = readyUrl;
+                  audioRef.current.playbackRate = stateRef.current.prefs.speed || 1;
+                  audioRef.current.play().catch(() => {});
+                  startedUrl = readyUrl;
+                } catch {}
+              }
+            }
+            playNext(startedUrl ? { alreadyStartedUrl: startedUrl } : {});
+          }
+        }}
+        onError={() => {
+          if (engineRef.current !== 'audio') return;
+          const cur = stateRef.current.currentTrack;
+          const el = audioRef.current;
+          if (cur?.id && el && !String(el.src || '').includes('proxy=1')) {
+            el.src = `/api/audio?id=${encodeURIComponent(cur.id)}&quality=low&proxy=1`;
+            el.play().catch(() => {});
           }
         }}
       />

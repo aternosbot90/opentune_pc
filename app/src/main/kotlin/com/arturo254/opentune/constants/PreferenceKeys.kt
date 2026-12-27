@@ -453,7 +453,8 @@ enum class UiDesignStyle {
     LIQUID_GLASS,
     HAIRLINE,
     SPECTRAL,
-    IMPECCABLE
+    IMPECCABLE,
+    BITCHORD
 }
 
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
