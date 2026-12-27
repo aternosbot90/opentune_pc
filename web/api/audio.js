@@ -248,41 +248,69 @@ async function resolveFromSaavn(title, artist) {
   if (cleanTitle) queries.push(cleanTitle);
   if (!queries.length) return null;
 
-  const endpoints = [
-    (q) => `https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=6`,
-    (q) => `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(q)}&limit=6`,
-  ];
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
 
   for (const q of queries) {
+    // 1. Primary: direct JioSaavn official API (no third-party mirror rate limits)
     try {
-      const results = await Promise.any(
-        endpoints.map(async (makeUrl) => {
-          const r = await fetch(makeUrl(q), {
-            signal: AbortSignal.timeout(5500),
-          });
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          const data = await r.json();
-          const list = data?.data?.results || data?.results || [];
-          if (!Array.isArray(list) || !list.length) throw new Error('Empty');
-          return list;
-        })
-      );
-      for (const song of results) {
-        const candTitle = song?.name || song?.title || '';
-        const candArtists =
-          song?.artists?.primary?.map((a) => a.name).join(' ') ||
-          song?.primaryArtists ||
-          song?.artist ||
-          '';
-        if (!saavnMatches(title, artist, candTitle, candArtists)) continue;
-        const urls = song?.downloadUrl;
-        if (!Array.isArray(urls) || !urls.length) continue;
-        const best = urls[urls.length - 1]?.url || urls[urls.length - 1]?.link || urls[0]?.url || urls[0]?.link;
-        if (best) return { url: best, mimeType: 'audio/mp4', source: 'saavn' };
+      const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&n=6&q=${encodeURIComponent(q)}`;
+      const r = await fetch(searchUrl, {
+        headers: { 'User-Agent': ua },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (r.ok) {
+        const data = await r.json();
+        const list = Array.isArray(data?.results) ? data.results : [];
+        for (const song of list) {
+          const candTitle = song?.song || song?.title || '';
+          const candArtists =
+            song?.primary_artists ||
+            song?.singers ||
+            song?.more_info?.singers ||
+            song?.subtitle ||
+            '';
+          if (!saavnMatches(title, artist, candTitle, candArtists)) continue;
+          const enc = song?.encrypted_media_url || song?.more_info?.encrypted_media_url;
+          if (!enc) continue;
+          const authRes = await fetch(
+            `https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=${encodeURIComponent(enc)}&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0`,
+            { headers: { 'User-Agent': ua }, signal: AbortSignal.timeout(4000) }
+          );
+          if (!authRes.ok) continue;
+          const authJson = await authRes.json();
+          if (authJson?.auth_url) {
+            const aacUrl = authJson.auth_url
+              .split('?')[0]
+              .replace(/^https?:\/\/[a-z0-9.-]+\.saavncdn\.com/i, 'https://aac.saavncdn.com');
+            return { url: aacUrl, mimeType: 'audio/mp4', source: 'jiosaavn' };
+          }
+        }
       }
-    } catch (_) {
-      // try next query
-    }
+    } catch (_) {}
+
+    // 2. Fallback: saavn.sumit.co if not rate-limited
+    try {
+      const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=6`, {
+        signal: AbortSignal.timeout(4500),
+      });
+      if (r.ok) {
+        const data = await r.json();
+        const list = data?.data?.results || data?.results || [];
+        for (const song of list) {
+          const candTitle = song?.name || song?.title || '';
+          const candArtists =
+            song?.artists?.primary?.map((a) => a.name).join(' ') ||
+            song?.primaryArtists ||
+            song?.artist ||
+            '';
+          if (!saavnMatches(title, artist, candTitle, candArtists)) continue;
+          const urls = song?.downloadUrl;
+          if (!Array.isArray(urls) || !urls.length) continue;
+          const best = urls[urls.length - 1]?.url || urls[urls.length - 1]?.link || urls[0]?.url || urls[0]?.link;
+          if (best) return { url: best, mimeType: 'audio/mp4', source: 'saavn' };
+        }
+      }
+    } catch (_) {}
   }
   return null;
 }
