@@ -143,6 +143,7 @@ function loadSavedPlayback() {
   }, []);
 
   const [trackMenu, setTrackMenu] = useState(null);
+  const [voiceState, setVoiceState] = useState({ open: false, title: 'OpenTune AI • Listening...', text: "Yes? I'm listening..." });
   const uiOpenRef = useRef({
     playerOpen: false,
     settingsOpen: false,
@@ -249,8 +250,6 @@ function loadSavedPlayback() {
   const [homeFeed, setHomeFeed] = useState([]);
   const [homeLoading, setHomeLoading] = useState(false);
   const [homeChip, setHomeChip] = useState(HOME_CHIPS[0].query);
-
-  const [voiceState, setVoiceState] = useState({ open: false, title: 'OpenTune AI • Listening...', text: "Yes? I'm listening..." });
 
   const [prefs, setPrefs] = useState(() => ({
     theme: localStorage.getItem(STORAGE_KEYS.theme) || 'rustle',
