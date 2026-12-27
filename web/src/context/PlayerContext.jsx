@@ -297,6 +297,7 @@ function loadSavedPlayback() {
 
   const audioRef = useRef(null);
   const wantPlayingRef = useRef(false);
+  const bgResumeGuardRef = useRef(false);
   const preloadedRef = useRef({ id: '', url: '' });
   const preloadedBlobRef = useRef({ id: '', blobUrl: '' });
   const infiniteQueueSeedRef = useRef('');
@@ -1373,6 +1374,7 @@ function loadSavedPlayback() {
   useEffect(() => {
     const onVis = () => {
       if (document.hidden) {
+        bgResumeGuardRef.current = false;
         // Ask notification/storage permission quietly once during active playback if not yet decided
         if (stateRef.current.isPlaying && !bgPermAskedRef.current && 'Notification' in window && Notification.permission === 'default') {
           bgPermAskedRef.current = true;
@@ -1398,6 +1400,7 @@ function loadSavedPlayback() {
           audioRef.current.play().catch(() => {});
         }
       } else if (engineRef.current === 'audio' && audioRef.current) {
+        bgResumeGuardRef.current = false;
         setCurrentTime(audioRef.current.currentTime || 0);
         if (Number.isFinite(audioRef.current.duration)) setDuration(audioRef.current.duration);
       }
@@ -2949,13 +2952,16 @@ function loadSavedPlayback() {
         }}
         onPause={() => {
           if (engineRef.current === 'audio') {
-            if (document.hidden && wantPlayingRef.current && !inlineVideoCtrlRef.current) {
-              try { audioRef.current?.play()?.catch(() => {}); } catch {}
-              setTimeout(() => {
-                if (document.hidden && wantPlayingRef.current && audioRef.current?.paused) {
-                  audioRef.current.play().catch(() => {});
-                }
-              }, 80);
+            if (
+              document.hidden &&
+              wantPlayingRef.current &&
+              !bgResumeGuardRef.current &&
+              !inlineVideoCtrlRef.current &&
+              audioRef.current?.currentSrc &&
+              !audioRef.current?.error
+            ) {
+              bgResumeGuardRef.current = true;
+              try { audioRef.current.play().catch(() => {}); } catch {}
               return;
             }
             setIsPlaying(false);
