@@ -231,48 +231,6 @@ export async function searchSongs(query, type = 'song', opts = {}) {
   return res.items;
 }
 
-function saavnMatches(reqTitle, reqArtist, candidateTitle, candidateArtists) {
-  const words = (s) => String(s || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
-  const tReq = words(reqTitle);
-  const tCand = new Set(words(candidateTitle));
-  if (!tReq.length || !tCand.size) return false;
-  const tHits = tReq.filter((w) => tCand.has(w)).length;
-  const minRatio = tReq.length <= 2 ? 1 : 0.75;
-  if (tHits / tReq.length < minRatio) return false;
-
-  const aReq = words(reqArtist);
-  if (aReq.length) {
-    const aCand = new Set(words(candidateArtists));
-    if (!aReq.some((w) => aCand.has(w))) return false;
-  }
-  return true;
-}
-
-export async function resolveSaavnStream(title, artist, quality = 'auto') {
-  const cleanTitle = String(title || '').replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ').trim();
-  const q = `${cleanTitle || title || ''} ${artist || ''}`.trim();
-  if (!q) return '';
-  try {
-    const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=5`, {
-      signal: AbortSignal.timeout(4500),
-    });
-    if (!r.ok) return '';
-    const d = await r.json();
-    const results = Array.isArray(d?.data?.results) ? d.data.results : [];
-    const hit = results.find((item) => {
-      const artists = (item?.artists?.primary || []).map((a) => a.name).join(' ');
-      return saavnMatches(title, artist, item?.name, artists);
-    });
-    if (!hit) return '';
-    const dl = Array.isArray(hit.downloadUrl) ? hit.downloadUrl : [];
-    if (!dl.length) return '';
-    if (quality === 'low') return dl[1]?.url || dl[0]?.url || '';
-    return dl[dl.length - 1]?.url || dl[0]?.url || '';
-  } catch {
-    return '';
-  }
-}
-
 const STREAM_URL_STORAGE_KEY = 'opentune_web_stream_cache_v1';
 const PLAYED_CACHE_IDS_KEY = 'opentune_web_played_cache_ids_v1';
 const MAX_AUTO_CACHED_TRACKS = 60;
@@ -467,7 +425,7 @@ export async function autoCachePlayedTrack(track, streamUrl = '') {
     if (existing) return;
 
     const candidates = [];
-    if (streamUrl && /^https:\/\/[a-z0-9.-]+\.saavncdn\.com\//i.test(streamUrl)) {
+    if (streamUrl && !streamUrl.includes('googlevideo.com')) {
       candidates.push(streamUrl);
     }
 
@@ -708,14 +666,16 @@ async function fetchChunkedProxy(track, quality, onProgress) {
   const meta = await metaRes.json();
   if (!meta?.ok || !meta.url) throw new Error('No stream');
 
-  // First try direct browser fetch (works for Saavn / CORS-open CDNs of any size)
-  try {
-    const direct = await fetchBlobWithProgress(meta.url, onProgress, 18000);
-    if (direct && direct.size > 4096) return direct;
-  } catch {}
+  // First try direct browser fetch for non-IP-locked CDNs
+  if (!meta.url.includes('googlevideo.com')) {
+    try {
+      const direct = await fetchBlobWithProgress(meta.url, onProgress, 18000);
+      if (direct && direct.size > 4096) return direct;
+    } catch {}
+  }
 
   const total = Number(meta.contentLength || 0);
-  const uParam = /^https:\/\/[a-z0-9.-]+\.(googlevideo\.com|saavncdn\.com)\//i.test(meta.url)
+  const uParam = /^https:\/\/[a-z0-9.-]+\.googlevideo\.com\//i.test(meta.url)
     ? `&u=${encodeURIComponent(meta.url)}`
     : '';
   const baseProxy = `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${quality}&proxy=1${uParam}`;
@@ -773,16 +733,7 @@ export async function downloadTrack(track, onToast, onProgress) {
   try {
     let blob = null;
 
-    // 1. Try resolved direct CDN URL (e.g. aac.saavncdn.com via /api/audio is CORS-open and fast)
-    try {
-      const directUrl = await getAudioStreamUrl(track, 'auto');
-      if (directUrl && !directUrl.includes('googlevideo.com')) {
-        const b = await fetchBlobWithProgress(directUrl, onProgress, 25000);
-        if (b && b.size > 4096) blob = b;
-      }
-    } catch {}
-
-    // 2. Chunked YouTube/proxy download (512KB chunks)
+    // 1. Chunked YouTube/proxy download (512KB chunks, exact videoId)
     for (let attempt = 0; attempt < 2 && !blob; attempt++) {
       try {
         const b = await fetchChunkedProxy(track, 'auto', onProgress);

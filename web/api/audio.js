@@ -1,5 +1,5 @@
 // Vercel Serverless Function: /api/audio?id=VIDEO_ID[&title=...&artist=...&proxy=1]
-// Resolves playable audio stream URL via InnerTube ANDROID_VR / Piped / Invidious / Saavn and optionally proxies audio bytes with CORS headers.
+// Resolves playable audio stream URL via InnerTube VISIONOS / ANDROID_VR / IOS / youtubei.js / Piped / Invidious and optionally proxies audio bytes with CORS headers.
 
 const PIPED_INSTANCES = [
   'https://pipedapi.kavin.rocks',
@@ -197,150 +197,6 @@ async function resolveFromInvidious(videoId) {
       return { url: streams[0].url, mimeType: streams[0].type || 'audio/mp4', source: 'invidious' };
     })
   );
-}
-
-function cleanSaavnQueryParts(title, artist) {
-  const raw = String(title || '');
-  const cleanTitle = raw
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
-    .replace(/\|.*$/g, ' ')
-    .replace(/\s+(?:ft\.?|feat\.?)\s+.*$/i, ' ')
-    .replace(/\s+-\s+(official|lyric|audio|video|full|hd|4k|slowed|reverb|lofi|remix|status).*$/i, ' ')
-    .replace(/\b(slowed|reverb|lofi|lo-fi|remix|mashup|8d|bass\s*boosted|full\s*song|official\s*video|lyric\s*video|audio)\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const rawArtist = String(artist || '').trim();
-  const isBogusArtist =
-    !rawArtist ||
-    /^\d+:\d+$/.test(rawArtist) ||
-    /\bviews?\b/i.test(rawArtist) ||
-    /^(episode|unknown|various artists|topic|official|youtube|yt\b)/i.test(rawArtist);
-  const cleanArtist = isBogusArtist
-    ? ''
-    : rawArtist.replace(/\s*[-&|,].*$/, '').trim();
-  return { cleanTitle, cleanArtist };
-}
-
-function saavnMatches(reqTitle, reqArtist, candidateTitle, candidateArtists) {
-  const words = (s) =>
-    String(s || '')
-      .toLowerCase()
-      .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
-      .replace(/[^a-z0-9\s]/g, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length >= 2);
-  const { cleanTitle, cleanArtist } = cleanSaavnQueryParts(reqTitle, reqArtist);
-  const tReq = words(cleanTitle || reqTitle);
-  const tCandArr = words(candidateTitle);
-  const tCand = new Set(tCandArr);
-  if (!tReq.length || !tCand.size) return false;
-  const wordMatches = (w) =>
-    tCand.has(w) ||
-    (w.length >= 4 &&
-      tCandArr.some(
-        (c) =>
-          Math.abs(c.length - w.length) <= 2 &&
-          (c.startsWith(w) || w.startsWith(c))
-      ));
-  const tHits = tReq.filter(wordMatches).length;
-  const minRatio = tReq.length <= 2 ? 0.8 : 0.6;
-  if (tHits / tReq.length < minRatio) return false;
-
-  const aReq = words(cleanArtist);
-  if (aReq.length && candidateArtists) {
-    const aCand = new Set(words(candidateArtists));
-    if (aCand.size && !aReq.some((w) => aCand.has(w))) {
-      // Only allow if every single requested title word matches and candidate has no extra conflicting words
-      if (!(tHits === tReq.length && tCandArr.length === tReq.length)) return false;
-    }
-  }
-  return true;
-}
-
-async function resolveFromSaavn(title, artist) {
-  // Never substitute studio JioSaavn audio when the user specifically chose a remix/slowed/mashup/cover edit
-  if (/\b(slowed|reverb|lofi|lo-fi|remix|mashup|8d|bass\s*boosted|cover|sped\s*up)\b/i.test(String(title || ''))) {
-    return null;
-  }
-  const { cleanTitle, cleanArtist } = cleanSaavnQueryParts(title, artist);
-  const queries = [];
-  if (cleanTitle && cleanArtist) queries.push(`${cleanTitle} ${cleanArtist}`);
-  if (cleanTitle) queries.push(cleanTitle);
-  // Also try pipe-separated segments only when artist matches
-  for (const seg of String(title || '').split('|').map((s) => s.replace(/\([^)]*\)|\[[^\]]*\]/g, '').trim()).filter((s) => s.length >= 3 && s.length <= 28)) {
-    if (!queries.includes(seg)) queries.push(seg);
-  }
-  if (!queries.length) return null;
-
-  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
-
-  for (const q of queries) {
-    // 1. Primary: direct JioSaavn official API (no third-party mirror rate limits)
-    try {
-      const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&n=6&q=${encodeURIComponent(q)}`;
-      const r = await fetch(searchUrl, {
-        headers: { 'User-Agent': ua },
-        signal: AbortSignal.timeout(4500),
-      });
-      if (r.ok) {
-        const data = await r.json();
-        const list = Array.isArray(data?.results) ? data.results : [];
-        const picked = list.find((song) => {
-          const candTitle = song?.song || song?.title || '';
-          const candArtists =
-            song?.primary_artists ||
-            song?.singers ||
-            song?.more_info?.singers ||
-            song?.subtitle ||
-            '';
-          return saavnMatches(title, artist, candTitle, candArtists);
-        });
-        if (picked) {
-          const enc = picked?.encrypted_media_url || picked?.more_info?.encrypted_media_url;
-          if (enc) {
-            const authRes = await fetch(
-              `https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=${encodeURIComponent(enc)}&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0`,
-              { headers: { 'User-Agent': ua }, signal: AbortSignal.timeout(4000) }
-            );
-            if (authRes.ok) {
-              const authJson = await authRes.json();
-              if (authJson?.auth_url) {
-                const aacUrl = authJson.auth_url
-                  .split('?')[0]
-                  .replace(/^https?:\/\/[a-z0-9.-]+\.saavncdn\.com/i, 'https://aac.saavncdn.com');
-                return { url: aacUrl, mimeType: 'audio/mp4', source: 'jiosaavn' };
-              }
-            }
-          }
-        }
-      }
-    } catch (_) {}
-
-    // 2. Fallback: saavn.sumit.co if not rate-limited
-    try {
-      const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=6`, {
-        signal: AbortSignal.timeout(4500),
-      });
-      if (r.ok) {
-        const data = await r.json();
-        const list = data?.data?.results || data?.results || [];
-        for (const song of list) {
-          const candTitle = song?.name || song?.title || '';
-          const candArtists =
-            song?.artists?.primary?.map((a) => a.name).join(' ') ||
-            song?.primaryArtists ||
-            song?.artist ||
-            '';
-          if (!saavnMatches(title, artist, candTitle, candArtists)) continue;
-          const urls = song?.downloadUrl;
-          if (!Array.isArray(urls) || !urls.length) continue;
-          const best = urls[urls.length - 1]?.url || urls[urls.length - 1]?.link || urls[0]?.url || urls[0]?.link;
-          if (best) return { url: best, mimeType: 'audio/mp4', source: 'saavn' };
-        }
-      }
-    } catch (_) {}
-  }
-  return null;
 }
 
 const videoStreamCache = new Map();
@@ -591,7 +447,7 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: false, fallback: 'embed', error: 'Direct video stream unavailable' });
     }
     let stream = null;
-    if (proxy && directUrl && /^https:\/\/[a-z0-9.-]+\.(googlevideo\.com|saavncdn\.com)\//i.test(directUrl)) {
+    if (proxy && directUrl && /^https:\/\/[a-z0-9.-]+\.googlevideo\.com\//i.test(directUrl)) {
       stream = { url: directUrl, mimeType: 'audio/mp4', source: 'direct' };
     }
     const cacheKey = `${videoId}:${quality}`;
@@ -602,21 +458,15 @@ module.exports = async (req, res) => {
       }
     }
     const resolveFreshStream = async () => {
-      if (videoId) {
-        const ytStream = await raceFirstTruthy([
-          resolveFromInnerTube(videoId, quality, 'VISIONOS'),
-          resolveFromInnerTube(videoId, quality, 'ANDROID_VR'),
-          resolveFromInnerTube(videoId, quality, 'IOS'),
-          resolveFromYoutubeJs(videoId, quality),
-          resolveFromPiped(videoId),
-          resolveFromInvidious(videoId),
-        ]);
-        if (ytStream?.url) return ytStream;
-      }
-      if (title) {
-        return await resolveFromSaavn(title, artist);
-      }
-      return null;
+      if (!videoId) return null;
+      return await raceFirstTruthy([
+        resolveFromInnerTube(videoId, quality, 'VISIONOS'),
+        resolveFromInnerTube(videoId, quality, 'ANDROID_VR'),
+        resolveFromInnerTube(videoId, quality, 'IOS'),
+        resolveFromYoutubeJs(videoId, quality),
+        resolveFromPiped(videoId),
+        resolveFromInvidious(videoId),
+      ]);
     };
 
     if (!stream?.url && (videoId || title)) {

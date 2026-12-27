@@ -942,33 +942,6 @@ function loadSavedPlayback() {
     } catch {}
 
     if (playSeqRef.current !== seq) return;
-    // 2c. Title-only JioSaavn native <audio> fallback so background & lock-screen playback never drop to YouTube IFrame
-    if (track.title) {
-      try {
-        const titleRes = await fetch(
-          `/api/audio?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.artist || '')}&quality=auto`,
-          { signal: AbortSignal.timeout(5000) }
-        );
-        const titleData = titleRes.ok ? await titleRes.json() : null;
-        if (playSeqRef.current !== seq) return;
-        if (titleData?.ok && titleData.url && audioRef.current) {
-          engineRef.current = 'audio';
-          const el = audioRef.current;
-          el.src = titleData.url;
-          el.playbackRate = stateRef.current.prefs.speed || 1;
-          el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
-          applyRestoreSeekSafely(el);
-          await el.play();
-          if (playSeqRef.current !== seq) { el.pause(); return; }
-          applyRestoreSeekSafely(el);
-          setIsPlaying(true);
-          autoCachePlayedTrack(track, titleData.url);
-          return;
-        }
-      } catch {}
-    }
-
-    if (playSeqRef.current !== seq) return;
     // 3. Fallback to YouTube IFrame if direct audio stream failed
     try {
       audioRef.current?.pause();
