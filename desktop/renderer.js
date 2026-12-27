@@ -11031,11 +11031,11 @@ function applySettings() {
   document.body.classList.toggle('compact-sidebar', Boolean(settings.compactSidebar));
   document.body.dataset.playerDesign = settings.playerDesign || 'expressive';
   document.body.dataset.uiTheme = settings.uiThemeStyle || 'default';
-  document.body.dataset.sidebarStyle = settings.sidebarStyle || ((settings.uiThemeStyle === 'rustle' || settings.uiThemeStyle === 'rustle-black') ? 'rustle' : 'default');
+  document.body.dataset.sidebarStyle = settings.sidebarStyle || ((settings.uiThemeStyle === 'rustle' || settings.uiThemeStyle === 'rustle-black' || settings.uiThemeStyle === 'bitchord') ? 'rustle' : 'default');
   if (typeof renderRustleSidebarPlaylists === 'function') renderRustleSidebarPlaylists();
 
-  const isRustleTheme = (settings.uiThemeStyle === 'rustle' || settings.uiThemeStyle === 'rustle-black');
-  const c = settings.accentColor || (isRustleTheme ? '#fa2d48' : '#ED5564');
+  const isRustleTheme = (settings.uiThemeStyle === 'rustle' || settings.uiThemeStyle === 'rustle-black' || settings.uiThemeStyle === 'bitchord');
+  const c = settings.accentColor || (isRustleTheme ? '#fa233b' : '#ED5564');
   applyAccentColorVars(c);
   if (settings.dynamicTheme && state.currentTrack?.thumbnail) {
     extractAlbumColors(upgradeCover(state.currentTrack.thumbnail, 120));
@@ -11259,7 +11259,7 @@ function applySettingsFilter(cat, rawQuery) {
     el.classList.toggle('active', el.dataset.settingsCat === activeSettingsCat);
   });
 
-  const isRustleTheme = (settings.uiThemeStyle === 'rustle' || settings.uiThemeStyle === 'rustle-black');
+  const isRustleTheme = (settings.uiThemeStyle === 'rustle' || settings.uiThemeStyle === 'rustle-black' || settings.uiThemeStyle === 'bitchord');
   const titleEl = document.querySelector('#view-settings .section-title');
   if (titleEl) {
     const catTitles = {
@@ -11312,13 +11312,16 @@ function filterSettingsCategory(cat) {
 function initSettingsListeners() {
   const bindings = [
     { id: 'setting-ui-theme-style', key: 'uiThemeStyle', type: 'value', onSet: (v) => {
-      if (v === 'rustle' || v === 'rustle-black') {
+      if (v === 'rustle' || v === 'rustle-black' || v === 'bitchord') {
         settings.playerDesign = 'rustle';
         settings.sidebarStyle = 'rustle';
         settings.sliderStyle = 'standard';
         settings.liquidGlass = true;
         settings.disableBlur = false;
         settings.dynamicTheme = false;
+        if (v === 'bitchord') {
+          settings.accentColor = settings.darkMode === 'light' ? '#D60017' : '#FA233B';
+        }
       } else if (v === 'default') {
         settings.playerDesign = 'expressive';
         settings.sidebarStyle = 'default';
@@ -11515,6 +11518,13 @@ function initSettingsListeners() {
       if (mode) settings.darkMode = mode;
       if (color) settings.accentColor = color;
       if (style) settings.uiThemeStyle = style;
+      if (style === 'bitchord' || style === 'rustle' || style === 'rustle-black') {
+        settings.playerDesign = 'rustle';
+        settings.sidebarStyle = 'rustle';
+        settings.sliderStyle = 'standard';
+        settings.liquidGlass = true;
+        settings.disableBlur = false;
+      }
       settings.dynamicTheme = false;
       saveSettings();
       showToast(`Applied ${btn.textContent.trim()} theme`, 'success', 1800);
