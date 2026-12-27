@@ -1706,6 +1706,7 @@ body.drawer-open .track-col-album,
 }
 
 .lyrics-line {
+  font-family: var(--lyrics-font-family, var(--font-family));
   font-size: 1.28rem;
   font-weight: 700;
   color: var(--lyric-idle, rgba(255, 255, 255, 0.38));

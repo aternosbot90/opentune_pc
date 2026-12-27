@@ -3323,6 +3323,14 @@ document.getElementById('lyrics-edit-cancel-btn')?.addEventListener('click', clo
 document.getElementById('lyrics-edit-modal-close')?.addEventListener('click', closeLyricsEditModal);
 document.getElementById('btn-edit-lyrics-open')?.addEventListener('click', openLyricsEditModal);
 document.getElementById('np-btn-edit-lyrics')?.addEventListener('click', openLyricsEditModal);
+document.getElementById('np-btn-lyrics-font')?.addEventListener('click', () => {
+  const order = ['default', 'sf-pro', 'poppins', 'jakarta', 'serif', 'space-grotesk', 'jetbrains'];
+  const cur = state.settings.lyricsFont || 'default';
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  state.settings.lyricsFont = next;
+  applySettings();
+  saveSettings();
+});
 lyricsEditModal?.addEventListener('click', (e) => {
   if (e.target === lyricsEditModal) closeLyricsEditModal();
 });
@@ -8749,9 +8757,11 @@ function setNowPlayingTab(tabName) {
 
   const btnSearch = document.getElementById('np-btn-search-lyrics');
   const btnEdit = document.getElementById('np-btn-edit-lyrics');
+  const btnFont = document.getElementById('np-btn-lyrics-font');
   const showLyricsActions = activeTab === 'lyrics';
   if (btnSearch) btnSearch.style.display = showLyricsActions ? 'inline-flex' : 'none';
   if (btnEdit) btnEdit.style.display = showLyricsActions ? 'inline-flex' : 'none';
+  if (btnFont) btnFont.style.display = showLyricsActions ? 'inline-flex' : 'none';
 
   if (activeTab === 'queue') {
     renderNowPlayingQueue();

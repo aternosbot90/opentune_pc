@@ -76,7 +76,6 @@ import com.arturo254.opentune.constants.LyricsAnimationStyleKey
 import com.arturo254.opentune.constants.LyricsAnimationStyle
 import com.arturo254.opentune.constants.LyricsFont
 import com.arturo254.opentune.constants.LyricsFontKey
-import com.arturo254.opentune.constants.LyricsAnimationStyle
 import com.arturo254.opentune.constants.LyricsTextSizeKey
 import com.arturo254.opentune.constants.LyricsLineSpacingKey
 import com.arturo254.opentune.constants.SliderStyle
