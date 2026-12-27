@@ -2902,11 +2902,12 @@ function loadSavedPlayback() {
         onPause={() => {
           if (engineRef.current === 'audio') {
             if (document.hidden && wantPlayingRef.current && !inlineVideoCtrlRef.current) {
+              try { audioRef.current?.play()?.catch(() => {}); } catch {}
               setTimeout(() => {
                 if (document.hidden && wantPlayingRef.current && audioRef.current?.paused) {
                   audioRef.current.play().catch(() => {});
                 }
-              }, 60);
+              }, 80);
               return;
             }
             setIsPlaying(false);
