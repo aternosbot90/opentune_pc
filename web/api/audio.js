@@ -51,20 +51,41 @@ async function resolveFromYoutubeJs(videoId, quality = 'auto') {
 
 async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'ANDROID_VR') {
   const isIos = clientType === 'IOS';
+  const isVision = clientType === 'VISIONOS';
+  const headers = {
+    'Content-Type': 'application/json',
+    'User-Agent': isVision
+      ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+      : isIos
+      ? 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)'
+      : 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1)',
+  };
+  if (isVision) {
+    headers['X-YouTube-Client-Name'] = '101';
+    headers['X-YouTube-Client-Version'] = '1.02';
+    headers['Origin'] = 'https://www.youtube.com';
+  }
   const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'User-Agent': isIos
-        ? 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)'
-        : 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1)',
-    },
+    headers,
     body: JSON.stringify({
       videoId,
       contentCheckOk: true,
       racyCheckOk: true,
       context: {
-        client: isIos
+        client: isVision
+          ? {
+              clientName: 'VISIONOS',
+              clientVersion: '1.02',
+              deviceMake: 'Apple',
+              deviceModel: 'RealityDevice17,1',
+              userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+              osName: 'visionOS',
+              osVersion: '26.5.23O471',
+              hl: 'en',
+              gl: 'US',
+            }
+          : isIos
           ? {
               clientName: 'IOS',
               clientVersion: '19.29.1',
@@ -93,7 +114,7 @@ async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'AND
   const formats = [
     ...(d?.streamingData?.adaptiveFormats || []),
     ...(d?.streamingData?.formats || []),
-  ].filter((f) => f?.url && String(f.mimeType || '').startsWith('audio/'));
+  ].filter((f) => f?.url && !String(f.url).includes('.m3u8') && String(f.mimeType || '').startsWith('audio/'));
   if (!formats.length) return null;
   formats.sort((a, b) => {
     const aMp4 = String(a.mimeType || '').includes('audio/mp4') ? 1 : 0;
@@ -105,7 +126,7 @@ async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'AND
     url: formats[0].url,
     mimeType: formats[0].mimeType || 'audio/mp4',
     contentLength: Number(formats[0].contentLength || 0),
-    source: isIos ? 'youtube-ios' : 'youtube-vr',
+    source: isVision ? 'youtube-visionos' : isIos ? 'youtube-ios' : 'youtube-vr',
   };
 }
 
@@ -527,6 +548,7 @@ module.exports = async (req, res) => {
     const resolveFreshStream = async () => {
       const racers = [];
       if (videoId) {
+        racers.push(resolveFromInnerTube(videoId, quality, 'VISIONOS'));
         racers.push(resolveFromInnerTube(videoId, quality, 'ANDROID_VR'));
         racers.push(resolveFromInnerTube(videoId, quality, 'IOS'));
         racers.push(resolveFromYoutubeJs(videoId, quality));
@@ -565,7 +587,20 @@ module.exports = async (req, res) => {
     }
 
     const reqRange = String(req.query?.range || req.headers?.range || '').trim();
-    const fetchHeaders = reqRange ? { Range: reqRange } : {};
+    const fetchHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+      'Referer': 'https://music.youtube.com/',
+    };
+    if (reqRange) {
+      const m = reqRange.match(/bytes=(\d+)-(\d*)/i);
+      if (m) {
+        const s = Number(m[1]);
+        const e = m[2] ? Math.min(Number(m[2]), s + 524287) : s + 524287;
+        fetchHeaders.Range = `bytes=${s}-${e}`;
+      } else {
+        fetchHeaders.Range = reqRange;
+      }
+    }
     let upstream = await fetch(stream.url, {
       headers: fetchHeaders,
       signal: AbortSignal.timeout(9000),

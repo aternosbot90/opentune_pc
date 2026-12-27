@@ -725,8 +725,8 @@ async function fetchChunkedProxy(track, quality, onProgress) {
     if (single && single.size > 4096) return single;
   }
 
-  // Download in 1MB byte-range chunks to stay safely under Vercel 4.5MB / 10s limits
-  const chunkSize = 1000000;
+  // Download in 512KB byte-range chunks (googlevideo ANDROID_VR rejects >1MB ranges with 403)
+  const chunkSize = 524288;
   const parts = [];
   let offset = 0;
   let knownTotal = total;

@@ -252,7 +252,7 @@ function loadSavedPlayback() {
   }));
 
   const audioRef = useRef(null);
-  const preloadAudioRef = useRef(null);
+  const wantPlayingRef = useRef(false);
   const preloadedRef = useRef({ id: '', url: '' });
   const preloadedBlobRef = useRef({ id: '', blobUrl: '' });
   const infiniteQueueSeedRef = useRef('');
@@ -1010,8 +1010,13 @@ function loadSavedPlayback() {
       playTrack(stateRef.current.currentTrack, null, stateRef.current.queueIndex);
       return;
     }
-    if (el.paused) el.play().catch(() => {});
-    else el.pause();
+    if (el.paused) {
+      wantPlayingRef.current = true;
+      el.play().catch(() => {});
+    } else {
+      wantPlayingRef.current = false;
+      el.pause();
+    }
   }, [isPlaying, playTrack]);
 
   const resumeAudioAt = useCallback((sec, shouldPlay = true) => {
@@ -1106,11 +1111,6 @@ function loadSavedPlayback() {
         const url = await getAudioStreamUrl(nextTrack, quality);
         if (cancelled || !url) return;
         preloadedRef.current = { id: nextTrack.id, url };
-        const pEl = preloadAudioRef.current;
-        if (pEl && pEl.src !== url) {
-          pEl.src = url;
-          pEl.load();
-        }
         await autoCachePlayedTrack(nextTrack, url);
         if (cancelled) return;
         const freshBlobUrl = await getOfflineAudioUrl(nextTrack.id);
@@ -1267,6 +1267,7 @@ function loadSavedPlayback() {
           return;
         }
         el.play().then(() => {
+          wantPlayingRef.current = true;
           setIsPlaying(true);
           try { navigator.mediaSession.playbackState = 'playing'; } catch {}
         }).catch(() => {});
@@ -1282,6 +1283,7 @@ function loadSavedPlayback() {
           return;
         }
         if (audioRef.current) {
+          wantPlayingRef.current = false;
           audioRef.current.pause();
           setIsPlaying(false);
           try { navigator.mediaSession.playbackState = 'paused'; } catch {}
@@ -2863,7 +2865,6 @@ function loadSavedPlayback() {
     <PlayerContext.Provider value={value}>
       {children}
       <div ref={ytHostRef} className="yt-audio-host" aria-hidden="true" />
-      <audio ref={preloadAudioRef} preload="auto" muted aria-hidden="true" style={{ display: 'none' }} />
       <audio
         ref={audioRef}
         playsInline
@@ -2893,12 +2894,21 @@ function loadSavedPlayback() {
         }}
         onPlay={() => {
           if (engineRef.current === 'audio' && !inlineVideoCtrlRef.current) {
+            wantPlayingRef.current = true;
             setIsPlaying(true);
             try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; } catch {}
           }
         }}
         onPause={() => {
           if (engineRef.current === 'audio') {
+            if (document.hidden && wantPlayingRef.current && !inlineVideoCtrlRef.current) {
+              setTimeout(() => {
+                if (document.hidden && wantPlayingRef.current && audioRef.current?.paused) {
+                  audioRef.current.play().catch(() => {});
+                }
+              }, 60);
+              return;
+            }
             setIsPlaying(false);
             try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; } catch {}
           }
