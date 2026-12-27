@@ -469,6 +469,14 @@ enum class LyricsAnimationStyle {
 
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
 val LyricsLineSpacingKey = floatPreferencesKey("lyricsLineSpacing")
+val LyricsFontKey = stringPreferencesKey("lyricsFont")
+enum class LyricsFont {
+    DEFAULT,
+    SANS_SERIF,
+    SERIF,
+    MONOSPACE,
+    CURSIVE,
+}
 
 val TopSize = stringPreferencesKey("topSize")
 val HistoryDuration = floatPreferencesKey("historyDuration")

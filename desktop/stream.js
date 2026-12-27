@@ -692,8 +692,8 @@ async function fetchBoundedChunk(rawUrl, start, end, refreshFn, abortSignal = nu
   let gvRes;
   for (let attempt = 0; attempt < 3; attempt++) {
     const sig = abortSignal
-      ? AbortSignal.any([abortSignal, AbortSignal.timeout(18000)])
-      : AbortSignal.timeout(18000);
+      ? AbortSignal.any([abortSignal, AbortSignal.timeout(30000)])
+      : AbortSignal.timeout(30000);
     try {
       gvRes = await fetch(url, { headers: mkHeaders(start, reqEnd), signal: sig });
       if (gvRes.status === 403 || gvRes.status === 410) {
@@ -766,7 +766,7 @@ function bufferFullAudioInBackground(cacheKey, rawUrl, totalBytes, contentType, 
         ranges.push([off, Math.min(totalBytes - 1, off + chunkSize - 1)]);
       }
       let currentUrl = rawUrl;
-      const concurrency = 6;
+      const concurrency = 3;
       for (let i = 0; i < ranges.length; i += concurrency) {
         const batch = ranges.slice(i, i + concurrency);
         const parts = await Promise.all(batch.map(async ([s, e]) => {

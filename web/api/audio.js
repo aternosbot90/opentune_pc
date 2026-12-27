@@ -27,7 +27,7 @@ async function getYtClient() {
 async function resolveFromYoutubeJs(videoId, quality = 'auto') {
   const yt = await getYtClient();
   return raceFirstTruthy(
-    ['ANDROID_VR', 'TV', 'IOS'].map(async (client) => {
+    ['VISIONOS', 'ANDROID_VR', 'TV', 'IOS'].map(async (client) => {
       const info = await yt.getBasicInfo(videoId, { client });
       const formats = (info?.streaming_data?.adaptive_formats || []).filter(
         (f) => f?.url && String(f.mime_type || '').startsWith('audio/')
@@ -175,45 +175,95 @@ async function resolveFromInvidious(videoId) {
   );
 }
 
+function cleanSaavnQueryParts(title, artist) {
+  const cleanTitle = String(title || '')
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/\|.*$/g, ' ')
+    .replace(/\s+-\s+(official|lyric|audio|video|full|hd|4k).*$/i, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const rawArtist = String(artist || '').trim();
+  const isBogusArtist =
+    !rawArtist ||
+    /^\d+:\d+$/.test(rawArtist) ||
+    /^(episode|unknown|various artists|topic|official|youtube|yt\b)/i.test(rawArtist);
+  const cleanArtist = isBogusArtist
+    ? ''
+    : rawArtist.replace(/\s*[-&|,].*$/, '').trim();
+  return { cleanTitle, cleanArtist };
+}
+
 function saavnMatches(reqTitle, reqArtist, candidateTitle, candidateArtists) {
-  const words = (s) => String(s || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
-  const tReq = words(reqTitle);
+  const words = (s) =>
+    String(s || '')
+      .toLowerCase()
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 2);
+  const { cleanTitle, cleanArtist } = cleanSaavnQueryParts(reqTitle, reqArtist);
+  const tReq = words(cleanTitle || reqTitle);
   const tCand = new Set(words(candidateTitle));
   if (!tReq.length || !tCand.size) return false;
   const tHits = tReq.filter((w) => tCand.has(w)).length;
-  const minRatio = tReq.length <= 2 ? 1 : 0.75;
+  const minRatio = tReq.length <= 2 ? 0.8 : 0.6;
   if (tHits / tReq.length < minRatio) return false;
 
-  const aReq = words(reqArtist);
-  if (aReq.length) {
+  const aReq = words(cleanArtist);
+  if (aReq.length && candidateArtists) {
     const aCand = new Set(words(candidateArtists));
-    if (!aReq.some((w) => aCand.has(w))) return false;
+    if (aCand.size && !aReq.some((w) => aCand.has(w))) {
+      // Allow exact/strong title match even if JioSaavn credits differ (e.g. composer vs singer)
+      if (tHits / tReq.length < 0.9) return false;
+    }
   }
   return true;
 }
 
 async function resolveFromSaavn(title, artist) {
-  const q = `${title || ''} ${artist || ''}`.trim();
-  if (!q) return null;
-  try {
-    const r = await fetch(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=5`, {
-      signal: AbortSignal.timeout(5500),
-    });
-    if (!r.ok) return null;
-    const d = await r.json();
-    const results = Array.isArray(d?.data?.results) ? d.data.results : [];
-    const hit = results.find((item) => {
-      const artists = (item?.artists?.primary || []).map((a) => a.name).join(' ');
-      return saavnMatches(title, artist, item?.name, artists);
-    });
-    if (!hit) return null;
-    const dl = Array.isArray(hit.downloadUrl) ? hit.downloadUrl : [];
-    const best = dl[dl.length - 1]?.url || dl[0]?.url;
-    if (!best) return null;
-    return { url: best, mimeType: 'audio/mp4', source: 'saavn' };
-  } catch {
-    return null;
+  const { cleanTitle, cleanArtist } = cleanSaavnQueryParts(title, artist);
+  const queries = [];
+  if (cleanTitle && cleanArtist) queries.push(`${cleanTitle} ${cleanArtist}`);
+  if (cleanTitle) queries.push(cleanTitle);
+  if (!queries.length) return null;
+
+  const endpoints = [
+    (q) => `https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=6`,
+    (q) => `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(q)}&limit=6`,
+  ];
+
+  for (const q of queries) {
+    try {
+      const results = await Promise.any(
+        endpoints.map(async (makeUrl) => {
+          const r = await fetch(makeUrl(q), {
+            signal: AbortSignal.timeout(5500),
+          });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const data = await r.json();
+          const list = data?.data?.results || data?.results || [];
+          if (!Array.isArray(list) || !list.length) throw new Error('Empty');
+          return list;
+        })
+      );
+      for (const song of results) {
+        const candTitle = song?.name || song?.title || '';
+        const candArtists =
+          song?.artists?.primary?.map((a) => a.name).join(' ') ||
+          song?.primaryArtists ||
+          song?.artist ||
+          '';
+        if (!saavnMatches(title, artist, candTitle, candArtists)) continue;
+        const urls = song?.downloadUrl;
+        if (!Array.isArray(urls) || !urls.length) continue;
+        const best = urls[urls.length - 1]?.url || urls[urls.length - 1]?.link || urls[0]?.url || urls[0]?.link;
+        if (best) return { url: best, mimeType: 'audio/mp4', source: 'saavn' };
+      }
+    } catch (_) {
+      // try next query
+    }
   }
+  return null;
 }
 
 const videoStreamCache = new Map();

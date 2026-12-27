@@ -1773,6 +1773,21 @@ btnRepeat.addEventListener('click', () => {
   preloadAdjacentTracks();
 });
 
+// Double-click Desktop Now Playing album cover: right half +5s, left half -5s
+const npCoverEl = document.getElementById('np-cover-img');
+if (npCoverEl) {
+  npCoverEl.addEventListener('dblclick', (e) => {
+    const dur = audio.duration;
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    const rect = npCoverEl.getBoundingClientRect();
+    const isRight = (e.clientX - rect.left) >= rect.width / 2;
+    audio.currentTime = isRight
+      ? Math.min(dur, audio.currentTime + 5)
+      : Math.max(0, audio.currentTime - 5);
+    showToast(isRight ? 'Forward +5s' : 'Backward -5s', 'info', 1200);
+  });
+}
+
 // Audio progress, zero-reflow Wavy seekbar, smooth scrub & 60fps synced lyrics RAF loop
 let seekWavePhase = 0;
 let visualAnimRafId = null;
@@ -10968,6 +10983,7 @@ const defaultSettings = {
   lyricsBlur: true,
   lyricsAlign: 'center',
   lyricsSize: 24,
+  lyricsFont: 'default',
   lyricsSpacing: 1.35,
   lyricsAutoScroll: true,
   lyricsClickSeek: true,
@@ -11103,6 +11119,23 @@ function applySettings() {
   const chosenFont = FONT_FAMILY_MAP[settings.fontFamily] || FONT_FAMILY_MAP.poppins;
   document.documentElement.style.setProperty('--font-family', chosenFont);
   document.body.style.fontFamily = chosenFont;
+
+  const LYRICS_FONT_CSS = {
+    default: chosenFont,
+    'sf-pro': "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif",
+    poppins: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif",
+    jakarta: "'Plus Jakarta Sans', 'Poppins', sans-serif",
+    serif: "'Playfair Display', Georgia, 'Times New Roman', serif",
+    'space-grotesk': "'Space Grotesk', 'Poppins', sans-serif",
+    jetbrains: "'JetBrains Mono', Consolas, monospace"
+  };
+  const lyricsFontKey = settings.lyricsFont || 'default';
+  document.documentElement.style.setProperty('--lyrics-font-family', LYRICS_FONT_CSS[lyricsFontKey] || chosenFont);
+  const npFontBtn = document.getElementById('np-btn-lyrics-font');
+  if (npFontBtn) {
+    const labels = { default: 'Aa Default', 'sf-pro': 'Aa SF Pro', poppins: 'Aa Poppins', jakarta: 'Aa Jakarta', serif: 'Aa Serif', 'space-grotesk': 'Aa Grotesk', jetbrains: 'Aa Mono' };
+    npFontBtn.textContent = labels[lyricsFontKey] || 'Aa Font';
+  }
 
   document.documentElement.style.setProperty('--grid-min-col', GRID_MIN_MAP[settings.gridCellSize] || '185px');
   const effectiveRadius = settings.artShape === 'circle'

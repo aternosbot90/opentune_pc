@@ -338,17 +338,13 @@ export async function getAudioStreamUrl(track, quality = 'auto') {
   }
 
   const task = (async () => {
-    // Race fast CORS-clean sources first (/api/audio + browser Saavn CDN)
-    const fastUrl = await raceFirstString([
-      fetch(
-        `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${encodeURIComponent(quality)}`,
-        { signal: AbortSignal.timeout(5000) }
-      )
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => (d?.ok && d.url ? d.url : ''))
-        .catch(() => ''),
-      resolveSaavnStream(track.title, track.artist, quality).catch(() => ''),
-    ]);
+    const fastUrl = await fetch(
+      `/api/audio?id=${encodeURIComponent(track.id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=${encodeURIComponent(quality)}`,
+      { signal: AbortSignal.timeout(8500) }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => (d?.ok && d.url ? d.url : ''))
+      .catch(() => '');
 
     if (fastUrl) {
       saveStreamUrlCache(cacheKey, fastUrl);
@@ -383,32 +379,59 @@ export async function getTasteRadioTracks(seedTrack, opts = {}) {
   if (!seedTrack?.title) return [];
   const baseTitle = normalizeBaseTitle(seedTrack.title);
   const artist = String(seedTrack.artist || '').split(/[,&]/)[0].trim();
-  const queries = [];
-  if (artist && artist.toLowerCase() !== 'unknown' && artist.toLowerCase() !== 'youtube') {
-    queries.push(`${artist} top songs`);
-    queries.push(`songs like ${artist} ${seedTrack.title}`.slice(0, 60));
-  } else {
-    queries.push(`${seedTrack.title} similar songs mix`);
-  }
 
   const results = [];
   const seenIds = new Set([seedTrack.id]);
   const seenTitles = new Set(baseTitle ? [baseTitle] : []);
 
+  const pushHit = (h) => {
+    if (!h?.id || seenIds.has(h.id)) return;
+    const normT = normalizeBaseTitle(h.title);
+    if (baseTitle && normT && (normT === baseTitle || normT.includes(baseTitle) || baseTitle.includes(normT))) {
+      return;
+    }
+    if (normT && seenTitles.has(normT)) return;
+    seenIds.add(h.id);
+    if (normT) seenTitles.add(normT);
+    results.push(normalizeTrack(h));
+  };
+
+  // 1. Primary: genuine YouTube Music Up Next / Radio (RDAMVM) for accurate genre & vibe matching
+  if (seedTrack.id && !String(seedTrack.id).startsWith('itunes_')) {
+    try {
+      const gl = encodeURIComponent(opts?.gl || 'IN');
+      const hl = encodeURIComponent(opts?.hl || 'en');
+      const r = await fetch(`/api/search?action=radio&videoId=${encodeURIComponent(seedTrack.id)}&gl=${gl}&hl=${hl}`, {
+        signal: AbortSignal.timeout(7000),
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const items = Array.isArray(d?.items) ? d.items : [];
+        for (const h of items) {
+          pushHit(h);
+          if (results.length >= 25) return results;
+        }
+      }
+    } catch {}
+  }
+
+  if (results.length >= 10) return results;
+
+  // 2. Fallback: artist/genre query if YouTube Music Radio returned too few items
+  const queries = [];
+  if (artist && artist.toLowerCase() !== 'unknown' && artist.toLowerCase() !== 'youtube') {
+    queries.push(`${artist} top songs`);
+    queries.push(`${artist} hits mix`);
+  } else {
+    queries.push(`${seedTrack.title} similar songs mix`);
+  }
+
   for (const q of queries) {
     try {
       const hits = await searchSongs(q, 'song', opts);
       for (const h of hits) {
-        if (!h?.id || seenIds.has(h.id)) continue;
-        const normT = normalizeBaseTitle(h.title);
-        if (baseTitle && normT && (normT === baseTitle || normT.includes(baseTitle) || baseTitle.includes(normT))) {
-          continue;
-        }
-        if (normT && seenTitles.has(normT)) continue;
-        seenIds.add(h.id);
-        if (normT) seenTitles.add(normT);
-        results.push(h);
-        if (results.length >= 18) return results;
+        pushHit(h);
+        if (results.length >= 25) return results;
       }
     } catch {}
   }
@@ -447,40 +470,55 @@ export async function autoCachePlayedTrack(track, streamUrl = '') {
     if (streamUrl && /^https:\/\/[a-z0-9.-]+\.saavncdn\.com\//i.test(streamUrl)) {
       candidates.push(streamUrl);
     }
-    candidates.push(
-      `/api/audio?id=${encodeURIComponent(id)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&quality=low&proxy=1`
-    );
 
+    let cachedBlob = null;
+    let cachedMime = 'audio/mp4';
     for (const url of candidates) {
       try {
-        const resp = await fetch(url, { signal: AbortSignal.timeout(25000) });
+        const resp = await fetch(url, { signal: AbortSignal.timeout(20000) });
         if (!resp.ok) continue;
         const ct = resp.headers.get('content-type') || 'audio/mp4';
         if (ct.includes('text/html') || ct.includes('application/json')) continue;
         const blob = await resp.blob();
-        if (!blob || blob.size < 32768) continue;
-
-        await cache.put(
-          cacheKey,
-          new Response(blob, {
-            status: 200,
-            headers: { 'Content-Type': ct, 'Content-Length': String(blob.size) },
-          })
-        );
-
-        try {
-          const ids = JSON.parse(localStorage.getItem(PLAYED_CACHE_IDS_KEY) || '[]');
-          const next = [id, ...(Array.isArray(ids) ? ids.filter((x) => x !== id) : [])];
-          while (next.length > MAX_AUTO_CACHED_TRACKS) {
-            const evictId = next.pop();
-            if (evictId && !isTrackCached(evictId)) {
-              await cache.delete(`/offline-audio/${encodeURIComponent(evictId)}`);
-            }
-          }
-          localStorage.setItem(PLAYED_CACHE_IDS_KEY, JSON.stringify(next));
-        } catch {}
-        return;
+        if (blob && blob.size >= 32768) {
+          cachedBlob = blob;
+          cachedMime = ct;
+          break;
+        }
       } catch {}
+    }
+
+    if (!cachedBlob) {
+      try {
+        const b = await fetchChunkedProxy(track, 'low', null);
+        if (b && b.size >= 32768) {
+          cachedBlob = b;
+          cachedMime = b.type || 'audio/mp4';
+        }
+      } catch {}
+    }
+
+    if (cachedBlob) {
+      await cache.put(
+        cacheKey,
+        new Response(cachedBlob, {
+          status: 200,
+          headers: { 'Content-Type': cachedMime, 'Content-Length': String(cachedBlob.size) },
+        })
+      );
+
+      try {
+        const ids = JSON.parse(localStorage.getItem(PLAYED_CACHE_IDS_KEY) || '[]');
+        const next = [id, ...(Array.isArray(ids) ? ids.filter((x) => x !== id) : [])];
+        while (next.length > MAX_AUTO_CACHED_TRACKS) {
+          const evictId = next.pop();
+          if (evictId && !isTrackCached(evictId)) {
+            await cache.delete(`/offline-audio/${encodeURIComponent(evictId)}`);
+          }
+        }
+        localStorage.setItem(PLAYED_CACHE_IDS_KEY, JSON.stringify(next));
+      } catch {}
+      return;
     }
   } catch {
   } finally {
@@ -735,11 +773,11 @@ export async function downloadTrack(track, onToast, onProgress) {
   try {
     let blob = null;
 
-    // 1. Try direct Saavn CDN first (CORS-open, fast, no serverless proxy needed)
+    // 1. Try resolved direct CDN URL (e.g. Saavn CDN via /api/audio is CORS-open and fast)
     try {
-      const saavnUrl = await resolveSaavnStream(track.title, track.artist, 'auto');
-      if (saavnUrl) {
-        const b = await fetchBlobWithProgress(saavnUrl, onProgress, 20000);
+      const directUrl = await getAudioStreamUrl(track, 'auto');
+      if (directUrl && !directUrl.includes('googlevideo.com')) {
+        const b = await fetchBlobWithProgress(directUrl, onProgress, 25000);
         if (b && b.size > 4096) blob = b;
       }
     } catch {}
@@ -747,14 +785,14 @@ export async function downloadTrack(track, onToast, onProgress) {
     // 2. Chunked YouTube/proxy download (1MB chunks)
     for (let attempt = 0; attempt < 2 && !blob; attempt++) {
       try {
-        const b = await fetchChunkedProxy(track, 'low', onProgress);
+        const b = await fetchChunkedProxy(track, 'auto', onProgress);
         if (b && b.size > 4096) blob = b;
       } catch {}
     }
 
     if (!blob) {
       try {
-        const b = await fetchChunkedProxy(track, 'auto', onProgress);
+        const b = await fetchChunkedProxy(track, 'low', onProgress);
         if (b && b.size > 4096) blob = b;
       } catch {}
     }

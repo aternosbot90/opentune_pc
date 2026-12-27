@@ -74,6 +74,9 @@ import com.arturo254.opentune.constants.PlayerButtonsStyle
 import com.arturo254.opentune.constants.PlayerButtonsStyleKey
 import com.arturo254.opentune.constants.LyricsAnimationStyleKey
 import com.arturo254.opentune.constants.LyricsAnimationStyle
+import com.arturo254.opentune.constants.LyricsFont
+import com.arturo254.opentune.constants.LyricsFontKey
+import com.arturo254.opentune.constants.LyricsAnimationStyle
 import com.arturo254.opentune.constants.LyricsTextSizeKey
 import com.arturo254.opentune.constants.LyricsLineSpacingKey
 import com.arturo254.opentune.constants.SliderStyle
@@ -191,6 +194,10 @@ fun AppearanceSettings(
     val (lyricsAnimation, onLyricsAnimationChange) = rememberEnumPreference<LyricsAnimationStyle>(
     key = LyricsAnimationStyleKey,
     defaultValue = LyricsAnimationStyle.APPLE
+    )
+    val (lyricsFont, onLyricsFontChange) = rememberEnumPreference(
+        key = LyricsFontKey,
+        defaultValue = LyricsFont.DEFAULT,
     )
     val (lyricsClick, onLyricsClickChange) = rememberPreference(LyricsClickKey, defaultValue = true)
     val (lyricsScroll, onLyricsScrollChange) = rememberPreference(LyricsScrollKey, defaultValue = true)
@@ -715,6 +722,22 @@ fun AppearanceSettings(
                   LyricsAnimationStyle.APPLE -> stringResource(R.string.apple_music_style)
               }
           }
+        )
+
+        EnumListPreference(
+            title = { Text("Lyrics Font") },
+            icon = { Icon(painterResource(R.drawable.lyrics), null) },
+            selectedValue = lyricsFont,
+            onValueSelected = onLyricsFontChange,
+            valueText = {
+                when (it) {
+                    LyricsFont.DEFAULT -> "Default (SF Pro)"
+                    LyricsFont.SANS_SERIF -> "Clean Sans-Serif"
+                    LyricsFont.SERIF -> "Editorial Serif"
+                    LyricsFont.MONOSPACE -> "Monospace"
+                    LyricsFont.CURSIVE -> "Cursive"
+                }
+            },
         )
 
         SwitchPreference(

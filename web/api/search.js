@@ -713,6 +713,78 @@ module.exports = async (req, res) => {
     }
   }
 
+  if (req.query?.action === 'radio') {
+    const videoId = String(req.query?.videoId || '').trim();
+    if (!videoId) return res.status(400).json({ ok: false, items: [], error: 'Missing videoId' });
+    try {
+      const nextRes = await fetch('https://music.youtube.com/youtubei/v1/next?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'Origin': 'https://music.youtube.com',
+          'Referer': 'https://music.youtube.com/',
+          'Cookie': YT_CONSENT_COOKIE,
+        },
+        body: JSON.stringify({
+          videoId,
+          playlistId: `RDAMVM${videoId}`,
+          isAudioOnly: true,
+          enablePersistentPlaylistPanel: true,
+          tunerSettingValue: 'AUTOMIX_SETTING_NORMAL',
+          context: {
+            client: {
+              clientName: 'WEB_REMIX',
+              clientVersion: '1.20241118.01.00',
+              hl,
+              gl,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!nextRes.ok) throw new Error(`YTM next HTTP ${nextRes.status}`);
+      const nextJson = await nextRes.json();
+      const radioItems = [];
+      const seen = new Set([videoId]);
+      const walkRadio = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          for (const it of node) walkRadio(it);
+          return;
+        }
+        const pvr = node.playlistPanelVideoRenderer;
+        if (pvr?.videoId && !seen.has(pvr.videoId)) {
+          const id = pvr.videoId;
+          const title = getRunsText(pvr?.title?.runs);
+          const byline = getRunsText(pvr?.longBylineText?.runs || pvr?.shortBylineText?.runs);
+          const artist = byline.split('•')[0]?.trim() || byline || 'Unknown';
+          const durText = getRunsText(pvr?.lengthText?.runs);
+          const thumb = getBestThumb(pvr?.thumbnail?.thumbnails);
+          if (title) {
+            seen.add(id);
+            radioItems.push({
+              id,
+              itemType: 'song',
+              title,
+              artist,
+              durationText: durText,
+              duration: parseDurationText(durText),
+              thumbnail: thumb,
+            });
+          }
+        }
+        for (const k of Object.keys(node)) {
+          if (k !== 'playlistPanelVideoRenderer') walkRadio(node[k]);
+        }
+      };
+      walkRadio(nextJson);
+      return res.status(200).json({ ok: radioItems.length > 0, source: 'ytm_radio', items: radioItems.slice(0, 30) });
+    } catch (e) {
+      return res.status(200).json({ ok: false, source: 'ytm_radio', items: [], error: e.message });
+    }
+  }
+
   if (!q) return res.status(400).json({ ok: false, items: [], error: 'Missing query' });
 
   if (req.query?.web === '1') {

@@ -30,6 +30,7 @@ export const STORAGE_KEYS = {
   hideExplicit: 'opentune_web_hide_explicit',
   hideVideo: 'opentune_web_hide_video',
   lyricsProvider: 'opentune_web_lyrics_provider',
+  lyricsFont: 'opentune_web_lyrics_font',
   lyricsAnimStyle: 'opentune_web_lyrics_anim_style',
   lyricsFontSize: 'opentune_web_lyrics_font_size',
   lyricsOffset: 'opentune_web_lyrics_offset',
@@ -116,6 +117,14 @@ export const SLIDER_STYLES = [
   { id: 'thick', name: 'Thick', desc: 'Apple' },
   { id: 'circular', name: 'Circular', desc: 'Dot Thumb' },
   { id: 'simple', name: 'Simple', desc: 'Slim' },
+];
+
+export const LYRICS_FONTS = [
+  { id: 'default', label: 'Default (Inter / SF)', css: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" },
+  { id: 'sf-pro', label: 'Apple SF Pro', css: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" },
+  { id: 'serif', label: 'Editorial Serif', css: "'Playfair Display', Georgia, 'Times New Roman', serif" },
+  { id: 'rounded', label: 'Rounded UI', css: "'SF Pro Rounded', 'Nunito', 'Inter', system-ui, sans-serif" },
+  { id: 'mono', label: 'Monospace', css: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" },
 ];
 
 export const EQ_PRESETS = [

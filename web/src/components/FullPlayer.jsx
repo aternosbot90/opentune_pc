@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import {
   ArrowDown,
   ArrowUp,
@@ -38,12 +38,13 @@ import {
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { callAi } from '../lib/ai';
-import { EQ_PRESETS } from '../lib/constants';
+import { EQ_PRESETS, LYRICS_FONTS } from '../lib/constants';
 import { fetchLyricsData, fmtTime, resolveVideoStreamClient, searchAllLyricsProviders, searchSongs } from '../lib/media';
 import AiBotIcon from './AiBotIcon';
 import ArtImage from './ArtImage';
 import CustomVideoPlayer from './CustomVideoPlayer';
 import {
+  AnimatedIcon,
   BcBackwardIcon,
   BcForwardIcon,
   BcPlayPauseIcon,
@@ -119,6 +120,7 @@ export default function FullPlayer() {
   const [bestPartSec, setBestPartSec] = useState(null);
   const [showBestPart, setShowBestPart] = useState(false);
   const bestPartTimerRef = useRef(null);
+  const dragControls = useDragControls();
   const customVideoRef = useRef(null);
   const prevOverlayRef = useRef('none');
   const videoTrackIdRef = useRef('');
@@ -487,6 +489,17 @@ export default function FullPlayer() {
     const src = editLyricsText.trim();
     if (!src) return toast('No lyrics to convert');
     setHinglishLoading(true);
+    const parsedRows = src.split(/\r?\n/).map((line) => {
+      const m = line.match(/^(\s*(?:\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*)+)(.*)$/);
+      return m ? { ts: m[1], text: m[2] } : { ts: '', text: line };
+    });
+    const textOnly = parsedRows.map((r) => r.text).join('\n');
+    const reattachTimestamps = (converted) => {
+      const outLines = String(converted || '').split(/\r?\n/);
+      return parsedRows
+        .map((r, idx) => `${r.ts}${(outLines[idx] ?? r.text).replace(/^(\s*\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*)+/, '')}`)
+        .join('\n');
+    };
     try {
       const effectiveCfg = aiConfig?.provider === 'opentune_mini'
         ? { ...aiConfig, provider: 'pollinations', model: 'openai-fast' }
@@ -496,23 +509,24 @@ export default function FullPlayer() {
         [
           {
             role: 'system',
-            content: 'Convert the given song lyrics into natural Hinglish (Roman script). Keep every [mm:ss.xx] timestamp and line break exact. Output ONLY the converted lyrics, no commentary.',
+            content: 'Convert each line of the given song lyrics into natural Hinglish (Roman script). Keep the exact same number of lines and line order. Output ONLY the converted lines, no commentary.',
           },
-          { role: 'user', content: src },
+          { role: 'user', content: textOnly },
         ],
         0.3
       );
       const clean = String(reply || '').trim();
-      if (clean && !clean.includes('OpenTune Mini') && clean.length >= Math.min(20, src.length / 2)) {
-        setEditLyricsText(clean);
-        toast('Converted to Hinglish');
+      const cleanLines = clean.split(/\r?\n/);
+      if (clean && !clean.includes('OpenTune Mini') && cleanLines.length >= Math.max(1, Math.floor(parsedRows.length * 0.7))) {
+        setEditLyricsText(reattachTimestamps(clean));
+        toast('Converted to Hinglish (timestamps preserved)');
         return;
       }
       throw new Error('Fallback to offline Hinglish');
     } catch {
-      const local = devanagariToHinglish(src);
+      const local = reattachTimestamps(devanagariToHinglish(textOnly));
       setEditLyricsText(local);
-      toast('Converted using offline Hinglish transliterator');
+      toast('Converted using offline Hinglish transliterator (timestamps preserved)');
     } finally {
       setHinglishLoading(false);
     }
@@ -629,6 +643,8 @@ export default function FullPlayer() {
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
             style={{ pointerEvents: playerOpen ? 'auto' : 'none' }}
             drag={playerOpen ? 'y' : false}
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.35 }}
             onDragEnd={(_, info) => {
@@ -643,14 +659,14 @@ export default function FullPlayer() {
             </div>
 
             <div className="np-content">
-              <div className="np-drag-handle" />
+              <div className="np-drag-handle" onPointerDown={(e) => dragControls.start(e)} style={{ touchAction: 'none', cursor: 'grab' }} />
 
               {/* Top Bar */}
               <div className="sheet-head">
                 <button type="button" className="icon-btn glass-icon" aria-label="Collapse" onClick={() => setPlayerOpen(false)}>
-                  <ChevronDown size={22} />
+                  <AnimatedIcon><ChevronDown size={22} /></AnimatedIcon>
                 </button>
-                <div className="np-topbar-center">
+                <div className="np-topbar-center" onPointerDown={(e) => dragControls.start(e)} style={{ touchAction: 'none' }}>
                   <span className="np-topbar-label">
                     {sleepEndAt === -1
                       ? 'Sleep: End of song'
@@ -661,7 +677,7 @@ export default function FullPlayer() {
                   <span className="np-topbar-sub">{currentTrack.title}</span>
                 </div>
                 <button type="button" className="icon-btn glass-icon" aria-label="Download" onClick={() => downloadTrack(currentTrack)}>
-                  <Download size={19} />
+                  <AnimatedIcon><Download size={19} /></AnimatedIcon>
                 </button>
               </div>
 
@@ -682,6 +698,15 @@ export default function FullPlayer() {
                         animate={{ scale: isPlaying ? 1 : 0.91 }}
                         transition={{ type: 'spring', stiffness: 280, damping: 24 }}
                         className="np-art-frame"
+                        onDoubleClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const isRight = (e.clientX - rect.left) >= rect.width / 2;
+                          const target = isRight
+                            ? Math.min(duration || currentTime + 5, currentTime + 5)
+                            : Math.max(0, currentTime - 5);
+                          seekTo(target);
+                          toast(isRight ? 'Forward +5s' : 'Backward -5s');
+                        }}
                       >
                         <ArtImage
                           src={currentTrack.thumbnail}
@@ -785,6 +810,19 @@ export default function FullPlayer() {
                             <Pencil size={12} /> Edit
                           </button>
                           <button type="button" className="pill-btn compact-pill" onClick={() => loadLyrics(true)}>Reload</button>
+                          <button
+                            type="button"
+                            className="pill-btn compact-pill"
+                            title="Switch Lyrics Font"
+                            onClick={() => {
+                              const idx = LYRICS_FONTS.findIndex((f) => f.id === (prefs.lyricsFont || 'default'));
+                              const next = LYRICS_FONTS[(idx + 1) % LYRICS_FONTS.length];
+                              updatePref('lyricsFont', next.id);
+                              toast(`Lyrics Font: ${next.label}`);
+                            }}
+                          >
+                            Aa {(LYRICS_FONTS.find((f) => f.id === (prefs.lyricsFont || 'default')) || LYRICS_FONTS[0]).label.split(' ')[0]}
+                          </button>
                           <button
                             type="button"
                             className="pill-btn compact-pill"
@@ -960,7 +998,10 @@ export default function FullPlayer() {
                       )}
                       <div
                         className={`np-lyrics-scroll anim-${prefs.lyricsAnimStyle || 'apple'}`}
-                        style={{ '--lyric-size': `${prefs.lyricsFontSize || 20}px` }}
+                        style={{
+                          '--lyric-size': `${prefs.lyricsFontSize || 20}px`,
+                          fontFamily: (LYRICS_FONTS.find((f) => f.id === (prefs.lyricsFont || 'default')) || LYRICS_FONTS[0]).css,
+                        }}
                       >
                         {lyrics.loading && <div className="muted small" style={{ padding: '12px 0' }}>Fetching synced lyrics...</div>}
                         {!lyrics.loading && lyrics.lines.length > 0 && lyrics.lines.map((line, i) => {
@@ -1301,19 +1342,22 @@ export default function FullPlayer() {
                   </p>
                 </div>
                 <div className="np-top-actions">
-                  <motion.button type="button" whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Share" onClick={handleShare}>
+                  <motion.button type="button" whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Share" onClick={handleShare}>
                     <Share2 size={19} />
                   </motion.button>
                   <motion.button
                     type="button"
-                    whileTap={{ scale: 0.85 }}
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.82 }}
+                    animate={isLiked ? { scale: [1, 1.32, 1] } : { scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 18 }}
                     className={`v4-action-tile ${isLiked ? 'liked' : ''}`}
                     aria-label="Like"
                     onClick={() => toggleLike(currentTrack)}
                   >
                     <Heart size={19} fill={isLiked ? 'currentColor' : 'none'} />
                   </motion.button>
-                  <motion.button type="button" whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Player menu" onClick={openMenu}>
+                  <motion.button type="button" whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Player menu" onClick={openMenu}>
                     <MoreHorizontal size={20} />
                   </motion.button>
                 </div>

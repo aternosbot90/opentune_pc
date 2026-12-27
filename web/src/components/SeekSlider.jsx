@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 
 export default function SeekSlider({ currentTime, duration, style = 'wavy', isPlaying, onSeek }) {
   const [phase, setPhase] = useState(0);
-  const pct = duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
+  const [dragValue, setDragValue] = useState(null);
+  const activeTime = dragValue !== null ? dragValue : currentTime;
+  const pct = duration > 0 ? Math.max(0, Math.min(100, (activeTime / duration) * 100)) : 0;
 
   useEffect(() => {
     if (style !== 'wavy' || !isPlaying) return undefined;
@@ -10,8 +12,10 @@ export default function SeekSlider({ currentTime, duration, style = 'wavy', isPl
     let last = performance.now();
     const tick = (now) => {
       const dt = (now - last) / 1000;
-      last = now;
-      setPhase((p) => (p + dt * 6.5) % (Math.PI * 200));
+      if (dt >= 0.04) {
+        last = now;
+        setPhase((p) => (p + dt * 6.5) % (Math.PI * 200));
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -65,9 +69,23 @@ export default function SeekSlider({ currentTime, duration, style = 'wavy', isPl
         type="range"
         min="0"
         max={duration > 0 ? duration : 100}
-        step="0.2"
-        value={duration > 0 ? Math.min(duration, currentTime) : 0}
-        onChange={(e) => onSeek(Number(e.target.value))}
+        step="0.1"
+        value={duration > 0 ? Math.min(duration, activeTime) : 0}
+        onPointerDown={() => setDragValue(currentTime)}
+        onChange={(e) => setDragValue(Number(e.target.value))}
+        onPointerUp={(e) => {
+          const val = Number(e.target.value);
+          setDragValue(null);
+          onSeek(val);
+        }}
+        onTouchEnd={(e) => {
+          const val = Number(e.target.value);
+          setDragValue(null);
+          onSeek(val);
+        }}
+        onPointerCancel={() => setDragValue(null)}
+        onBlur={() => setDragValue(null)}
+        style={{ touchAction: 'none' }}
         className="seek-hit-input"
         aria-label="Seek"
       />

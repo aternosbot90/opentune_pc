@@ -146,6 +146,8 @@ import com.arturo254.opentune.constants.LyricsScrollKey
 import com.arturo254.opentune.constants.LyricsTextPositionKey
 import com.arturo254.opentune.constants.LyricsAnimationStyle
 import com.arturo254.opentune.constants.LyricsAnimationStyleKey
+import com.arturo254.opentune.constants.LyricsFont
+import com.arturo254.opentune.constants.LyricsFontKey
 import com.arturo254.opentune.constants.LyricsLineBlurKey
 import com.arturo254.opentune.constants.LyricsTextSizeKey
 import com.arturo254.opentune.constants.LyricsLineSpacingKey
@@ -428,11 +430,18 @@ fun Lyrics(
 
     val lyricsTextPosition by rememberEnumPreference(LyricsTextPositionKey, LyricsPosition.LEFT)
     val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.APPLE)
+    val lyricsFont by rememberEnumPreference(LyricsFontKey, LyricsFont.DEFAULT)
     val lyricsTextSize by rememberPreference(LyricsTextSizeKey, 26f)
     val lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.3f)
     val useSystemFont by rememberPreference(UseSystemFontKey, false)
-    val lyricsFontFamily = remember(useSystemFont) {
-        if (useSystemFont) null else FontFamily(Font(R.font.sfprodisplaybold))
+    val lyricsFontFamily = remember(lyricsFont, useSystemFont) {
+        when (lyricsFont) {
+            LyricsFont.DEFAULT -> if (useSystemFont) null else FontFamily(Font(R.font.sfprodisplaybold))
+            LyricsFont.SANS_SERIF -> FontFamily.SansSerif
+            LyricsFont.SERIF -> FontFamily.Serif
+            LyricsFont.MONOSPACE -> FontFamily.Monospace
+            LyricsFont.CURSIVE -> FontFamily.Cursive
+        }
     }
 
     val verticalLineSpacing = with(LocalDensity.current) {

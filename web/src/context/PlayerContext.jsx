@@ -237,6 +237,7 @@ function loadSavedPlayback() {
     hideExplicit: localStorage.getItem(STORAGE_KEYS.hideExplicit) === '1',
     hideVideo: localStorage.getItem(STORAGE_KEYS.hideVideo) === '1',
     lyricsProvider: localStorage.getItem(STORAGE_KEYS.lyricsProvider) || 'auto',
+    lyricsFont: localStorage.getItem(STORAGE_KEYS.lyricsFont) || 'default',
     lyricsAnimStyle: localStorage.getItem(STORAGE_KEYS.lyricsAnimStyle) || 'apple',
     lyricsFontSize: Number(localStorage.getItem(STORAGE_KEYS.lyricsFontSize) || 20),
     lyricsOffset: Number(localStorage.getItem(STORAGE_KEYS.lyricsOffset) || 0),
@@ -367,6 +368,7 @@ function loadSavedPlayback() {
       hideExplicit: STORAGE_KEYS.hideExplicit,
       hideVideo: STORAGE_KEYS.hideVideo,
       lyricsProvider: STORAGE_KEYS.lyricsProvider,
+      lyricsFont: STORAGE_KEYS.lyricsFont,
       lyricsAnimStyle: STORAGE_KEYS.lyricsAnimStyle,
       lyricsFontSize: STORAGE_KEYS.lyricsFontSize,
       lyricsOffset: STORAGE_KEYS.lyricsOffset,
@@ -484,6 +486,33 @@ function loadSavedPlayback() {
   }, [toast]);
 
   const playNextRef = useRef(() => {});
+  const playPrevRef = useRef(() => {});
+  const seekToRef = useRef(() => {});
+  const bgPermAskedRef = useRef(false);
+
+  const requestBackgroundPermissions = useCallback(async (quiet = false) => {
+    const results = [];
+    if ('Notification' in window) {
+      try {
+        if (Notification.permission === 'default') {
+          const perm = await Notification.requestPermission();
+          results.push(`Notifications: ${perm}`);
+        } else {
+          results.push(`Notifications: ${Notification.permission}`);
+        }
+      } catch {}
+    }
+    if (navigator.storage?.persist) {
+      try {
+        const persisted = await navigator.storage.persist();
+        results.push(`Offline Storage: ${persisted ? 'persistent' : 'standard'}`);
+      } catch {}
+    }
+    if (!quiet && results.length) {
+      toast(results.join(' • '));
+    }
+    return results;
+  }, [toast]);
 
   const ensureYtPlayer = useCallback(async (initialVideoId) => {
     await loadYtIframeApi();
@@ -565,7 +594,7 @@ function loadSavedPlayback() {
   useEffect(() => {
     if (!prefs.persistentQueue || !currentTrack?.id) return;
     const now = Date.now();
-    if (now - lastSavedPlaybackAtRef.current < 2000 && isPlaying) return;
+    if (now - lastSavedPlaybackAtRef.current < 5000 && isPlaying) return;
     lastSavedPlaybackAtRef.current = now;
     saveJson(PLAYBACK_STATE_KEY, {
       currentTrack,
@@ -900,7 +929,7 @@ function loadSavedPlayback() {
         gl: stateRef.current.prefs.contentCountry,
         hl: stateRef.current.prefs.contentLang,
       });
-      const radioQueue = [track, ...hits.filter((h) => h.id !== track.id)].slice(0, 20);
+      const radioQueue = [track, ...hits.filter((h) => h.id !== track.id)].slice(0, 30);
       setQueue(radioQueue);
       setQueueIndex(0);
       toast(`Radio queue ready (${radioQueue.length} songs)`);
@@ -919,7 +948,7 @@ function loadSavedPlayback() {
     }).then((tasteHits) => {
       if (!tasteHits.length) return;
       if (stateRef.current.currentTrack?.id !== norm.id) return;
-      const merged = [norm, ...tasteHits.filter((h) => h.id !== norm.id)].slice(0, 20);
+      const merged = [norm, ...tasteHits.filter((h) => h.id !== norm.id)].slice(0, 30);
       setQueue(merged);
       setQueueIndex(0);
       stateRef.current = { ...stateRef.current, queue: merged, queueIndex: 0 };
@@ -1096,18 +1125,16 @@ function loadSavedPlayback() {
           preloadedBlobRef.current = { id: nextTrack.id, blobUrl: freshBlobUrl };
         }
       } catch {}
-      // Also warm stream URLs & Cache Storage for the next 3 tracks in the queue
+      // Also warm stream URLs (lightweight, no parallel multi-MB downloads) for the next 2 tracks
       if (!offlineMode) {
-        for (const offset of [1, 2, 3]) {
+        for (const offset of [1, 2]) {
           const t = queue[(nextUpIndex + offset) % queue.length];
           if (t?.id && t.id !== currentTrack?.id && t.id !== nextTrack.id) {
-            getAudioStreamUrl(t, quality)
-              .then((u) => { if (!cancelled && u) autoCachePlayedTrack(t, u); })
-              .catch(() => {});
+            prefetchAudioStream(t, quality);
           }
         }
       }
-    }, 200);
+    }, 1200);
 
     return () => {
       cancelled = true;
@@ -1127,7 +1154,7 @@ function loadSavedPlayback() {
       if (!tasteHits.length) return;
       const curQ = stateRef.current.queue || [];
       const existingIds = new Set(curQ.map((t) => t?.id).filter(Boolean));
-      const fresh = tasteHits.filter((t) => t?.id && !existingIds.has(t.id)).slice(0, 15);
+      const fresh = tasteHits.filter((t) => t?.id && !existingIds.has(t.id)).slice(0, 25);
       if (!fresh.length) return;
       const startIdx = curQ.length;
       const updated = [...curQ, ...fresh];
@@ -1144,9 +1171,10 @@ function loadSavedPlayback() {
     if (!currentTrack?.id || !online || offlineMode) return;
     if (repeatMode === 'one') return;
     const remaining = queue.length - 1 - queueIndex;
-    if (queue.length <= 2 || remaining <= 2) {
+    if (queue.length <= 10 || remaining <= 6) {
+      const seed = queue[queue.length - 1] || currentTrack;
       const t = setTimeout(() => {
-        extendInfiniteQueue(currentTrack, false);
+        extendInfiniteQueue(seed, false);
       }, 600);
       return () => clearTimeout(t);
     }
@@ -1214,24 +1242,67 @@ function loadSavedPlayback() {
   }, [currentTime, playTrack, seekTo]);
 
   useEffect(() => {
-    if ('mediaSession' in navigator) {
-      try {
-        navigator.mediaSession.setActionHandler('play', togglePlayback);
-        navigator.mediaSession.setActionHandler('pause', togglePlayback);
-        navigator.mediaSession.setActionHandler('nexttrack', playNext);
-        navigator.mediaSession.setActionHandler('previoustrack', playPrev);
-        navigator.mediaSession.setActionHandler('seekto', (d) => {
-          if (typeof d?.seekTime === 'number') seekTo(d.seekTime);
-        });
-        navigator.mediaSession.setActionHandler('seekbackward', (d) => {
-          seekTo(Math.max(0, currentTime - (d?.seekOffset || 10)));
-        });
-        navigator.mediaSession.setActionHandler('seekforward', (d) => {
-          seekTo(Math.min(duration || currentTime + 10, currentTime + (d?.seekOffset || 10)));
-        });
-      } catch {}
-    }
-  }, [togglePlayback, playNext, playPrev, seekTo, currentTime, duration]);
+    seekToRef.current = seekTo;
+  }, [seekTo]);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.setActionHandler('play', () => {
+        if (inlineVideoCtrlRef.current?.play) {
+          inlineVideoCtrlRef.current.play();
+          return;
+        }
+        if (engineRef.current === 'yt' && ytPlayerRef.current?.playVideo) {
+          ytPlayerRef.current.playVideo();
+          setIsPlaying(true);
+          return;
+        }
+        const el = audioRef.current;
+        if (!el) return;
+        if (!el.getAttribute('src') && !el.currentSrc && stateRef.current.currentTrack?.id) {
+          restoringSeekRef.current = pendingRestoreSeekRef.current;
+          pendingRestoreSeekRef.current = 0;
+          playTrack(stateRef.current.currentTrack, null, stateRef.current.queueIndex);
+          return;
+        }
+        el.play().then(() => {
+          setIsPlaying(true);
+          try { navigator.mediaSession.playbackState = 'playing'; } catch {}
+        }).catch(() => {});
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        if (inlineVideoCtrlRef.current?.pause) {
+          inlineVideoCtrlRef.current.pause();
+          return;
+        }
+        if (engineRef.current === 'yt' && ytPlayerRef.current?.pauseVideo) {
+          ytPlayerRef.current.pauseVideo();
+          setIsPlaying(false);
+          return;
+        }
+        if (audioRef.current) {
+          audioRef.current.pause();
+          setIsPlaying(false);
+          try { navigator.mediaSession.playbackState = 'paused'; } catch {}
+        }
+      });
+      navigator.mediaSession.setActionHandler('nexttrack', () => playNextRef.current());
+      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevRef.current());
+      navigator.mediaSession.setActionHandler('seekto', (d) => {
+        if (typeof d?.seekTime === 'number') seekToRef.current(d.seekTime);
+      });
+      navigator.mediaSession.setActionHandler('seekbackward', (d) => {
+        const cur = audioRef.current?.currentTime ?? stateRef.current.currentTime ?? 0;
+        seekToRef.current(Math.max(0, cur - (d?.seekOffset || 10)));
+      });
+      navigator.mediaSession.setActionHandler('seekforward', (d) => {
+        const cur = audioRef.current?.currentTime ?? stateRef.current.currentTime ?? 0;
+        const dur = audioRef.current?.duration || stateRef.current.duration || cur + 10;
+        seekToRef.current(Math.min(dur, cur + (d?.seekOffset || 10)));
+      });
+    } catch {}
+  }, [playTrack]);
 
   useEffect(() => {
     if ('mediaSession' in navigator) {
@@ -1250,7 +1321,32 @@ function loadSavedPlayback() {
 
   useEffect(() => {
     const onVis = () => {
-      if (!document.hidden && engineRef.current === 'audio' && audioRef.current) {
+      if (document.hidden) {
+        // Ask notification/storage permission quietly once during active playback if not yet decided
+        if (stateRef.current.isPlaying && !bgPermAskedRef.current && 'Notification' in window && Notification.permission === 'default') {
+          bgPermAskedRef.current = true;
+          Notification.requestPermission().catch(() => {});
+        }
+        // If YouTube IFrame is active when locking/minimizing, hand off to native <audio> so playback continues
+        if (engineRef.current === 'yt' && stateRef.current.isPlaying && stateRef.current.currentTrack?.id && audioRef.current) {
+          const track = stateRef.current.currentTrack;
+          const pos = Number(ytPlayerRef.current?.getCurrentTime?.() || stateRef.current.currentTime || 0);
+          try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
+          engineRef.current = 'audio';
+          restoringSeekRef.current = pos;
+          const el = audioRef.current;
+          el.src = `/api/audio?id=${encodeURIComponent(track.id)}&quality=low&proxy=1`;
+          el.playbackRate = stateRef.current.prefs.speed || 1;
+          el.play().then(() => {
+            if (pos > 1) try { el.currentTime = pos; } catch {}
+            setIsPlaying(true);
+            try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; } catch {}
+          }).catch(() => {});
+        } else if (engineRef.current === 'audio' && stateRef.current.isPlaying && audioRef.current?.paused) {
+          // Some mobile browsers briefly pause <audio> on lock/minimize transition; resume immediately
+          audioRef.current.play().catch(() => {});
+        }
+      } else if (engineRef.current === 'audio' && audioRef.current) {
         setCurrentTime(audioRef.current.currentTime || 0);
         if (Number.isFinite(audioRef.current.duration)) setDuration(audioRef.current.duration);
       }
@@ -2759,6 +2855,7 @@ function loadSavedPlayback() {
     trackMenu, openTrackMenu, closeTrackMenu, playNextInQueue, addToQueue,
     openVideo, openArtist, openBrowseItem, saveAccount, loginWithGoogleToken, syncGoogleLibrary, loginWithSpotifyToken, loginWithSpotifyCookie, syncSpotifyLibrary, loginWithHandle, loginWithCookie, signOut, importSpotify, syncYtPlaylists, importYtPlaylist,
     restoreBackup,
+    requestBackgroundPermissions,
     downloadTrack: (t) => enqueueDownload(t || currentTrack),
   };
 
@@ -2770,6 +2867,7 @@ function loadSavedPlayback() {
       <audio
         ref={audioRef}
         playsInline
+        x-webkit-airplay="allow"
         preload="auto"
         onTimeUpdate={(e) => {
           if (engineRef.current !== 'audio' || inlineVideoCtrlRef.current) return;

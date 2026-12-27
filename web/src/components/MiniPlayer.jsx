@@ -174,7 +174,10 @@ export default function MiniPlayer() {
               type="button"
               className="icon-btn mini-ctrl-btn mini-like-btn"
               aria-label="Like"
+              whileHover={{ scale: 1.15 }}
               whileTap={{ scale: 0.8 }}
+              animate={isLiked ? { scale: [1, 1.32, 1] } : { scale: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 18 }}
               onClick={() => toggleLike(currentTrack)}
               style={{ color: isLiked ? '#ff5c72' : undefined }}
             >

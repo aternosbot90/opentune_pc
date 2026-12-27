@@ -26,6 +26,7 @@ import {
   COUNTRIES,
   EQ_PRESETS,
   LYRICS_ANIM_STYLES,
+  LYRICS_FONTS,
   LYRICS_PROVIDERS,
   PLAYER_BGS,
   PLAYER_STYLES,
@@ -140,6 +141,7 @@ export default function SettingsModal() {
     recent,
     clearHistory,
     restoreBackup,
+    requestBackgroundPermissions,
     toast,
   } = usePlayer();
 
@@ -571,6 +573,23 @@ export default function SettingsModal() {
                     transition={{ duration: 0.16 }}
                     className="android-sgroup-card pad stack"
                   >
+                    <div className="field-group">
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span>Lock-Screen &amp; Background Permissions</span>
+                        <button
+                          type="button"
+                          className="pill-btn compact-pill active"
+                          onClick={() => requestBackgroundPermissions(false)}
+                        >
+                          {typeof Notification !== 'undefined' && Notification.permission === 'granted'
+                            ? 'Permissions Granted'
+                            : 'Allow Permissions'}
+                        </button>
+                      </div>
+                      <span className="muted small">
+                        Enables notification &amp; lock-screen media controls and persistent offline audio storage.
+                      </span>
+                    </div>
                     <label className="field-group">
                       <span>Audio Quality</span>
                       <StyledSelect
@@ -702,6 +721,14 @@ export default function SettingsModal() {
                         value={prefs.lyricsAnimStyle}
                         options={LYRICS_ANIM_STYLES}
                         onChange={(val) => updatePref('lyricsAnimStyle', val)}
+                      />
+                    </label>
+                    <label className="field-group">
+                      <span>Lyrics Font</span>
+                      <StyledSelect
+                        value={prefs.lyricsFont || 'default'}
+                        options={LYRICS_FONTS.map((f) => ({ id: f.id, label: f.label }))}
+                        onChange={(val) => updatePref('lyricsFont', val)}
                       />
                     </label>
                     <label className="field-group">
