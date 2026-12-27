@@ -1526,7 +1526,15 @@ function updatePlayPauseUI() {
   }
 }
 
+function triggerBitChordAnim(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
 btnPlayPause.addEventListener('click', () => {
+  triggerBitChordAnim(btnPlayPause, 'bc-anim-pop');
   if (!state.currentTrack) return;
   if (isVideoMode && isVideoTimelineIndependent) {
     const nativeVideo = document.getElementById('np-native-video');
@@ -1646,6 +1654,7 @@ function triggerAutoplayRadioFallback() {
 }
 
 btnNext.addEventListener('click', () => {
+  triggerBitChordAnim(btnNext, 'bc-anim-skip');
   if (state.queue.length === 0) return;
 
   // Always consume explicit "Play Next" items first (Shuffle ON or OFF)
@@ -1707,6 +1716,7 @@ btnNext.addEventListener('click', () => {
 });
 
 btnPrev.addEventListener('click', () => {
+  triggerBitChordAnim(btnPrev, 'bc-anim-prev');
   if (audio.currentTime > 3) {
     audio.currentTime = 0;
     return;

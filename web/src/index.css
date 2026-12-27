@@ -1460,6 +1460,62 @@ body[data-ui-theme="bitchord"] .pill-btn {
   animation: bcSpinSoft 0.42s cubic-bezier(0.215, 0.61, 0.355, 1);
 }
 
+/* BitChord-PC SVG Transport Keyframes (Morph, Conveyor Skip, DNA Shuffle, Repeat) */
+.bc-morph-wrap {
+  display: inline-grid;
+  place-items: center;
+}
+.bc-morph-layer {
+  grid-area: 1 / 1;
+  transition: opacity 0.28s cubic-bezier(0.215, 0.61, 0.355, 1), transform 0.28s cubic-bezier(0.215, 0.61, 0.355, 1), filter 0.28s ease;
+}
+.bc-morph-layer.shown {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0);
+}
+.bc-morph-layer.hidden {
+  opacity: 0;
+  transform: scale(0.5);
+  filter: blur(4px);
+  pointer-events: none;
+}
+@keyframes bc-skip-in {
+  from { opacity: 0; transform: translate3d(-6px, 0, 0) scale(0.2); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes bc-skip-mid {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(11.795px, 0, 0); }
+}
+@keyframes bc-skip-out {
+  from { opacity: 1; transform: translate3d(11.795px, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(18px, 0, 0) scale(0.2); }
+}
+@keyframes bc-shuffle-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes bc-shuffle-head {
+  from { opacity: 0; transform: translate3d(-3px, 0, 0) scale(0.45); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes bc-repeat-spin {
+  from { transform: rotate(-180deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes bc-repeat-badge {
+  from { opacity: 0; transform: scale(0.2); }
+  to { opacity: 1; transform: scale(1); }
+}
+.bc-skip-in { animation: bc-skip-in 0.45s cubic-bezier(0.215, 0.61, 0.355, 1) both; }
+.bc-skip-mid { animation: bc-skip-mid 0.45s cubic-bezier(0.215, 0.61, 0.355, 1) both; }
+.bc-skip-out { animation: bc-skip-out 0.36s ease-out both; }
+.bc-shuffle-draw { animation: bc-shuffle-draw 0.42s cubic-bezier(0.215, 0.61, 0.355, 1) both; }
+.bc-shuffle-head { animation: bc-shuffle-head 0.36s cubic-bezier(0.215, 0.61, 0.355, 1) both; }
+.bc-repeat-spin { animation: bc-repeat-spin 0.48s cubic-bezier(0.215, 0.61, 0.355, 1) both; }
+.bc-repeat-badge { animation: bc-repeat-badge 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) 0.12s both; }
+
 /* Prevent native mobile text/image callout glitch on long-press */
 .track-row,
 .pick-card,

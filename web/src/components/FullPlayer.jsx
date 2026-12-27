@@ -43,6 +43,13 @@ import { fetchLyricsData, fmtTime, resolveVideoStreamClient, searchAllLyricsProv
 import AiBotIcon from './AiBotIcon';
 import ArtImage from './ArtImage';
 import CustomVideoPlayer from './CustomVideoPlayer';
+import {
+  BcBackwardIcon,
+  BcForwardIcon,
+  BcPlayPauseIcon,
+  BcRepeatIcon,
+  BcShuffleIcon,
+} from './AnimatedTransportIcons';
 import SeekSlider from './SeekSlider';
 import StyledSelect from './StyledSelect';
 
@@ -102,6 +109,10 @@ export default function FullPlayer() {
   const [vidTime, setVidTime] = useState(0);
   const [vidDuration, setVidDuration] = useState(0);
   const [vidPlaying, setVidPlaying] = useState(false);
+  const [shufflePulse, setShufflePulse] = useState(0);
+  const [prevPulse, setPrevPulse] = useState(0);
+  const [nextPulse, setNextPulse] = useState(0);
+  const [repeatPulse, setRepeatPulse] = useState(0);
   const [trackMeta, setTrackMeta] = useState({ trackId: '', views: 0, likes: 0, comments: [], loadingComments: false, loadingMoreComments: false, hasMore: false, sort: 'top' });
   const [commentDraft, setCommentDraft] = useState('');
   const [postingComment, setPostingComment] = useState(false);
@@ -1356,12 +1367,17 @@ export default function FullPlayer() {
                   type="button" whileTap={{ scale: 0.88 }}
                   className={`ctrl-btn small-sq ${isShuffle ? 'active' : ''}`}
                   aria-label="Shuffle"
-                  onClick={() => setIsShuffle((s) => !s)}
+                  onClick={() => { setShufflePulse((p) => p + 1); setIsShuffle((s) => !s); }}
                 >
-                  <Shuffle size={20} />
+                  <BcShuffleIcon size={22} pulse={shufflePulse} />
                 </motion.button>
-                <motion.button type="button" whileTap={{ scale: 0.88 }} className="ctrl-btn large-sq" aria-label="Previous" onClick={playPrev}>
-                  <SkipBack size={25} fill="currentColor" />
+                <motion.button
+                  type="button" whileTap={{ scale: 0.88 }}
+                  className="ctrl-btn large-sq"
+                  aria-label="Previous"
+                  onClick={() => { setPrevPulse((p) => p + 1); playPrev(); }}
+                >
+                  <BcBackwardIcon size={26} pulse={prevPulse} />
                 </motion.button>
                 <motion.button
                   type="button" whileTap={{ scale: 0.9 }}
@@ -1375,18 +1391,23 @@ export default function FullPlayer() {
                     }
                   }}
                 >
-                  {(overlay === 'video' ? vidPlaying : isPlaying) ? <Pause size={34} fill="currentColor" /> : <Play size={34} fill="currentColor" style={{ marginLeft: 3 }} />}
+                  <BcPlayPauseIcon playing={overlay === 'video' ? vidPlaying : isPlaying} size={32} />
                 </motion.button>
-                <motion.button type="button" whileTap={{ scale: 0.88 }} className="ctrl-btn large-sq" aria-label="Next" onClick={playNext}>
-                  <SkipForward size={25} fill="currentColor" />
+                <motion.button
+                  type="button" whileTap={{ scale: 0.88 }}
+                  className="ctrl-btn large-sq"
+                  aria-label="Next"
+                  onClick={() => { setNextPulse((p) => p + 1); playNext(); }}
+                >
+                  <BcForwardIcon size={26} pulse={nextPulse} />
                 </motion.button>
                 <motion.button
                   type="button" whileTap={{ scale: 0.88 }}
                   className={`ctrl-btn small-sq ${repeatMode !== 'none' ? 'active' : ''}`}
                   aria-label="Repeat"
-                  onClick={cycleRepeat}
+                  onClick={() => { setRepeatPulse((p) => p + 1); cycleRepeat(); }}
                 >
-                  {repeatMode === 'one' ? <Repeat1 size={20} /> : <Repeat size={20} />}
+                  <BcRepeatIcon size={22} mode={repeatMode} pulse={repeatPulse} />
                 </motion.button>
               </div>
 

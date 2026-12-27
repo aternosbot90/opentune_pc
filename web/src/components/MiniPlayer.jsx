@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Heart, Music2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { Heart, Music2 } from 'lucide-react';
+import { BcBackwardIcon, BcForwardIcon, BcPlayPauseIcon } from './AnimatedTransportIcons';
 import { usePlayer } from '../context/PlayerContext';
 import { fetchLyricsData } from '../lib/media';
 import ArtImage from './ArtImage';
@@ -34,6 +35,8 @@ export default function MiniPlayer() {
   } = usePlayer();
 
   const [lyricLines, setLyricLines] = useState([]);
+  const [prevPulse, setPrevPulse] = useState(0);
+  const [nextPulse, setNextPulse] = useState(0);
 
   useEffect(() => {
     if (!currentTrack?.id) { setLyricLines([]); return; }
@@ -145,9 +148,9 @@ export default function MiniPlayer() {
               className="icon-btn mini-ctrl-btn"
               aria-label="Previous song"
               whileTap={{ scale: 0.85 }}
-              onClick={playPrev}
+              onClick={() => { setPrevPulse((p) => p + 1); playPrev(); }}
             >
-              <SkipBack size={18} fill="currentColor" />
+              <BcBackwardIcon size={18} pulse={prevPulse} />
             </motion.button>
             <motion.button
               type="button"
@@ -156,16 +159,16 @@ export default function MiniPlayer() {
               whileTap={{ scale: 0.88 }}
               onClick={togglePlayback}
             >
-              {isPlaying ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
+              <BcPlayPauseIcon playing={isPlaying} size={19} />
             </motion.button>
             <motion.button
               type="button"
               className="icon-btn mini-ctrl-btn"
               aria-label="Next song"
               whileTap={{ scale: 0.85 }}
-              onClick={playNext}
+              onClick={() => { setNextPulse((p) => p + 1); playNext(); }}
             >
-              <SkipForward size={18} fill="currentColor" />
+              <BcForwardIcon size={18} pulse={nextPulse} />
             </motion.button>
             <motion.button
               type="button"

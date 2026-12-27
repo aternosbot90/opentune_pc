@@ -5950,6 +5950,19 @@ m3e-icon,
 .control-btn.active svg {
   animation: bitchordSpinOnce 0.4s cubic-bezier(0.215, 0.61, 0.355, 1);
 }
+@keyframes bitchordSkipNudge {
+  0% { transform: translateX(0) scale(1); }
+  40% { transform: translateX(5px) scale(0.9); }
+  100% { transform: translateX(0) scale(1); }
+}
+@keyframes bitchordPrevNudge {
+  0% { transform: translateX(0) scale(1); }
+  40% { transform: translateX(-5px) scale(0.9); }
+  100% { transform: translateX(0) scale(1); }
+}
+.bc-anim-pop m3e-icon, .bc-anim-pop svg { animation: bitchordIconPop 0.32s cubic-bezier(0.215, 0.61, 0.355, 1); }
+.bc-anim-skip m3e-icon, .bc-anim-skip svg { animation: bitchordSkipNudge 0.34s cubic-bezier(0.215, 0.61, 0.355, 1); }
+.bc-anim-prev m3e-icon, .bc-anim-prev svg { animation: bitchordPrevNudge 0.34s cubic-bezier(0.215, 0.61, 0.355, 1); }
 
 /* Light iOS Style Glass */
 body.light-theme[data-ui-theme="ios-glass"] {

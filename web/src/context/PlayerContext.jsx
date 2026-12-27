@@ -600,6 +600,52 @@ function loadSavedPlayback() {
     };
   }, []);
 
+  const applyRestoreSeekSafely = useCallback((el) => {
+    const target = restoringSeekRef.current;
+    if (!el || target <= 1) return;
+    const doSeek = () => {
+      try {
+        el.currentTime = target;
+        setCurrentTime(target);
+        restoringSeekRef.current = 0;
+      } catch {}
+    };
+    if (el.readyState >= 1) {
+      doSeek();
+    } else {
+      const onMeta = () => {
+        el.removeEventListener('loadedmetadata', onMeta);
+        el.removeEventListener('canplay', onMeta);
+        doSeek();
+      };
+      el.addEventListener('loadedmetadata', onMeta);
+      el.addEventListener('canplay', onMeta);
+    }
+  }, []);
+
+  // Pre-warm restored track URL on mount so clicking Play after reload is instant
+  useEffect(() => {
+    const saved = initialPlayback?.currentTrack;
+    if (!saved?.id || String(saved.id).startsWith('itunes_')) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const off = await getOfflineAudioUrl(saved.id);
+        if (cancelled) { if (off) URL.revokeObjectURL(off); return; }
+        if (off) {
+          preloadedBlobRef.current = { id: saved.id, blobUrl: off };
+          preloadedRef.current = { id: saved.id, url: off };
+          return;
+        }
+        if (online && !offlineMode) {
+          const url = await getAudioStreamUrl(saved, stateRef.current.prefs.audioQuality);
+          if (!cancelled && url) preloadedRef.current = { id: saved.id, url };
+        }
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   const playTrack = useCallback(async (rawTrack, newQueue = null, idx = 0, opts = {}) => {
     if (!rawTrack?.id) return;
     const seq = ++playSeqRef.current;
@@ -721,8 +767,10 @@ function loadSavedPlayback() {
         el.src = preloadedBlobRef.current.blobUrl;
         el.playbackRate = stateRef.current.prefs.speed || 1;
         el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+        applyRestoreSeekSafely(el);
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
+        applyRestoreSeekSafely(el);
         setIsPlaying(true);
         const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
         const curI = Array.isArray(newQueue) ? idx : (typeof idx === 'number' && idx >= 0 ? idx : stateRef.current.queueIndex);
@@ -748,8 +796,10 @@ function loadSavedPlayback() {
           el.src = cachedUrl;
           el.playbackRate = stateRef.current.prefs.speed || 1;
           el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+          applyRestoreSeekSafely(el);
           await el.play();
           if (playSeqRef.current !== seq) { el.pause(); return; }
+          applyRestoreSeekSafely(el);
           setIsPlaying(true);
           toast(`Playing offline: ${track.title}`);
           return;
@@ -776,16 +826,10 @@ function loadSavedPlayback() {
         el.src = url;
         el.playbackRate = stateRef.current.prefs.speed || 1;
         el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+        applyRestoreSeekSafely(el);
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
-        if (restoringSeekRef.current > 1) {
-          const seekTarget = restoringSeekRef.current;
-          restoringSeekRef.current = 0;
-          try {
-            el.currentTime = seekTarget;
-            setCurrentTime(seekTarget);
-          } catch {}
-        }
+        applyRestoreSeekSafely(el);
         setIsPlaying(true);
         autoCachePlayedTrack(track, url);
         const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
@@ -805,16 +849,10 @@ function loadSavedPlayback() {
         el.src = `/api/audio?id=${encodeURIComponent(track.id)}&quality=low&proxy=1`;
         el.playbackRate = stateRef.current.prefs.speed || 1;
         el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+        applyRestoreSeekSafely(el);
         await el.play();
         if (playSeqRef.current !== seq) { el.pause(); return; }
-        if (restoringSeekRef.current > 1) {
-          const seekTarget = restoringSeekRef.current;
-          restoringSeekRef.current = 0;
-          try {
-            el.currentTime = seekTarget;
-            setCurrentTime(seekTarget);
-          } catch {}
-        }
+        applyRestoreSeekSafely(el);
         setIsPlaying(true);
         autoCachePlayedTrack(track);
         const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
