@@ -55,21 +55,21 @@ jobs:
       - name: Build unsigned iOS Archive & package IPA
         working-directory: web/ios/App
         run: |
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -archivePath build/App.xcarchive archive
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos MARKETING_VERSION=3.1.29 CURRENT_PROJECT_VERSION=139 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -archivePath build/App.xcarchive archive
           mkdir -p build/ipa/Payload
           cp -R build/App.xcarchive/Products/Applications/App.app build/ipa/Payload/
           cd build/ipa
-          zip -r ../../../OpenTune-iOS.ipa Payload
+          zip -r ../../../OpenTune-PC-3.1.29-iOS.ipa Payload
 
-      - name: Upload OpenTune-iOS.ipa artifact
+      - name: Upload OpenTune-PC-3.1.29-iOS.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenTune-iOS-IPA
-          path: web/OpenTune-iOS.ipa
+          name: OpenTune-PC-3.1.29-iOS-IPA
+          path: web/OpenTune-PC-3.1.29-iOS.ipa
 
       - name: Attach IPA to GitHub Release (if triggered by release)
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" web/OpenTune-iOS.ipa --clobber
+          gh release upload "${{ github.event.release.tag_name }}" web/OpenTune-PC-3.1.29-iOS.ipa --clobber
