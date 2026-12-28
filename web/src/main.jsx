@@ -4,15 +4,35 @@ import { Analytics } from '@vercel/analytics/react';
 import App from './App';
 import './index.css';
 
-if (typeof window !== 'undefined' && (window.location.protocol === 'capacitor:' || window.Capacitor?.isNativePlatform?.())) {
-  const origFetch = window.fetch.bind(window);
+const IS_REMOTE_API_SHELL =
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'file:' ||
+    window.location.protocol === 'content:' ||
+    window.Capacitor?.isNativePlatform?.() ||
+    window.__OPENTUNE_SINGLEFILE__);
+
+if (IS_REMOTE_API_SHELL) {
   const API_ORIGIN = 'https://opentunepc-web.vercel.app';
+  const origFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
     if (typeof input === 'string' && input.startsWith('/api/')) {
       return origFetch(`${API_ORIGIN}${input}`, init);
     }
     return origFetch(input, init);
   };
+  const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+  if (desc && desc.set) {
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+      configurable: true,
+      enumerable: desc.enumerable,
+      get: desc.get,
+      set(val) {
+        const next = typeof val === 'string' && val.startsWith('/api/') ? `${API_ORIGIN}${val}` : val;
+        return desc.set.call(this, next);
+      },
+    });
+  }
 }
 
 class ErrorBoundary extends React.Component {
@@ -49,11 +69,11 @@ createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary>
       <App />
-      <Analytics />
+      {!IS_REMOTE_API_SHELL && <Analytics />}
     </ErrorBoundary>
   </React.StrictMode>
 );
 
-if ('serviceWorker' in navigator) {
+if (!IS_REMOTE_API_SHELL && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
