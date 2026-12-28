@@ -540,7 +540,7 @@ module.exports = async (req, res) => {
       const m = reqRange.match(/bytes=(\d+)-(\d*)/i);
       if (m) {
         const s = Number(m[1]);
-        const e = m[2] ? Math.min(Number(m[2]), s + 2097151) : s + 2097151;
+        const e = m[2] ? Math.min(Number(m[2]), s + 1048575) : s + 1048575;
         fetchHeaders.Range = `bytes=${s}-${e}`;
       } else {
         fetchHeaders.Range = reqRange;
@@ -548,7 +548,7 @@ module.exports = async (req, res) => {
     }
     let upstream = await fetch(stream.url, {
       headers: fetchHeaders,
-      signal: AbortSignal.timeout(9000),
+      signal: AbortSignal.timeout(15000),
     }).catch(() => null);
 
     // If cached/direct URL failed (e.g. 403 IP-lock or expired), re-resolve across ALL providers
@@ -557,7 +557,7 @@ module.exports = async (req, res) => {
       const fresh = await resolveFreshStream().catch(() => null);
       if (fresh?.url) {
         stream = fresh;
-        upstream = await fetch(fresh.url, { headers: fetchHeaders, signal: AbortSignal.timeout(9000) }).catch(() => null);
+        upstream = await fetch(fresh.url, { headers: fetchHeaders, signal: AbortSignal.timeout(15000) }).catch(() => null);
       }
     }
 
@@ -575,7 +575,7 @@ module.exports = async (req, res) => {
       const m = reqRange.match(/bytes=(\d+)-(\d*)/i);
       if (m) {
         const start = Number(m[1]);
-        const end = Math.min(buf.length - 1, m[2] ? Number(m[2]) : start + 2097151);
+        const end = Math.min(buf.length - 1, m[2] ? Number(m[2]) : start + 1048575);
         const totalLen = buf.length;
         buf = buf.subarray(start, end + 1);
         status = 206;
