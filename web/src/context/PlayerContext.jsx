@@ -757,7 +757,6 @@ function loadSavedPlayback() {
       !String(rawTrack.id).startsWith('itunes_') &&
       online &&
       !offlineMode &&
-      !isTrackCached(rawTrack.id) &&
       audioRef.current
     ) {
       try {
