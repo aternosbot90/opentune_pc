@@ -4,6 +4,17 @@ import { Analytics } from '@vercel/analytics/react';
 import App from './App';
 import './index.css';
 
+if (typeof window !== 'undefined' && (window.location.protocol === 'capacitor:' || window.Capacitor?.isNativePlatform?.())) {
+  const origFetch = window.fetch.bind(window);
+  const API_ORIGIN = 'https://opentunepc-web.vercel.app';
+  window.fetch = (input, init) => {
+    if (typeof input === 'string' && input.startsWith('/api/')) {
+      return origFetch(`${API_ORIGIN}${input}`, init);
+    }
+    return origFetch(input, init);
+  };
+}
+
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);

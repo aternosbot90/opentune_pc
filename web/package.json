@@ -9,6 +9,9 @@
   },
   "dependencies": {
     "@animateicons/react": "^0.13.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "@icons-d2/animated": "^0.1.0",
     "@icons-d2/react": "^0.1.0",
     "@vercel/analytics": "^1.5.0",

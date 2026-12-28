@@ -1,0 +1,75 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published, edited]
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/build-ios-ipa.yml'
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies & build web bundle
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Generate Capacitor iOS project
+        working-directory: web
+        run: |
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Configure iOS Background Audio & Permissions
+        working-directory: web/ios/App/App
+        run: |
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'OpenTune uses the microphone for voice search and AI commands.'" Info.plist || true
+          cp ../../../public/icon.png Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png || true
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('AppDelegate.swift')
+          txt = p.read_text()
+          if 'AVFoundation' not in txt:
+              txt = 'import AVFoundation\n' + txt
+          hook = 'try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        try? AVAudioSession.sharedInstance().setActive(true)'
+          if 'AVAudioSession' not in txt:
+              txt = txt.replace('return true', f'{hook}\n        return true', 1)
+          p.write_text(txt)
+          PY
+
+      - name: Build unsigned iOS Archive & package IPA
+        working-directory: web/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -archivePath build/App.xcarchive archive
+          mkdir -p build/ipa/Payload
+          cp -R build/App.xcarchive/Products/Applications/App.app build/ipa/Payload/
+          cd build/ipa
+          zip -r ../../../OpenTune-iOS.ipa Payload
+
+      - name: Upload OpenTune-iOS.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenTune-iOS-IPA
+          path: web/OpenTune-iOS.ipa
+
+      - name: Attach IPA to GitHub Release (if triggered by release)
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" web/OpenTune-iOS.ipa --clobber

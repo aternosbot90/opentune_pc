@@ -1,0 +1,11 @@
+{
+  "appId": "com.throttlekillz.opentune.ios",
+  "appName": "OpenTune",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "ios": {
+    "contentInset": "automatic",
+    "allowsLinkPreview": false,
+    "preferredContentMode": "mobile"
+  }
+}
