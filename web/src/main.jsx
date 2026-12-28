@@ -9,8 +9,33 @@ const IS_REMOTE_API_SHELL =
   (window.location.protocol === 'capacitor:' ||
     window.location.protocol === 'file:' ||
     window.location.protocol === 'content:' ||
+    window.location.protocol === 'about:' ||
+    window.location.origin === 'null' ||
     window.Capacitor?.isNativePlatform?.() ||
     window.__OPENTUNE_SINGLEFILE__);
+
+if (typeof window !== 'undefined' && (IS_REMOTE_API_SHELL || window.location.origin === 'null')) {
+  const origPush = window.history.pushState?.bind(window.history);
+  const origReplace = window.history.replaceState?.bind(window.history);
+  if (origPush) {
+    window.history.pushState = (state, title, url) => {
+      try {
+        return origPush(state, title, window.location.origin === 'null' ? undefined : url);
+      } catch {
+        try { return origPush(state, title); } catch {}
+      }
+    };
+  }
+  if (origReplace) {
+    window.history.replaceState = (state, title, url) => {
+      try {
+        return origReplace(state, title, window.location.origin === 'null' ? undefined : url);
+      } catch {
+        try { return origReplace(state, title); } catch {}
+      }
+    };
+  }
+}
 
 if (IS_REMOTE_API_SHELL) {
   const API_ORIGIN = 'https://opentunepc-web.vercel.app';
