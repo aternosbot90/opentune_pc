@@ -10,6 +10,7 @@ import {
   getOfflineAudioUrl,
   getOfflineTracks,
   hexToRgb,
+  isTrackCached,
   loadYtIframeApi,
   normalizeTrack,
   prefetchAudioStream,
@@ -330,7 +331,7 @@ function loadSavedPlayback() {
   const [nextShuffleIdx, setNextShuffleIdx] = useState(-1);
   const toastTimerRef = useRef(null);
   const stateRef = useRef({});
-  stateRef.current = { queue, queueIndex, currentTrack, isShuffle, repeatMode, prefs, aiConfig, sleepEndAt };
+  stateRef.current = { queue, queueIndex, currentTrack, isPlaying, isShuffle, repeatMode, prefs, aiConfig, sleepEndAt };
 
   const toast = useCallback((msg) => {
     setToastMsg(msg);
@@ -746,8 +747,46 @@ function loadSavedPlayback() {
     const seq = ++playSeqRef.current;
     const alreadyStartedUrl = opts?.alreadyStartedUrl || '';
 
-    // Pause previous song unless onEnded already started the preloaded next track synchronously
-    if (!alreadyStartedUrl) {
+    // Synchronously preserve iOS Safari / PWA user-gesture token by starting HTML5 <audio>
+    // BEFORE any await (avoids NotAllowedError and prevents falling back to YouTube IFrame,
+    // which iOS always pauses when minimized or screen-locked).
+    let syncPlayPromise = null;
+    let syncStartedUrl = '';
+    if (
+      !alreadyStartedUrl &&
+      !String(rawTrack.id).startsWith('itunes_') &&
+      online &&
+      !offlineMode &&
+      !isTrackCached(rawTrack.id) &&
+      audioRef.current
+    ) {
+      try {
+        const el = audioRef.current;
+        const qVal = stateRef.current.prefs.audioQuality || 'auto';
+        if (preloadedBlobRef.current.id === rawTrack.id && preloadedBlobRef.current.blobUrl) {
+          syncStartedUrl = preloadedBlobRef.current.blobUrl;
+        } else if (preloadedRef.current.id === rawTrack.id && preloadedRef.current.url) {
+          const pre = preloadedRef.current.url;
+          syncStartedUrl = /^https:\/\/[a-z0-9.-]+\.googlevideo\.com\//i.test(pre)
+            ? `/api/audio?id=${encodeURIComponent(rawTrack.id)}&quality=${encodeURIComponent(qVal)}&proxy=1&u=${encodeURIComponent(pre)}`
+            : pre;
+        } else {
+          syncStartedUrl = `/api/audio?id=${encodeURIComponent(rawTrack.id)}&title=${encodeURIComponent(rawTrack.title || '')}&artist=${encodeURIComponent(rawTrack.artist || '')}&quality=${encodeURIComponent(qVal)}&proxy=1`;
+        }
+        engineRef.current = 'audio';
+        wantPlayingRef.current = true;
+        lastAudioTimeRef.current = 0;
+        recoveryRef.current = { id: rawTrack.id, count: 0 };
+        el.src = syncStartedUrl;
+        el.playbackRate = stateRef.current.prefs.speed || 1;
+        el.volume = Math.max(0, Math.min(1, stateRef.current.prefs.audioVolume ?? 1));
+        applyRestoreSeekSafely(el);
+        syncPlayPromise = el.play();
+      } catch {}
+    }
+
+    // Pause previous song unless onEnded or synchronous start already kicked off the track
+    if (!alreadyStartedUrl && !syncPlayPromise) {
       try {
         if (audioRef.current && !audioRef.current.paused) {
           audioRef.current.pause();
@@ -755,7 +794,7 @@ function loadSavedPlayback() {
       } catch {}
     }
     try { ytPlayerRef.current?.stopVideo?.(); } catch {}
-    if (!alreadyStartedUrl) setIsPlaying(false);
+    if (!alreadyStartedUrl && !syncPlayPromise) setIsPlaying(false);
 
     let track = normalizeTrack(rawTrack);
     delete track.previewUrl;
@@ -836,6 +875,23 @@ function loadSavedPlayback() {
             { src: art, sizes: '512x512', type: 'image/jpeg' },
           ],
         });
+      } catch {}
+    }
+
+    // 0a. If synchronous user-gesture play was kicked off at the top of playTrack, await it and return
+    if (syncPlayPromise && audioRef.current) {
+      try {
+        await syncPlayPromise;
+        if (playSeqRef.current !== seq) { audioRef.current.pause(); return; }
+        applyRestoreSeekSafely(audioRef.current);
+        setIsPlaying(true);
+        try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; } catch {}
+        autoCachePlayedTrack(track, syncStartedUrl);
+        const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
+        const curI = Array.isArray(newQueue) ? idx : (typeof idx === 'number' && idx >= 0 ? idx : stateRef.current.queueIndex);
+        if (qList?.[curI + 1]) prefetchAudioStream(qList[curI + 1], stateRef.current.prefs.audioQuality);
+        if (qList?.[curI + 2]) prefetchAudioStream(qList[curI + 2], stateRef.current.prefs.audioQuality);
+        return;
       } catch {}
     }
 
@@ -3010,9 +3066,12 @@ function loadSavedPlayback() {
                 : (preloadedRef.current.id === nextT.id && preloadedRef.current.url)
                   ? preloadedRef.current.url
                   : '';
-              const readyUrl = /^https:\/\/[a-z0-9.-]+\.googlevideo\.com\//i.test(readyRaw)
-                ? `/api/audio?id=${encodeURIComponent(nextT.id)}&quality=${encodeURIComponent(stateRef.current.prefs.audioQuality)}&proxy=1&u=${encodeURIComponent(readyRaw)}`
-                : readyRaw;
+              const qVal = stateRef.current.prefs.audioQuality || 'auto';
+              const readyUrl = readyRaw
+                ? (/^https:\/\/[a-z0-9.-]+\.googlevideo\.com\//i.test(readyRaw)
+                  ? `/api/audio?id=${encodeURIComponent(nextT.id)}&quality=${encodeURIComponent(qVal)}&proxy=1&u=${encodeURIComponent(readyRaw)}`
+                  : readyRaw)
+                : `/api/audio?id=${encodeURIComponent(nextT.id)}&title=${encodeURIComponent(nextT.title || '')}&artist=${encodeURIComponent(nextT.artist || '')}&quality=${encodeURIComponent(qVal)}&proxy=1`;
               if (readyUrl) {
                 try {
                   audioRef.current.src = readyUrl;
