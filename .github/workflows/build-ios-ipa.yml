@@ -39,7 +39,24 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'OpenTune uses the microphone for voice search and AI commands.'" Info.plist || true
-          cp ../../../public/icon.png Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png || true
+          mkdir -p Assets.xcassets/AppIcon.appiconset
+          sips -s format png -z 1024 1024 ../../../public/icon.png --out Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          cat > Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+          {
+            "images" : [
+              {
+                "filename" : "AppIcon-512@2x.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          JSON
           python3 - <<'PY'
           from pathlib import Path
           p = Path('AppDelegate.swift')
@@ -55,11 +72,11 @@ jobs:
       - name: Build unsigned iOS Archive & package IPA
         working-directory: web/ios/App
         run: |
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos MARKETING_VERSION=3.1.29 CURRENT_PROJECT_VERSION=139 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -archivePath build/App.xcarchive archive
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' MARKETING_VERSION=3.1.29 CURRENT_PROJECT_VERSION=139 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -archivePath build/App.xcarchive archive
           mkdir -p build/ipa/Payload
           cp -R build/App.xcarchive/Products/Applications/App.app build/ipa/Payload/
           cd build/ipa
-          zip -r ../../../OpenTune-PC-3.1.29-iOS.ipa Payload
+          zip -r "$GITHUB_WORKSPACE/web/OpenTune-PC-3.1.29-iOS.ipa" Payload
 
       - name: Upload OpenTune-PC-3.1.29-iOS.ipa artifact
         uses: actions/upload-artifact@v4
