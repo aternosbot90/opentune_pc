@@ -1580,7 +1580,7 @@ function triggerBitChordAnim(el, cls) {
 }
 
 document.addEventListener('pointerenter', (e) => {
-  const btn = e.target?.closest?.('button, m3e-icon-button, .nav-item, .sd-icon-btn, .ctrl-btn, .icon-btn, .topbar-btn');
+  const btn = e.target?.closest?.('button, m3e-button, m3e-icon-button, m3e-filter-chip, .nav-item, .sd-icon-btn, .ctrl-btn, .icon-btn, .topbar-btn, .chip, .mood-chip, .track-row, .ctx-item, .setting-item');
   if (btn && btn.querySelector?.('svg, m3e-icon, .material-symbols-rounded')) {
     const id = String(btn.id || '');
     const kind = id.includes('notif') ? 'ring' : id.includes('repeat') ? 'spin' : 'beat';
@@ -1589,7 +1589,7 @@ document.addEventListener('pointerenter', (e) => {
 }, true);
 
 document.addEventListener('click', (e) => {
-  const btn = e.target?.closest?.('button, m3e-icon-button, .nav-item, .ctrl-btn, .icon-btn, .topbar-btn');
+  const btn = e.target?.closest?.('button, m3e-button, m3e-icon-button, m3e-filter-chip, .nav-item, .ctrl-btn, .icon-btn, .topbar-btn, .chip, .mood-chip, .track-row, .ctx-item, .setting-item');
   if (btn && btn.querySelector?.('svg, m3e-icon, .material-symbols-rounded')) {
     const id = String(btn.id || '');
     const kind = id.includes('next') ? 'skip' : id.includes('prev') ? 'prev' : id.includes('repeat') ? 'spin' : id.includes('notif') ? 'ring' : 'beat';

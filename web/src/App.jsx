@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { playMotion } from '@icons-d2/animated';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import AiBotIcon from './components/AiBotIcon';
 import TopBar from './components/TopBar';
@@ -66,6 +67,37 @@ function AppShell() {
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0;
   }, [activeView]);
+
+  useEffect(() => {
+    const animateChildIcons = (e, isClick = false) => {
+      const target = e.target?.closest?.('button, [role="button"], a, .track-row, .android-srow, .ctx-item');
+      if (!target) return;
+      const svgs = target.querySelectorAll('svg');
+      if (!svgs.length) return;
+      const label = `${target.getAttribute('aria-label') || ''} ${target.title || ''}`.toLowerCase();
+      const motionName = label.includes('repeat')
+        ? 'spin'
+        : label.includes('notification') || label.includes('update') || label.includes('bell')
+          ? 'ring'
+          : isClick
+            ? 'beat'
+            : 'pulse';
+      svgs.forEach((svg) => {
+        try {
+          playMotion(svg, motionName);
+        } catch {
+          try {
+            svg.animate(
+              [{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }],
+              { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+            );
+          } catch {}
+        }
+      });
+    };
+    document.addEventListener('pointerenter', (e) => animateChildIcons(e, false), true);
+    document.addEventListener('click', (e) => animateChildIcons(e, true), true);
+  }, []);
 
   return (
     <>
