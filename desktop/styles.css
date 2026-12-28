@@ -6431,6 +6431,135 @@ body[data-ui-theme="studio"]:not(.light-theme) .studio-new-pill {
 .studio-kpi-badge.orange { background: #ff5a1f; }
 .studio-kpi-badge.dark { background: #27272a; }
 
+/* Pure Black Dark-Mode Music Studio / Label Dashboard (#0a0a0a + #141414/#1c1c1c) */
+body[data-ui-theme="studio"]:not(.light-theme) #app,
+body[data-ui-theme="studio"]:not(.light-theme) .app-layout,
+body[data-ui-theme="studio"]:not(.light-theme) .content-area {
+  background: #0a0a0a !important;
+  background-image: none !important;
+}
+body[data-ui-theme="studio"]:not(.light-theme) .ambient-glow-container {
+  display: none !important;
+}
+body[data-ui-theme="studio"]:not(.light-theme) #studio-dashboard-header,
+body[data-ui-theme="studio"]:not(.light-theme) #home-mood-chips,
+body[data-ui-theme="studio"]:not(.light-theme) #home-hero,
+body[data-ui-theme="studio"]:not(.light-theme) #home-speeddial-section,
+body[data-ui-theme="studio"]:not(.light-theme) #home-keep-section,
+body[data-ui-theme="studio"]:not(.light-theme) #home-forgotten-section,
+body[data-ui-theme="studio"]:not(.light-theme) #home-user-playlists-section,
+body[data-ui-theme="studio"]:not(.light-theme) #home-quick-picks-section,
+body[data-ui-theme="studio"]:not(.light-theme) #home-trending-section,
+body[data-ui-theme="studio"]:not(.light-theme) #home-extra-sections {
+  display: none !important;
+}
+.sd-root[hidden] { display: none !important; }
+.sd-root {
+  background: #0a0a0a;
+  color: #f4f4f5;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 20px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.sd-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sd-time { font-size: 0.85rem; color: #a1a1aa; font-weight: 500; min-width: 72px; }
+.sd-wordmark { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.04em; color: #fafafa; margin: 0 auto 0 12px; }
+.sd-top-actions { display: flex; align-items: center; gap: 10px; }
+.sd-icon-btn {
+  width: 36px; height: 36px; border-radius: 10px;
+  background: #141414; border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e4e4e7; display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: background 0.18s ease, border-color 0.18s ease;
+}
+.sd-icon-btn:hover { background: #1c1c1c; border-color: rgba(255, 255, 255, 0.18); }
+.sd-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: #fff;
+  font-weight: 700; font-size: 0.84rem; border: 1px solid rgba(255, 255, 255, 0.16); cursor: pointer;
+}
+.sd-pill-row { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.sd-pill-row::-webkit-scrollbar { display: none; }
+.sd-pill {
+  padding: 7px 14px; border-radius: 999px; background: #141414;
+  border: 1px solid rgba(255, 255, 255, 0.08); color: #a1a1aa;
+  font-size: 0.8rem; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.sd-pill:hover { background: #1c1c1c; color: #fafafa; border-color: rgba(255, 255, 255, 0.16); }
+.sd-pill.active { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border-color: rgba(59, 130, 246, 0.45); }
+.sd-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.sd-section-title { font-size: 1rem; font-weight: 600; color: #fafafa; margin: 0; }
+.sd-section-meta { font-size: 0.78rem; color: #71717a; }
+.sd-hscroll { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.sd-hscroll::-webkit-scrollbar { display: none; }
+.sd-artist-card {
+  flex: 0 0 200px; background: #141414; border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+  cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  animation: sdFadeUp 0.28s ease both;
+}
+.sd-artist-card:hover { background: #1c1c1c; border-color: rgba(255, 255, 255, 0.18); transform: translateY(-2px); }
+.sd-artist-card.active { border-color: rgba(59, 130, 246, 0.5); background: #171b24; }
+.sd-artist-avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255, 255, 255, 0.14); }
+.sd-artist-name { font-size: 0.92rem; font-weight: 600; color: #fafafa; }
+.sd-tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.sd-tag { font-size: 0.72rem; color: #a1a1aa; background: #1c1c1c; border: 1px solid rgba(255, 255, 255, 0.07); padding: 3px 8px; border-radius: 999px; }
+.sd-middle-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 860px) { .sd-middle-grid { grid-template-columns: 1fr; } }
+.sd-panel {
+  background: #141414; border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+}
+.sd-chat-list { display: flex; flex-direction: column; gap: 10px; max-height: 240px; overflow-y: auto; }
+.sd-msg { max-width: 86%; padding: 10px 13px; border-radius: 12px; font-size: 0.83rem; line-height: 1.45; border: 1px solid rgba(255, 255, 255, 0.07); animation: sdFadeUp 0.24s ease both; }
+.sd-msg.other { align-self: flex-start; background: #1c1c1c; color: #e4e4e7; }
+.sd-msg.you { align-self: flex-end; background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.3); color: #eff6ff; }
+.sd-msg-meta { display: flex; justify-content: space-between; gap: 10px; font-size: 0.7rem; color: #71717a; margin-bottom: 4px; font-weight: 600; }
+.sd-chat-input-row { display: flex; gap: 8px; margin-top: auto; }
+.sd-chat-input {
+  flex: 1; background: #0a0a0a; border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px; padding: 9px 12px; color: #fafafa; font-size: 0.82rem; outline: none;
+}
+.sd-chat-input:focus { border-color: rgba(59, 130, 246, 0.5); }
+.sd-doc-list { display: flex; flex-direction: column; gap: 10px; }
+.sd-doc-item {
+  display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px;
+  background: #1c1c1c; border: 1px solid rgba(255, 255, 255, 0.07); cursor: pointer;
+}
+.sd-doc-item:hover { border-color: rgba(255, 255, 255, 0.16); background: #222226; }
+.sd-doc-icon { width: 34px; height: 34px; border-radius: 9px; background: #141414; border: 1px solid rgba(255, 255, 255, 0.08); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.sd-doc-name { font-size: 0.84rem; font-weight: 600; color: #fafafa; }
+.sd-doc-size { font-size: 0.72rem; color: #71717a; }
+.sd-session-card {
+  flex: 0 0 265px; background: #141414; border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  animation: sdFadeUp 0.28s ease both;
+}
+.sd-session-card:hover { background: #1c1c1c; border-color: rgba(255, 255, 255, 0.18); transform: translateY(-2px); }
+.sd-session-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sd-session-artist { font-size: 0.82rem; font-weight: 600; color: #fafafa; }
+.sd-session-role { font-size: 0.72rem; color: #71717a; }
+.sd-session-title { font-size: 0.96rem; font-weight: 700; color: #fafafa; }
+.sd-session-time { font-size: 0.76rem; color: #a1a1aa; }
+.sd-session-desc { font-size: 0.78rem; color: #a1a1aa; line-height: 1.45; }
+.sd-badge { font-size: 0.7rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid transparent; }
+.sd-badge.progress { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border-color: rgba(59, 130, 246, 0.35); }
+.sd-badge.completed { background: rgba(34, 197, 94, 0.14); color: #4ade80; border-color: rgba(34, 197, 94, 0.32); }
+.sd-badge.scheduled { background: rgba(255, 255, 255, 0.06); color: #d4d4d8; border-color: rgba(255, 255, 255, 0.12); }
+.sd-badge.upcoming { background: rgba(161, 161, 170, 0.12); color: #a1a1aa; border-color: rgba(255, 255, 255, 0.1); }
+@keyframes sdFadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
 /* BitChord-PC Animated Icons across all interactive controls */
 @keyframes bitchordIconPop {
   0% { transform: scale(1); }

@@ -260,6 +260,77 @@
             </div>
           </div>
 
+          <!-- Pure Black Dark-Mode Music Studio / Label Dashboard (visible when Studio Dark is active) -->
+          <div id="studio-dark-dashboard" class="sd-root" hidden>
+            <div class="sd-topbar">
+              <span class="sd-time" id="sd-clock">2:16 pm</span>
+              <h1 class="sd-wordmark">STUDIO</h1>
+              <div class="sd-top-actions">
+                <button type="button" class="sd-icon-btn" id="sd-btn-search" title="Search">🔍</button>
+                <button type="button" class="sd-icon-btn" id="sd-btn-notif" title="Notifications">🔔</button>
+                <button type="button" class="sd-avatar" id="sd-btn-avatar" title="Settings">S</button>
+              </div>
+            </div>
+
+            <div class="sd-pill-row" id="sd-genre-bar">
+              <button type="button" class="sd-pill active" data-sd-genre="All">All</button>
+              <button type="button" class="sd-pill" data-sd-genre="Indie">Indie</button>
+              <button type="button" class="sd-pill" data-sd-genre="Electronic">Electronic</button>
+              <button type="button" class="sd-pill" data-sd-genre="Hip Hop">Hip Hop</button>
+              <button type="button" class="sd-pill" data-sd-genre="Pop">Pop</button>
+              <button type="button" class="sd-pill" data-sd-genre="Rock">Rock</button>
+              <button type="button" class="sd-pill" data-sd-genre="R&B">R&amp;B</button>
+            </div>
+
+            <section>
+              <div class="sd-section-head">
+                <h2 class="sd-section-title">Artists</h2>
+                <span class="sd-section-meta" id="sd-artists-count">5 artists</span>
+              </div>
+              <div class="sd-hscroll" id="sd-artists-row"></div>
+            </section>
+
+            <div class="sd-middle-grid">
+              <section class="sd-panel">
+                <div class="sd-section-head" style="margin-bottom:0;">
+                  <h2 class="sd-section-title">Session Notes</h2>
+                  <span class="sd-section-meta">Jax • Mix Thread</span>
+                </div>
+                <div class="sd-chat-list" id="sd-chat-list"></div>
+                <form class="sd-chat-input-row" id="sd-chat-form">
+                  <input type="text" class="sd-chat-input" id="sd-chat-input" placeholder="Write a mix note to Jax..." />
+                  <button type="submit" class="sd-icon-btn" title="Send">➤</button>
+                </form>
+              </section>
+
+              <section class="sd-panel">
+                <div class="sd-section-head" style="margin-bottom:0;">
+                  <h2 class="sd-section-title">Documents</h2>
+                  <span class="sd-section-meta">3 files</span>
+                </div>
+                <div class="sd-doc-list" id="sd-doc-list">
+                  <div class="sd-doc-item" data-doc="Mix_v3.wav"><span class="sd-doc-icon">🎵</span><div><div class="sd-doc-name">Mix_v3.wav</div><div class="sd-doc-size">12.4 MB • 24-bit WAV</div></div></div>
+                  <div class="sd-doc-item" data-doc="Contract.pdf"><span class="sd-doc-icon">📄</span><div><div class="sd-doc-name">Contract.pdf</div><div class="sd-doc-size">2.1 MB • Signed Split Sheet</div></div></div>
+                  <div class="sd-doc-item" data-doc="Artwork.png"><span class="sd-doc-icon">🖼️</span><div><div class="sd-doc-name">Artwork.png</div><div class="sd-doc-size">4.8 MB • 3000×3000 Cover</div></div></div>
+                </div>
+              </section>
+            </div>
+
+            <section>
+              <div class="sd-section-head">
+                <h2 class="sd-section-title">Today’s Sessions</h2>
+                <div class="sd-pill-row" id="sd-session-tabs">
+                  <button type="button" class="sd-pill active" data-sd-status="All">All</button>
+                  <button type="button" class="sd-pill" data-sd-status="In Progress">In Progress</button>
+                  <button type="button" class="sd-pill" data-sd-status="Scheduled">Scheduled</button>
+                  <button type="button" class="sd-pill" data-sd-status="Upcoming">Upcoming</button>
+                  <button type="button" class="sd-pill" data-sd-status="Completed">Completed</button>
+                </div>
+              </div>
+              <div class="sd-hscroll" id="sd-sessions-row"></div>
+            </section>
+          </div>
+
           <div id="home-mood-chips" class="category-chips-bar">
             <m3e-filter-chip class="chip mood-chip" data-chip="podcasts">Podcasts</m3e-filter-chip>
             <m3e-filter-chip class="chip mood-chip" data-chip="sleep">Sleep</m3e-filter-chip>
