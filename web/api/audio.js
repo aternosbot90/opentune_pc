@@ -90,9 +90,6 @@ async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'AND
   if (isTv) {
     headers['X-YouTube-Client-Name'] = '7';
     headers['X-YouTube-Client-Version'] = '7.20241120.10.00';
-    Object.assign(headers, buildYtAuthHeaders(process.env.YT_COOKIE));
-  } else if (process.env.YT_COOKIE) {
-    headers['Cookie'] = process.env.YT_COOKIE;
   }
   const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
     method: 'POST',
@@ -500,9 +497,6 @@ module.exports = async (req, res) => {
         resolveFromPiped(videoId),
         resolveFromInvidious(videoId),
       ];
-      if (process.env.YT_COOKIE) {
-        racers.unshift(resolveFromInnerTube(videoId, quality, 'TVHTML5'));
-      }
       return await raceFirstTruthy(racers);
     };
 
