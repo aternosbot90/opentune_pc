@@ -1,5 +1,6 @@
 import React from 'react';
-import { BarChart3, Bell, ChevronLeft, ChevronRight, History, Moon, Sun } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
+import { BellIcon, ChevronLeftIcon, ChevronRightIcon, HistoryIcon, MoonIcon, SunIcon } from '@animateicons/react/lucide';
 import { usePlayer } from '../context/PlayerContext';
 
 export default function TopBar() {
@@ -36,7 +37,7 @@ export default function TopBar() {
           title="Back"
           style={{ opacity: canGoBack ? 1 : 0.35 }}
         >
-          <ChevronLeft size={19} />
+          <ChevronLeftIcon size={19} animateOnHover animateOnTap />
         </button>
         <button
           type="button"
@@ -47,7 +48,7 @@ export default function TopBar() {
           title="Forward"
           style={{ opacity: canGoForward ? 1 : 0.35 }}
         >
-          <ChevronRight size={19} />
+          <ChevronRightIcon size={19} animateOnHover animateOnTap />
         </button>
         <div className="brand" onClick={() => setActiveView('home')} role="button" tabIndex={0}>
           <div className="brand-tile">
@@ -71,7 +72,7 @@ export default function TopBar() {
           {!online ? 'No Net' : offlineMode ? 'Offline Mode' : 'Online'}
         </button>
         <button type="button" className="icon-btn" onClick={() => setActiveView('history')} aria-label="History">
-          <History size={20} />
+          <HistoryIcon size={20} animateOnHover animateOnTap />
         </button>
         <button type="button" className="icon-btn" onClick={() => setActiveView('stats')} aria-label="Stats">
           <BarChart3 size={20} />
@@ -88,7 +89,7 @@ export default function TopBar() {
             aria-label="Toggle Studio Light/Dark"
             title={isStudioLight ? 'Switch to Studio Dark' : 'Switch to Studio Light'}
           >
-            {isStudioLight ? <Moon size={19} /> : <Sun size={19} />}
+            {isStudioLight ? <MoonIcon size={19} animateOnHover animateOnTap /> : <SunIcon size={19} animateOnHover animateOnTap />}
           </button>
         )}
         <button
@@ -97,7 +98,7 @@ export default function TopBar() {
           onClick={() => toast('OpenTune React — Fluid Motion, Synced Lyrics & AI')}
           aria-label="Updates"
         >
-          <Bell size={20} />
+          <BellIcon size={20} animateOnHover animateOnTap />
         </button>
         <button type="button" className="avatar-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings and Account">
           {accountAvatar ? (

@@ -1,14 +1,14 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Compass, LayoutGrid, Search, Video } from 'lucide-react';
+import { CompassIcon, LayoutGridIcon, SearchIcon, VideoIcon } from '@animateicons/react/lucide';
 import { usePlayer } from '../context/PlayerContext';
 import AiBotIcon from './AiBotIcon';
 
 const NAV_ITEMS = [
-  { id: 'home', label: 'Home', Icon: Compass },
-  { id: 'search', label: 'Search', Icon: Search },
-  { id: 'library', label: 'Library', Icon: LayoutGrid },
-  { id: 'video', label: 'Video', Icon: Video },
+  { id: 'home', label: 'Home', Icon: CompassIcon },
+  { id: 'search', label: 'Search', Icon: SearchIcon },
+  { id: 'library', label: 'Library', Icon: LayoutGridIcon },
+  { id: 'video', label: 'Video', Icon: VideoIcon },
   { id: 'ai', label: 'AI', Icon: AiBotIcon },
 ];
 
@@ -35,7 +35,7 @@ export default function BottomNav() {
                 transition={{ type: 'spring', stiffness: 420, damping: 32 }}
               />
             )}
-            <Icon size={20} strokeWidth={active ? 2.3 : 1.9} />
+            <Icon size={20} strokeWidth={active ? 2.3 : 1.9} animate={active} animateOnHover animateOnTap />
             <AnimatePresence initial={false}>
               {active && (
                 <motion.span

@@ -8,6 +8,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@animateicons/react": "^0.13.1",
+    "@icons-d2/animated": "^0.1.0",
+    "@icons-d2/react": "^0.1.0",
     "@vercel/analytics": "^1.5.0",
     "framer-motion": "^11.15.0",
     "lucide-react": "^0.469.0",

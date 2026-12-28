@@ -1526,12 +1526,63 @@ function updatePlayPauseUI() {
   }
 }
 
+function triggerD2Motion(target, kind = 'beat') {
+  const svg = target?.tagName === 'SVG' ? target : target?.querySelector?.('svg');
+  if (!svg || typeof svg.animate !== 'function') return;
+  try {
+    svg.style.transformOrigin = 'center center';
+    if (kind === 'skip') {
+      svg.animate(
+        [{ transform: 'translateX(0) scale(1)' }, { transform: 'translateX(4px) scale(1.12)' }, { transform: 'translateX(0) scale(1)' }],
+        { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    } else if (kind === 'prev') {
+      svg.animate(
+        [{ transform: 'translateX(0) scale(1)' }, { transform: 'translateX(-4px) scale(1.12)' }, { transform: 'translateX(0) scale(1)' }],
+        { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    } else if (kind === 'spin') {
+      svg.animate(
+        [{ transform: 'rotate(0deg) scale(0.92)' }, { transform: 'rotate(360deg) scale(1)' }],
+        { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    } else if (kind === 'ring') {
+      svg.animate(
+        [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(14deg)' },
+          { transform: 'rotate(-12deg)' },
+          { transform: 'rotate(8deg)' },
+          { transform: 'rotate(0deg)' },
+        ],
+        { duration: 380, easing: 'ease-in-out' }
+      );
+    } else {
+      svg.animate(
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(0.94)' }, { transform: 'scale(1)' }],
+        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    }
+  } catch (_) {}
+}
+
 function triggerBitChordAnim(el, cls) {
   if (!el) return;
   el.classList.remove(cls);
   void el.offsetWidth;
   el.classList.add(cls);
+  const kind = cls.includes('skip') ? 'skip' : cls.includes('prev') ? 'prev' : 'beat';
+  triggerD2Motion(el, kind);
 }
+
+document.addEventListener('pointerenter', (e) => {
+  const btn = e.target?.closest?.('button, m3e-icon-button, .nav-item, .sd-icon-btn');
+  if (btn && btn.querySelector?.('svg')) {
+    const id = String(btn.id || '');
+    const kind = id.includes('notif') ? 'ring' : id.includes('repeat') ? 'spin' : 'beat';
+    triggerD2Motion(btn, kind);
+  }
+}, true);
 
 btnPlayPause.addEventListener('click', () => {
   triggerBitChordAnim(btnPlayPause, 'bc-anim-pop');
@@ -11398,19 +11449,11 @@ function filterSettingsCategory(cat) {
 }
 
 function updateStudioDashboardHeader() {
-  const darkDash = document.getElementById('studio-dark-dashboard');
   const hdr = document.getElementById('studio-dashboard-header');
-  const isStudio = settings.uiThemeStyle === 'studio';
-  const isLight = settings.darkMode === 'light';
-  if (darkDash) {
-    darkDash.hidden = !(isStudio && !isLight);
-    if (isStudio && !isLight && typeof renderStudioDarkDashboard === 'function') {
-      renderStudioDarkDashboard();
-    }
-  }
   if (!hdr) return;
-  hdr.hidden = !(isStudio && isLight);
-  if (!(isStudio && isLight)) return;
+  const isStudio = settings.uiThemeStyle === 'studio';
+  hdr.hidden = !isStudio;
+  if (!isStudio) return;
   const likedCount = state.likedSongs?.size ?? state.likedSongsData?.length ?? 0;
   const plCount = (state.playlists || []).length;
   const recCount = (state.history || []).length;
@@ -11431,117 +11474,6 @@ function updateStudioDashboardHeader() {
     dateEl.textContent = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   }
 }
-
-const SD_ARTISTS = [
-  { id: 'luna', name: 'Luna Vale', genres: ['Pop', 'R&B'], avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=240&q=80' },
-  { id: 'riff', name: 'Riff Stanton', genres: ['Electronic', 'House'], avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=240&q=80' },
-  { id: 'zara', name: 'Zara Bloom', genres: ['Indie', 'Pop'], avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=240&q=80' },
-  { id: 'kairo', name: 'Kairo West', genres: ['Hip Hop'], avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=240&q=80' },
-  { id: 'jax', name: 'Jax Merd', genres: ['Rock', 'Lo-fi'], avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=240&q=80' },
-];
-const SD_SESSIONS = [
-  { artist: 'Jax Merd', role: 'Producer / Mixer', type: 'Mix Review', datetime: '28 Mar 2025 • 2:15 pm', status: 'In Progress', badge: 'progress', desc: 'Finalize the mix and master for the album launch.' },
-  { artist: 'Zara Bloom', role: 'Artist / Singer', type: 'Contract Sign', datetime: '28 Mar 2025 • 4:00 pm', status: 'Scheduled', badge: 'scheduled', desc: 'Review distribution splits and publishing terms.' },
-  { artist: 'Kairo West', role: 'Producer / Beatmaker', type: 'Mastering Session', datetime: '28 Mar 2025 • 6:30 pm', status: 'Upcoming', badge: 'upcoming', desc: 'Check -9 LUFS target across streaming & vinyl masters.' },
-  { artist: 'Luna Vale', role: 'Singer / Songwriter', type: 'Vocal Comp', datetime: '28 Mar 2025 • 10:00 am', status: 'Completed', badge: 'completed', desc: 'Locked lead vocal takes and harmonies for Midnight Echoes.' },
-];
-const sdState = {
-  genre: 'All',
-  status: 'All',
-  artistId: 'luna',
-  notes: [
-    { sender: 'Jax', time: '2:11 pm', text: 'Pushed the vocal up +1.5 dB on the chorus — check the low end on verse 2.' },
-    { sender: 'You', time: '2:13 pm', text: 'Sounds cleaner. Can we tighten the sub around 55 Hz before the master?' },
-    { sender: 'Jax', time: '2:14 pm', text: 'Master is hitting -9 LUFS with plenty of headroom. Sending Mix v4 in ten.' },
-    { sender: 'You', time: '2:16 pm', text: 'Great, let’s lock it in for the album launch.' },
-  ],
-};
-
-function renderStudioDarkDashboard() {
-  const clock = document.getElementById('sd-clock');
-  if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
-
-  const artistsRow = document.getElementById('sd-artists-row');
-  const artistsCount = document.getElementById('sd-artists-count');
-  if (artistsRow) {
-    const list = sdState.genre === 'All'
-      ? SD_ARTISTS
-      : SD_ARTISTS.filter((a) => a.genres.some((g) => g.toLowerCase() === sdState.genre.toLowerCase()));
-    if (artistsCount) artistsCount.textContent = `${list.length} artists`;
-    artistsRow.innerHTML = list.map((a, idx) => `
-      <div class="sd-artist-card ${sdState.artistId === a.id ? 'active' : ''}" data-sd-artist="${a.id}" style="animation-delay:${idx * 45}ms">
-        <img class="sd-artist-avatar" src="${a.avatar}" alt="${a.name}">
-        <div class="sd-artist-name">${a.name}</div>
-        <div class="sd-tag-row">${a.genres.map((g) => `<span class="sd-tag">${g}</span>`).join('')}</div>
-      </div>
-    `).join('');
-    artistsRow.querySelectorAll('[data-sd-artist]').forEach((el) => {
-      el.addEventListener('click', () => {
-        sdState.artistId = el.dataset.sdArtist;
-        renderStudioDarkDashboard();
-      });
-    });
-  }
-
-  const chatList = document.getElementById('sd-chat-list');
-  if (chatList) {
-    chatList.innerHTML = sdState.notes.map((m, idx) => `
-      <div class="sd-msg ${m.sender === 'You' ? 'you' : 'other'}" style="animation-delay:${Math.min(idx, 5) * 60}ms">
-        <div class="sd-msg-meta"><span>${m.sender}</span><span>${m.time}</span></div>
-        <div>${m.text}</div>
-      </div>
-    `).join('');
-    chatList.scrollTop = chatList.scrollHeight;
-  }
-
-  const sesRow = document.getElementById('sd-sessions-row');
-  if (sesRow) {
-    const list = sdState.status === 'All' ? SD_SESSIONS : SD_SESSIONS.filter((s) => s.status === sdState.status);
-    sesRow.innerHTML = list.map((s, idx) => `
-      <div class="sd-session-card" style="animation-delay:${idx * 50}ms">
-        <div class="sd-session-top">
-          <div><div class="sd-session-artist">${s.artist}</div><div class="sd-session-role">${s.role}</div></div>
-          <span class="sd-badge ${s.badge}">${s.status}</span>
-        </div>
-        <div class="sd-session-title">${s.type}</div>
-        <div class="sd-session-time">${s.datetime}</div>
-        <div class="sd-session-desc">${s.desc}</div>
-      </div>
-    `).join('');
-  }
-}
-
-document.getElementById('sd-genre-bar')?.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-sd-genre]');
-  if (!btn) return;
-  sdState.genre = btn.dataset.sdGenre;
-  document.querySelectorAll('#sd-genre-bar .sd-pill').forEach((p) => p.classList.toggle('active', p === btn));
-  renderStudioDarkDashboard();
-});
-document.getElementById('sd-session-tabs')?.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-sd-status]');
-  if (!btn) return;
-  sdState.status = btn.dataset.sdStatus;
-  document.querySelectorAll('#sd-session-tabs .sd-pill').forEach((p) => p.classList.toggle('active', p === btn));
-  renderStudioDarkDashboard();
-});
-document.getElementById('sd-chat-form')?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const inp = document.getElementById('sd-chat-input');
-  const txt = inp?.value.trim();
-  if (!txt) return;
-  const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
-  sdState.notes.push({ sender: 'You', time: t, text: txt });
-  inp.value = '';
-  renderStudioDarkDashboard();
-});
-document.getElementById('sd-btn-search')?.addEventListener('click', () => document.getElementById('search-input')?.focus());
-document.getElementById('sd-btn-notif')?.addEventListener('click', () => showToast('Mix_v4 ready for review', 'info'));
-document.getElementById('sd-btn-avatar')?.addEventListener('click', () => switchView('settings'));
-document.getElementById('sd-doc-list')?.addEventListener('click', (e) => {
-  const doc = e.target.closest('[data-doc]');
-  if (doc) showToast(`Opened ${doc.dataset.doc}`, 'info');
-});
 
 document.getElementById('studio-new-playlist-btn')?.addEventListener('click', () => {
   document.getElementById('btn-create-playlist')?.click();

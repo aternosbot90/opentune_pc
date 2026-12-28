@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Bell,
   FileAudio,
   FileImage,
   FileText,
-  Pause,
-  Play,
-  Search,
-  Send,
-  SkipBack,
-  SkipForward,
 } from 'lucide-react';
+import {
+  BellIcon,
+  PauseIcon,
+  PlayIcon,
+  SearchIcon,
+  SendIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+} from '@animateicons/react/lucide';
 import { usePlayer } from '../context/PlayerContext';
 import '../styles/studio-dashboard.css';
 
@@ -176,7 +178,7 @@ export default function StudioDashboardView() {
         <h1 className="sd-wordmark">STUDIO</h1>
         <div className="sd-top-actions">
           <button type="button" className="sd-icon-btn" aria-label="Search" onClick={() => setActiveView('search')}>
-            <Search size={16} />
+            <SearchIcon size={16} animateOnHover animateOnTap />
           </button>
           <button
             type="button"
@@ -184,7 +186,7 @@ export default function StudioDashboardView() {
             aria-label="Notifications"
             onClick={() => toast('Studio mix Mix_v4 ready for review')}
           >
-            <Bell size={16} />
+            <BellIcon size={16} animateOnHover animateOnTap />
           </button>
           <button type="button" className="sd-avatar" aria-label="Account" onClick={() => setSettingsOpen(true)}>
             {(accountName?.trim()[0] || 'S').toUpperCase()}
@@ -267,7 +269,7 @@ export default function StudioDashboardView() {
               onChange={(e) => setDraft(e.target.value)}
             />
             <button type="submit" className="sd-icon-btn" aria-label="Send note">
-              <Send size={15} />
+              <SendIcon size={15} animateOnHover animateOnTap />
             </button>
           </form>
         </section>
@@ -364,7 +366,7 @@ export default function StudioDashboardView() {
           </div>
         </div>
         <button type="button" className="sd-icon-btn" aria-label="Previous" onClick={playPrev}>
-          <SkipBack size={16} />
+          <SkipBackIcon size={16} animateOnHover animateOnTap />
         </button>
         <button
           type="button"
@@ -372,10 +374,10 @@ export default function StudioDashboardView() {
           aria-label={playingNow ? 'Pause' : 'Play'}
           onClick={() => (currentTrack ? togglePlayback() : setDemoPlaying((p) => !p))}
         >
-          {playingNow ? <Pause size={16} /> : <Play size={16} />}
+          {playingNow ? <PauseIcon size={16} animateOnHover animateOnTap /> : <PlayIcon size={16} animateOnHover animateOnTap />}
         </button>
         <button type="button" className="sd-icon-btn" aria-label="Next" onClick={playNext}>
-          <SkipForward size={16} />
+          <SkipForwardIcon size={16} animateOnHover animateOnTap />
         </button>
       </motion.div>
     </div>
