@@ -885,7 +885,7 @@ function loadSavedPlayback() {
         applyRestoreSeekSafely(audioRef.current);
         setIsPlaying(true);
         try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; } catch {}
-        autoCachePlayedTrack(track, syncStartedUrl);
+        setTimeout(() => autoCachePlayedTrack(track, syncStartedUrl), 3500);
         const qList = Array.isArray(newQueue) ? newQueue : stateRef.current.queue;
         const curI = Array.isArray(newQueue) ? idx : (typeof idx === 'number' && idx >= 0 ? idx : stateRef.current.queueIndex);
         if (qList?.[curI + 1]) prefetchAudioStream(qList[curI + 1], stateRef.current.prefs.audioQuality);

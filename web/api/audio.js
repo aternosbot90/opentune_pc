@@ -540,7 +540,7 @@ module.exports = async (req, res) => {
       const m = reqRange.match(/bytes=(\d+)-(\d*)/i);
       if (m) {
         const s = Number(m[1]);
-        const e = m[2] ? Math.min(Number(m[2]), s + 524287) : s + 524287;
+        const e = m[2] ? Math.min(Number(m[2]), s + 2097151) : s + 2097151;
         fetchHeaders.Range = `bytes=${s}-${e}`;
       } else {
         fetchHeaders.Range = reqRange;
@@ -575,7 +575,7 @@ module.exports = async (req, res) => {
       const m = reqRange.match(/bytes=(\d+)-(\d*)/i);
       if (m) {
         const start = Number(m[1]);
-        const end = Math.min(buf.length - 1, m[2] ? Number(m[2]) : start + 1048575);
+        const end = Math.min(buf.length - 1, m[2] ? Number(m[2]) : start + 2097151);
         const totalLen = buf.length;
         buf = buf.subarray(start, end + 1);
         status = 206;
