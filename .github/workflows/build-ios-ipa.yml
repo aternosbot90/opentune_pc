@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'web/**'
+      - 'ios/**'
       - '.github/workflows/build-ios-ipa.yml'
 
 jobs:
@@ -16,32 +16,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
+      - name: Install XcodeGen
+        run: brew install xcodegen
 
-      - name: Install dependencies & build web bundle
-        working-directory: web
+      - name: Generate AppIcon & Xcode Project
+        working-directory: ios
         run: |
-          npm ci
-          npm run build
-
-      - name: Generate Capacitor iOS project
-        working-directory: web
-        run: |
-          npx cap add ios
-          npx cap sync ios
-
-      - name: Configure iOS Background Audio & Permissions
-        working-directory: web/ios/App/App
-        run: |
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" Info.plist || true
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" Info.plist || true
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'OpenTune uses the microphone for voice search and AI commands.'" Info.plist || true
-          mkdir -p Assets.xcassets/AppIcon.appiconset
-          sips -s format png -z 1024 1024 ../../../public/icon.png --out Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
-          cat > Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+          mkdir -p OpenTune/Assets.xcassets/AppIcon.appiconset
+          cat > OpenTune/Assets.xcassets/Contents.json <<'JSON'
+          {
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          JSON
+          sips -s format png -z 1024 1024 ../web/public/icon.png --out OpenTune/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          cat > OpenTune/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
           {
             "images" : [
               {
@@ -57,36 +48,26 @@ jobs:
             }
           }
           JSON
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('AppDelegate.swift')
-          txt = p.read_text()
-          if 'AVFoundation' not in txt:
-              txt = 'import AVFoundation\n' + txt
-          hook = 'try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        try? AVAudioSession.sharedInstance().setActive(true)'
-          if 'AVAudioSession' not in txt:
-              txt = txt.replace('return true', f'{hook}\n        return true', 1)
-          p.write_text(txt)
-          PY
+          xcodegen generate
 
       - name: Build unsigned iOS Archive & package IPA
-        working-directory: web/ios/App
+        working-directory: ios
         run: |
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' MARKETING_VERSION=3.1.29 CURRENT_PROJECT_VERSION=139 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -archivePath build/App.xcarchive archive
+          xcodebuild -project OpenTune.xcodeproj -scheme OpenTune -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -archivePath build/OpenTune.xcarchive archive
           mkdir -p build/ipa/Payload
-          cp -R build/App.xcarchive/Products/Applications/App.app build/ipa/Payload/
+          cp -R build/OpenTune.xcarchive/Products/Applications/OpenTune.app build/ipa/Payload/
           cd build/ipa
-          zip -r "$GITHUB_WORKSPACE/web/OpenTune-PC-3.1.29-iOS.ipa" Payload
+          zip -r "$GITHUB_WORKSPACE/OpenTune-PC-3.1.29-iOS.ipa" Payload
 
       - name: Upload OpenTune-PC-3.1.29-iOS.ipa artifact
         uses: actions/upload-artifact@v4
         with:
           name: OpenTune-PC-3.1.29-iOS-IPA
-          path: web/OpenTune-PC-3.1.29-iOS.ipa
+          path: OpenTune-PC-3.1.29-iOS.ipa
 
       - name: Attach IPA to GitHub Release (if triggered by release)
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" web/OpenTune-PC-3.1.29-iOS.ipa --clobber
+          gh release upload "${{ github.event.release.tag_name }}" OpenTune-PC-3.1.29-iOS.ipa --clobber

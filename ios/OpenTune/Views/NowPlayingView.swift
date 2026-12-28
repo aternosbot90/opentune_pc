@@ -1,0 +1,378 @@
+import SwiftUI
+import AVKit
+
+struct NowPlayingView: View {
+    let palette: OpenTunePalette
+    @Environment(\.dismiss) private var dismiss
+
+    @ObservedObject private var player = AudioPlayerManager.shared
+    @ObservedObject private var settings = SettingsStore.shared
+
+    @State private var isDraggingSlider = false
+    @State private var dragValue: Double = 0
+    @State private var showQueue = false
+    @State private var showLyrics = false
+    @State private var seekFeedback: String?
+
+    var body: some View {
+        ZStack {
+            palette.background.ignoresSafeArea()
+
+            if let song = player.currentSong {
+                VStack(spacing: 14) {
+                    topBar(song)
+                    songVideoSwitch
+
+                    if player.isVideoMode {
+                        VideoPlayer(player: player.player)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 280)
+                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .padding(.horizontal, 20)
+                    } else {
+                        artworkStage(song)
+                    }
+
+                    if player.showAiOverlay, let explanation = player.aiExplanation {
+                        HStack(spacing: 10) {
+                            Image(systemName: "sparkles")
+                                .foregroundColor(palette.primaryAccent)
+                            Text(explanation)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(palette.textPrimary)
+                                .lineLimit(3)
+                        }
+                        .padding(12)
+                        .frostedCard(palette, cornerRadius: 14)
+                        .padding(.horizontal, 20)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+
+                    trackInfoRow(song)
+                    seekBar
+                    transportControls
+                    actionPills
+                }
+                .padding(.bottom, 16)
+            }
+        }
+        .sheet(isPresented: $showQueue) {
+            QueueView(palette: palette)
+        }
+        .sheet(isPresented: $showLyrics) {
+            LyricsView(palette: palette)
+        }
+    }
+
+    private func topBar(_ song: SongItem) -> some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(palette.textPrimary)
+                    .frame(width: 38, height: 38)
+                    .frostedCard(palette, cornerRadius: 19)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            VStack(spacing: 2) {
+                Text("NOW PLAYING")
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(1)
+                    .foregroundColor(palette.textSecondary)
+                Text(song.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(palette.textPrimary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button {
+                Task { await player.downloadSong(song) }
+            } label: {
+                Group {
+                    if player.downloadingIds.contains(song.id) {
+                        ProgressView().tint(palette.primaryAccent)
+                    } else {
+                        Image(systemName: player.isDownloaded(song) ? "checkmark.circle.fill" : "arrow.down.to.line")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(player.isDownloaded(song) ? palette.primaryAccent : palette.textPrimary)
+                    }
+                }
+                .frame(width: 38, height: 38)
+                .frostedCard(palette, cornerRadius: 19)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+    }
+
+    private var songVideoSwitch: some View {
+        HStack(spacing: 4) {
+            Button {
+                if player.isVideoMode { Task { await player.toggleVideoMode() } }
+            } label: {
+                Text("Song")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(!player.isVideoMode ? .white : palette.textSecondary)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(!player.isVideoMode ? palette.primaryAccent : Color.clear))
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                if !player.isVideoMode { Task { await player.toggleVideoMode() } }
+            } label: {
+                Text("Video")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(player.isVideoMode ? .white : palette.textSecondary)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(player.isVideoMode ? palette.primaryAccent : Color.clear))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(4)
+        .frostedCard(palette, cornerRadius: 24)
+    }
+
+    private func artworkStage(_ song: SongItem) -> some View {
+        ZStack {
+            SongArtworkView(url: song.highResThumbnailURL, cornerRadius: 22)
+                .aspectRatio(1, contentMode: .fit)
+                .frame(maxWidth: 310)
+                .shadow(color: Color.black.opacity(0.4), radius: 22, y: 10)
+
+            HStack(spacing: 0) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        player.seekBy(-5)
+                        flashSeek("-5s")
+                    }
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        player.seekBy(5)
+                        flashSeek("+5s")
+                    }
+            }
+            .frame(maxWidth: 310, maxHeight: 310)
+
+            if let seekFeedback {
+                Text(seekFeedback)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(Color.black.opacity(0.7)))
+            }
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private func trackInfoRow(_ song: SongItem) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(song.title)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundColor(palette.textPrimary)
+                    .lineLimit(1)
+                Text(song.artist)
+                    .font(.system(size: 15))
+                    .foregroundColor(palette.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button {
+                player.toggleLike(song)
+            } label: {
+                Image(systemName: player.isLiked(song) ? "heart.fill" : "heart")
+                    .font(.system(size: 20))
+                    .foregroundColor(player.isLiked(song) ? palette.primaryAccent : palette.textPrimary)
+                    .frame(width: 40, height: 40)
+                    .frostedCard(palette, cornerRadius: 20)
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                if !player.playlists.isEmpty {
+                    Menu("Add to Playlist") {
+                        ForEach(player.playlists) { pl in
+                            Button(pl.name) {
+                                player.addSong(song, toPlaylist: pl.id)
+                            }
+                        }
+                    }
+                }
+                Button("Download Offline") {
+                    Task { await player.downloadSong(song) }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18))
+                    .foregroundColor(palette.textPrimary)
+                    .frame(width: 40, height: 40)
+                    .frostedCard(palette, cornerRadius: 20)
+            }
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private var seekBar: some View {
+        let total = max(player.duration, 1)
+        let displayed = isDraggingSlider ? dragValue : player.currentTime
+
+        return VStack(spacing: 6) {
+            Slider(
+                value: Binding(
+                    get: { displayed },
+                    set: { newVal in
+                        isDraggingSlider = true
+                        dragValue = newVal
+                    }
+                ),
+                in: 0...total,
+                onEditingChanged: { editing in
+                    if !editing {
+                        player.seek(to: dragValue)
+                        isDraggingSlider = false
+                    }
+                }
+            )
+            .tint(palette.primaryAccent)
+
+            HStack {
+                Text(formatTime(displayed))
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(palette.textSecondary)
+                Spacer()
+                Text(settings.audioQuality == .low ? "AAC LOW" : "OPUS HQ")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(palette.textPrimary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(palette.surfaceElevated))
+                Spacer()
+                Text(formatTime(total))
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(palette.textSecondary)
+            }
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private var transportControls: some View {
+        HStack(spacing: 24) {
+            Button {
+                player.shuffleEnabled.toggle()
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(player.shuffleEnabled ? palette.primaryAccent : palette.textSecondary)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                Task { await player.previous() }
+            } label: {
+                Image(systemName: "backward.fill")
+                    .font(.system(size: 26))
+                    .foregroundColor(palette.textPrimary)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                player.togglePlayPause()
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(palette.primaryAccent)
+                        .frame(width: 68, height: 68)
+                    if player.isLoading {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                Task { await player.next() }
+            } label: {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 26))
+                    .foregroundColor(palette.textPrimary)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                switch player.repeatMode {
+                case .off: player.repeatMode = .all
+                case .all: player.repeatMode = .one
+                case .one: player.repeatMode = .off
+                }
+            } label: {
+                Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(player.repeatMode == .off ? palette.textSecondary : palette.primaryAccent)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var actionPills: some View {
+        HStack(spacing: 10) {
+            pillButton(icon: "sparkles", title: "AI Explain") {
+                player.triggerAiExplain()
+            }
+            pillButton(icon: "list.bullet", title: "Queue") {
+                showQueue = true
+            }
+            pillButton(icon: "quote.bubble", title: "Lyrics") {
+                showLyrics = true
+            }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private func pillButton(icon: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundColor(palette.textPrimary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .frostedCard(palette, cornerRadius: 20)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func flashSeek(_ label: String) {
+        seekFeedback = label
+        Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            seekFeedback = nil
+        }
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds))
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}

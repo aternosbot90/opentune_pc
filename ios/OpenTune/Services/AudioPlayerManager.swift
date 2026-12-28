@@ -1,0 +1,389 @@
+import Foundation
+import AVFoundation
+import MediaPlayer
+import Combine
+
+@MainActor
+final class AudioPlayerManager: ObservableObject {
+    static let shared = AudioPlayerManager()
+
+    @Published var currentSong: SongItem?
+    @Published var queue: [SongItem] = []
+    @Published var currentIndex: Int = -1
+    @Published var isPlaying: Bool = false
+    @Published var isLoading: Bool = false
+    @Published var isVideoMode: Bool = false
+    @Published var currentTime: Double = 0
+    @Published var duration: Double = 0
+    @Published var shuffleEnabled: Bool = false
+    @Published var repeatMode: RepeatMode = .off
+
+    @Published var likedSongs: [SongItem] = []
+    @Published var historySongs: [SongItem] = []
+    @Published var downloadedSongs: [SongItem] = []
+    @Published var downloadingIds: Set<String> = []
+    @Published var playlists: [UserPlaylist] = []
+
+    @Published var lyrics: LyricsResult?
+    @Published var isLoadingLyrics: Bool = false
+    @Published var aiExplanation: String?
+    @Published var showAiOverlay: Bool = false
+
+    let player = AVPlayer()
+    private var timeObserver: Any?
+    private var endObserver: Any?
+    private var aiDismissTask: Task<Void, Never>?
+
+    private let likesKey = "opentune_liked_v1"
+    private let historyKey = "opentune_history_v1"
+    private let downloadsKey = "opentune_downloads_v1"
+    private let playlistsKey = "opentune_playlists_v1"
+
+    var audioQuality: AudioQualityOption = .auto
+
+    private init() {
+        configureAudioSession()
+        configureRemoteCommands()
+        loadPersistedState()
+        attachObservers()
+    }
+
+    private func configureAudioSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [])
+            try session.setActive(true)
+        } catch {
+            print("[OpenTune] AVAudioSession setup error: \(error)")
+        }
+    }
+
+    private func attachObservers() {
+        let interval = CMTime(seconds: 0.25, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            guard let self else { return }
+            let sec = CMTimeGetSeconds(time)
+            if sec.isFinite {
+                self.currentTime = sec
+            }
+            if let itemDur = self.player.currentItem?.duration {
+                let d = CMTimeGetSeconds(itemDur)
+                if d.isFinite && d > 0 {
+                    self.duration = d
+                }
+            }
+            self.isPlaying = self.player.timeControlStatus == .playing
+            self.updateNowPlayingElapsed()
+        }
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.handleTrackFinished()
+            }
+        }
+    }
+
+    private func configureRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.resume() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePlayPause() }
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in await self?.next() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in await self?.previous() }
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            Task { @MainActor in self?.seek(to: posEvent.positionTime) }
+            return .success
+        }
+    }
+
+    func play(song: SongItem, queue newQueue: [SongItem]? = nil) async {
+        configureAudioSession()
+        if let newQueue, !newQueue.isEmpty {
+            self.queue = newQueue
+            self.currentIndex = newQueue.firstIndex(where: { $0.id == song.id }) ?? 0
+        } else if let existingIdx = queue.firstIndex(where: { $0.id == song.id }) {
+            self.currentIndex = existingIdx
+        } else {
+            self.queue = [song]
+            self.currentIndex = 0
+        }
+
+        await startCurrentTrack(song)
+
+        if queue.count <= 2 {
+            Task {
+                let radio = await OpenTuneAPI.shared.fetchRadioQueue(videoId: song.id)
+                let existingIds = Set(self.queue.map(\.id))
+                let fresh = radio.filter { !existingIds.contains($0.id) }
+                if !fresh.isEmpty {
+                    self.queue.append(contentsOf: fresh)
+                }
+            }
+        }
+    }
+
+    private func startCurrentTrack(_ song: SongItem) async {
+        isLoading = true
+        currentSong = song
+        currentTime = 0
+        duration = max(song.duration, 1)
+        aiExplanation = nil
+        showAiOverlay = false
+        recordHistory(song)
+        updateNowPlayingMetadata(song)
+
+        let localURL = downloadedFileURL(for: song.id)
+        let streamURL: URL?
+        if !isVideoMode && FileManager.default.fileExists(atPath: localURL.path) {
+            streamURL = localURL
+        } else if isVideoMode {
+            streamURL = OpenTuneAPI.shared.videoStreamURL(for: song)
+        } else {
+            streamURL = OpenTuneAPI.shared.audioStreamURL(for: song, quality: audioQuality)
+        }
+
+        if let streamURL {
+            let asset = AVURLAsset(url: streamURL)
+            let item = AVPlayerItem(asset: asset)
+            player.replaceCurrentItem(with: item)
+            player.play()
+            isPlaying = true
+        }
+        isLoading = false
+
+        isLoadingLyrics = true
+        lyrics = await OpenTuneAPI.shared.fetchLyrics(for: song)
+        isLoadingLyrics = false
+    }
+
+    func toggleVideoMode() async {
+        isVideoMode.toggle()
+        guard let song = currentSong else { return }
+        let savedTime = currentTime
+        await startCurrentTrack(song)
+        seek(to: savedTime)
+    }
+
+    func togglePlayPause() {
+        if isPlaying { pause() } else { resume() }
+    }
+
+    func pause() {
+        player.pause()
+        isPlaying = false
+        updateNowPlayingElapsed()
+    }
+
+    func resume() {
+        configureAudioSession()
+        player.play()
+        isPlaying = true
+        updateNowPlayingElapsed()
+    }
+
+    func seek(to seconds: Double) {
+        let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
+        player.seek(to: CMTime(seconds: clamped, preferredTimescale: CMTimeScale(NSEC_PER_SEC)))
+        currentTime = clamped
+        updateNowPlayingElapsed()
+    }
+
+    func seekBy(_ delta: Double) {
+        seek(to: currentTime + delta)
+    }
+
+    func next() async {
+        guard !queue.isEmpty else { return }
+        if shuffleEnabled && queue.count > 1 {
+            var nextIdx = Int.random(in: 0..<queue.count)
+            if nextIdx == currentIndex { nextIdx = (currentIndex + 1) % queue.count }
+            currentIndex = nextIdx
+        } else if currentIndex + 1 < queue.count {
+            currentIndex += 1
+        } else if repeatMode == .all {
+            currentIndex = 0
+        } else {
+            let lastId = currentSong?.id ?? queue.last?.id ?? ""
+            let radio = await OpenTuneAPI.shared.fetchRadioQueue(videoId: lastId)
+            let existing = Set(queue.map(\.id))
+            let fresh = radio.filter { !existing.contains($0.id) }
+            if !fresh.isEmpty {
+                queue.append(contentsOf: fresh)
+                currentIndex += 1
+            } else {
+                return
+            }
+        }
+        await startCurrentTrack(queue[currentIndex])
+    }
+
+    func previous() async {
+        if currentTime > 3 {
+            seek(to: 0)
+            return
+        }
+        guard !queue.isEmpty, currentIndex > 0 else {
+            seek(to: 0)
+            return
+        }
+        currentIndex -= 1
+        await startCurrentTrack(queue[currentIndex])
+    }
+
+    private func handleTrackFinished() async {
+        if repeatMode == .one, let song = currentSong {
+            seek(to: 0)
+            player.play()
+            updateNowPlayingMetadata(song)
+            return
+        }
+        await next()
+    }
+
+    func toggleLike(_ song: SongItem) {
+        if let idx = likedSongs.firstIndex(where: { $0.id == song.id }) {
+            likedSongs.remove(at: idx)
+        } else {
+            likedSongs.insert(song, at: 0)
+        }
+        save(likedSongs, key: likesKey)
+    }
+
+    func isLiked(_ song: SongItem) -> Bool {
+        likedSongs.contains(where: { $0.id == song.id })
+    }
+
+    func isDownloaded(_ song: SongItem) -> Bool {
+        FileManager.default.fileExists(atPath: downloadedFileURL(for: song.id).path)
+    }
+
+    func downloadSong(_ song: SongItem) async {
+        guard !downloadingIds.contains(song.id), !isDownloaded(song) else { return }
+        guard let url = OpenTuneAPI.shared.audioStreamURL(for: song, quality: .high) else { return }
+        downloadingIds.insert(song.id)
+        defer { downloadingIds.remove(song.id) }
+        do {
+            let (tmpURL, _) = try await URLSession.shared.download(from: url)
+            let dest = downloadedFileURL(for: song.id)
+            try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                try FileManager.default.removeItem(at: dest)
+            }
+            try FileManager.default.moveItem(at: tmpURL, to: dest)
+            if !downloadedSongs.contains(where: { $0.id == song.id }) {
+                downloadedSongs.insert(song, at: 0)
+                save(downloadedSongs, key: downloadsKey)
+            }
+        } catch {
+            print("[OpenTune] Download failed: \(error)")
+        }
+    }
+
+    func createPlaylist(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        playlists.insert(UserPlaylist(id: UUID().uuidString, name: trimmed, songs: [], createdAt: Date()), at: 0)
+        save(playlists, key: playlistsKey)
+    }
+
+    func addSong(_ song: SongItem, toPlaylist id: String) {
+        guard let idx = playlists.firstIndex(where: { $0.id == id }) else { return }
+        if !playlists[idx].songs.contains(where: { $0.id == song.id }) {
+            playlists[idx].songs.append(song)
+            save(playlists, key: playlistsKey)
+        }
+    }
+
+    func triggerAiExplain() {
+        guard let song = currentSong else { return }
+        aiDismissTask?.cancel()
+        aiExplanation = "\"\(song.title)\" by \(song.artist) — Best part highlights the hook around \(song.displayDuration) with layered vocals and melodic bass."
+        showAiOverlay = true
+        aiDismissTask = Task {
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            if !Task.isCancelled {
+                self.showAiOverlay = false
+            }
+        }
+    }
+
+    private func downloadedFileURL(for id: String) -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return docs.appendingPathComponent("Downloads", isDirectory: true).appendingPathComponent("\(id).m4a")
+    }
+
+    private func recordHistory(_ song: SongItem) {
+        historySongs.removeAll { $0.id == song.id }
+        historySongs.insert(song, at: 0)
+        if historySongs.count > 100 { historySongs.removeLast(historySongs.count - 100) }
+        save(historySongs, key: historyKey)
+    }
+
+    private func updateNowPlayingMetadata(_ song: SongItem) {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: song.title,
+            MPMediaItemPropertyArtist: song.artist,
+            MPMediaItemPropertyAlbumTitle: song.album ?? "OpenTune",
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+        ]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+
+        if let thumbURL = song.highResThumbnailURL {
+            Task {
+                if let (data, _) = try? await URLSession.shared.data(from: thumbURL),
+                   let image = UIImage(data: data) {
+                    let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                    info[MPMediaItemPropertyArtwork] = artwork
+                    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+                }
+            }
+        }
+    }
+
+    private func updateNowPlayingElapsed() {
+        var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+        info[MPMediaItemPropertyPlaybackDuration] = duration
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func save<T: Encodable>(_ value: T, key: String) {
+        if let data = try? JSONEncoder().encode(value) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    private func loadPersistedState() {
+        if let d = UserDefaults.standard.data(forKey: likesKey),
+           let v = try? JSONDecoder().decode([SongItem].self, from: d) { likedSongs = v }
+        if let d = UserDefaults.standard.data(forKey: historyKey),
+           let v = try? JSONDecoder().decode([SongItem].self, from: d) { historySongs = v }
+        if let d = UserDefaults.standard.data(forKey: downloadsKey),
+           let v = try? JSONDecoder().decode([SongItem].self, from: d) { downloadedSongs = v }
+        if let d = UserDefaults.standard.data(forKey: playlistsKey),
+           let v = try? JSONDecoder().decode([UserPlaylist].self, from: d) { playlists = v }
+    }
+}

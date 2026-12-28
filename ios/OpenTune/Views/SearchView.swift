@@ -1,0 +1,157 @@
+import SwiftUI
+
+struct SearchView: View {
+    let palette: OpenTunePalette
+
+    @ObservedObject private var player = AudioPlayerManager.shared
+    @State private var query: String = ""
+    @State private var filter: SearchFilterType = .song
+    @State private var results: [SongItem] = []
+    @State private var isSearching = false
+    @AppStorage("recentSearches_v1") private var recentRaw: String = ""
+
+    private var recentSearches: [String] {
+        recentRaw.split(separator: "|").map(String.init)
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(palette.textSecondary)
+                TextField("Search songs, artists, albums...", text: $query)
+                    .foregroundColor(palette.textPrimary)
+                    .submitLabel(.search)
+                    .onSubmit {
+                        Task { await performSearch() }
+                    }
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                        results = []
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(palette.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frostedCard(palette, cornerRadius: 14)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(SearchFilterType.allCases) { item in
+                        let active = filter == item
+                        Button {
+                            filter = item
+                            if !query.isEmpty {
+                                Task { await performSearch() }
+                            }
+                        } label: {
+                            Text(item.rawValue)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(active ? .white : palette.textPrimary)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(active ? palette.primaryAccent : palette.surfaceElevated))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+
+            if isSearching {
+                Spacer()
+                ProgressView("Searching YouTube Music...")
+                    .tint(palette.primaryAccent)
+                    .foregroundColor(palette.textSecondary)
+                Spacer()
+            } else if results.isEmpty && query.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if !recentSearches.isEmpty {
+                            Text("Recent Searches")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(palette.textPrimary)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 6)
+
+                            ForEach(recentSearches, id: \.self) { term in
+                                Button {
+                                    query = term
+                                    Task { await performSearch() }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "clock.arrow.circlepath")
+                                            .foregroundColor(palette.textSecondary)
+                                        Text(term)
+                                            .foregroundColor(palette.textPrimary)
+                                        Spacer()
+                                        Image(systemName: "arrow.up.left")
+                                            .font(.system(size: 12))
+                                            .foregroundColor(palette.textSecondary)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } else {
+                            VStack(spacing: 10) {
+                                Image(systemName: "waveform.and.magnifyingglass")
+                                    .font(.system(size: 40))
+                                    .foregroundColor(palette.primaryAccent.opacity(0.8))
+                                Text("Search OpenTune")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundColor(palette.textPrimary)
+                                Text("Find any song, video, artist, or playlist")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(palette.textSecondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 80)
+                        }
+                    }
+                    .padding(.bottom, 140)
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(results) { song in
+                            SongRowView(
+                                song: song,
+                                palette: palette,
+                                isCurrent: player.currentSong?.id == song.id
+                            ) {
+                                Task { await player.play(song: song, queue: results) }
+                            }
+                        }
+                    }
+                    .padding(.bottom, 140)
+                }
+            }
+        }
+        .background(palette.background.ignoresSafeArea())
+    }
+
+    private func performSearch() async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        isSearching = true
+        saveRecent(trimmed)
+        results = (try? await OpenTuneAPI.shared.search(query: trimmed, type: filter)) ?? []
+        isSearching = false
+    }
+
+    private func saveRecent(_ term: String) {
+        var list = recentSearches.filter { $0.caseInsensitiveCompare(term) != .orderedSame }
+        list.insert(term, at: 0)
+        if list.count > 10 { list = Array(list.prefix(10)) }
+        recentRaw = list.joined(separator: "|")
+    }
+}
