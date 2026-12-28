@@ -298,33 +298,23 @@ function loadSavedPlayback() {
   const audioRef = useRef(null);
   const wantPlayingRef = useRef(false);
   const bgResumeGuardRef = useRef(false);
-  const keepAliveCtxRef = useRef(null);
-  const keepAliveGainRef = useRef(null);
+  const lastAudioTimeRef = useRef(0);
+  const recoveryRef = useRef({ id: '', count: 0 });
 
-  const ensureBgKeepAlive = useCallback((active) => {
+  const logAudioDiag = useCallback((event, extra = {}) => {
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (active) {
-        if (!keepAliveCtxRef.current) {
-          const ctx = new AC();
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = 1;
-          gain.gain.value = 0.00001;
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          keepAliveCtxRef.current = ctx;
-          keepAliveGainRef.current = gain;
-        }
-        if (keepAliveCtxRef.current.state === 'suspended') {
-          keepAliveCtxRef.current.resume().catch(() => {});
-        }
-      } else if (keepAliveCtxRef.current && keepAliveCtxRef.current.state === 'running') {
-        keepAliveCtxRef.current.suspend().catch(() => {});
-      }
+      const el = audioRef.current;
+      console.info('[OpenTune Audio]', event, {
+        engine: engineRef.current,
+        trackId: stateRef.current.currentTrack?.id || '',
+        visibility: document.visibilityState,
+        readyState: el ? el.readyState : -1,
+        networkState: el ? el.networkState : -1,
+        paused: el ? el.paused : true,
+        currentTime: el ? Number((el.currentTime || 0).toFixed(2)) : 0,
+        error: el?.error ? { code: el.error.code, message: el.error.message } : null,
+        ...extra,
+      });
     } catch {}
   }, []);
   const preloadedRef = useRef({ id: '', url: '' });
@@ -836,7 +826,7 @@ function loadSavedPlayback() {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: track.title,
           artist: track.artist || 'OpenTune',
-          album: track.album || '',
+          album: track.album || 'OpenTune',
           artwork: [
             { src: art, sizes: '96x96', type: 'image/jpeg' },
             { src: art, sizes: '128x128', type: 'image/jpeg' },
@@ -918,7 +908,8 @@ function loadSavedPlayback() {
 
     toast(`Playing ${track.title}...`);
     wantPlayingRef.current = true;
-    ensureBgKeepAlive(true);
+    lastAudioTimeRef.current = 0;
+    recoveryRef.current = { id: track.id, count: 0 };
     // 2. Try native <audio> stream FIRST (route IP-locked googlevideo URLs straight through proxy=1 so there is zero 403 stall)
     try {
       const qVal = stateRef.current.prefs.audioQuality;
@@ -1329,6 +1320,7 @@ function loadSavedPlayback() {
     if (!('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.setActionHandler('play', () => {
+        logAudioDiag('mediaSession:play');
         if (inlineVideoCtrlRef.current?.play) {
           inlineVideoCtrlRef.current.play();
           return;
@@ -1353,6 +1345,7 @@ function loadSavedPlayback() {
         }).catch(() => {});
       });
       navigator.mediaSession.setActionHandler('pause', () => {
+        logAudioDiag('mediaSession:pause');
         if (inlineVideoCtrlRef.current?.pause) {
           inlineVideoCtrlRef.current.pause();
           return;
@@ -1369,26 +1362,25 @@ function loadSavedPlayback() {
           try { navigator.mediaSession.playbackState = 'paused'; } catch {}
         }
       });
-      navigator.mediaSession.setActionHandler('nexttrack', () => playNextRef.current());
-      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevRef.current());
+      navigator.mediaSession.setActionHandler('nexttrack', () => { logAudioDiag('mediaSession:nexttrack'); playNextRef.current(); });
+      navigator.mediaSession.setActionHandler('previoustrack', () => { logAudioDiag('mediaSession:previoustrack'); playPrevRef.current(); });
       navigator.mediaSession.setActionHandler('seekto', (d) => {
+        logAudioDiag('mediaSession:seekto', { seekTime: d?.seekTime });
         if (typeof d?.seekTime === 'number') seekToRef.current(d.seekTime);
       });
       navigator.mediaSession.setActionHandler('seekbackward', (d) => {
+        logAudioDiag('mediaSession:seekbackward', { seekOffset: d?.seekOffset });
         const cur = audioRef.current?.currentTime ?? stateRef.current.currentTime ?? 0;
         seekToRef.current(Math.max(0, cur - (d?.seekOffset || 10)));
       });
       navigator.mediaSession.setActionHandler('seekforward', (d) => {
+        logAudioDiag('mediaSession:seekforward', { seekOffset: d?.seekOffset });
         const cur = audioRef.current?.currentTime ?? stateRef.current.currentTime ?? 0;
         const dur = audioRef.current?.duration || stateRef.current.duration || cur + 10;
         seekToRef.current(Math.min(dur, cur + (d?.seekOffset || 10)));
       });
     } catch {}
-  }, [playTrack]);
-
-  useEffect(() => {
-    ensureBgKeepAlive(isPlaying);
-  }, [isPlaying, ensureBgKeepAlive]);
+  }, [playTrack, logAudioDiag]);
 
   useEffect(() => {
     if ('mediaSession' in navigator) {
@@ -1407,6 +1399,7 @@ function loadSavedPlayback() {
 
   useEffect(() => {
     const onVis = () => {
+      logAudioDiag('visibilitychange', { hidden: document.hidden });
       if (document.hidden) {
         bgResumeGuardRef.current = false;
         // Ask notification/storage permission quietly once during active playback if not yet decided
@@ -1414,7 +1407,7 @@ function loadSavedPlayback() {
           bgPermAskedRef.current = true;
           Notification.requestPermission().catch(() => {});
         }
-        // If YouTube IFrame is active when locking/minimizing, hand off to native <audio> so playback continues
+        // Do NOT pause HTML5 <audio> when hidden; only hand off if YouTube IFrame was active
         if (engineRef.current === 'yt' && stateRef.current.isPlaying && stateRef.current.currentTrack?.id && audioRef.current) {
           const track = stateRef.current.currentTrack;
           const pos = Number(ytPlayerRef.current?.getCurrentTime?.() || stateRef.current.currentTime || 0);
@@ -1429,9 +1422,6 @@ function loadSavedPlayback() {
             setIsPlaying(true);
             try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; } catch {}
           }).catch(() => {});
-        } else if (engineRef.current === 'audio' && stateRef.current.isPlaying && audioRef.current?.paused) {
-          // Some mobile browsers briefly pause <audio> on lock/minimize transition; resume immediately
-          audioRef.current.play().catch(() => {});
         }
       } else if (engineRef.current === 'audio' && audioRef.current) {
         bgResumeGuardRef.current = false;
@@ -1441,7 +1431,7 @@ function loadSavedPlayback() {
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
-  }, []);
+  }, [logAudioDiag]);
 
   const toggleLike = useCallback((track = currentTrack) => {
     if (!track?.id) return;
@@ -2959,6 +2949,7 @@ function loadSavedPlayback() {
           if (engineRef.current !== 'audio' || inlineVideoCtrlRef.current) return;
           const curT = e.currentTarget.currentTime || 0;
           const durT = Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0;
+          if (curT > 0) lastAudioTimeRef.current = curT;
           if (!document.hidden) {
             setCurrentTime(curT);
             if (durT > 0) setDuration(durT);
@@ -2980,31 +2971,26 @@ function loadSavedPlayback() {
         onPlay={() => {
           if (engineRef.current === 'audio' && !inlineVideoCtrlRef.current) {
             wantPlayingRef.current = true;
+            logAudioDiag('audio:play');
             setIsPlaying(true);
             try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; } catch {}
           }
         }}
         onPause={() => {
           if (engineRef.current === 'audio') {
-            if (
-              document.hidden &&
-              wantPlayingRef.current &&
-              !bgResumeGuardRef.current &&
-              !inlineVideoCtrlRef.current &&
-              audioRef.current?.currentSrc &&
-              !audioRef.current?.error
-            ) {
-              bgResumeGuardRef.current = true;
-              try { audioRef.current.play().catch(() => {}); } catch {}
-              return;
-            }
+            logAudioDiag('audio:pause', { wantPlaying: wantPlayingRef.current });
             setIsPlaying(false);
             try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; } catch {}
           }
         }}
+        onStalled={() => {
+          if (engineRef.current === 'audio') logAudioDiag('audio:stalled');
+        }}
         onEnded={() => {
           if (engineRef.current !== 'audio') return;
+          logAudioDiag('audio:ended');
           if (stateRef.current.sleepEndAt === -1) {
+            wantPlayingRef.current = false;
             setSleepEndAt(0);
             setIsPlaying(false);
             toast('Sleep timer paused playback');
@@ -3017,11 +3003,14 @@ function loadSavedPlayback() {
             const nextT = candidateIdx >= 0 ? q[candidateIdx] : null;
             let startedUrl = '';
             if (nextT && audioRef.current) {
-              const readyUrl = (preloadedBlobRef.current.id === nextT.id && preloadedBlobRef.current.blobUrl)
+              const readyRaw = (preloadedBlobRef.current.id === nextT.id && preloadedBlobRef.current.blobUrl)
                 ? preloadedBlobRef.current.blobUrl
                 : (preloadedRef.current.id === nextT.id && preloadedRef.current.url)
                   ? preloadedRef.current.url
                   : '';
+              const readyUrl = /^https:\/\/[a-z0-9.-]+\.googlevideo\.com\//i.test(readyRaw)
+                ? `/api/audio?id=${encodeURIComponent(nextT.id)}&quality=${encodeURIComponent(stateRef.current.prefs.audioQuality)}&proxy=1&u=${encodeURIComponent(readyRaw)}`
+                : readyRaw;
               if (readyUrl) {
                 try {
                   audioRef.current.src = readyUrl;
@@ -3036,12 +3025,29 @@ function loadSavedPlayback() {
         }}
         onError={() => {
           if (engineRef.current !== 'audio') return;
+          logAudioDiag('audio:error');
           const cur = stateRef.current.currentTrack;
           const el = audioRef.current;
-          if (cur?.id && el && !String(el.src || '').includes('proxy=1')) {
-            el.src = `/api/audio?id=${encodeURIComponent(cur.id)}&quality=low&proxy=1`;
-            el.play().catch(() => {});
+          if (!cur?.id || !el) return;
+          if (recoveryRef.current.id !== cur.id) {
+            recoveryRef.current = { id: cur.id, count: 0 };
           }
+          if (recoveryRef.current.count >= 2) {
+            logAudioDiag('audio:recovery_exhausted');
+            return;
+          }
+          recoveryRef.current.count += 1;
+          const resumeAt = lastAudioTimeRef.current || el.currentTime || 0;
+          logAudioDiag('audio:recovering_stream', { attempt: recoveryRef.current.count, resumeAt });
+          const nextSrc = !String(el.src || '').includes('proxy=1')
+            ? `/api/audio?id=${encodeURIComponent(cur.id)}&title=${encodeURIComponent(cur.title || '')}&artist=${encodeURIComponent(cur.artist || '')}&quality=low&proxy=1`
+            : `/api/audio?id=${encodeURIComponent(cur.id)}&title=${encodeURIComponent(cur.title || '')}&artist=${encodeURIComponent(cur.artist || '')}&quality=auto&proxy=1&_t=${Date.now()}`;
+          el.src = nextSrc;
+          if (resumeAt > 1) restoringSeekRef.current = resumeAt;
+          el.play().then(() => {
+            if (resumeAt > 1) try { el.currentTime = resumeAt; } catch {}
+            logAudioDiag('audio:recovered');
+          }).catch(() => {});
         }}
       />
     </PlayerContext.Provider>
