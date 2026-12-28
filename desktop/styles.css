@@ -6206,6 +6206,13 @@ body.light-theme[data-ui-theme="studio"] {
 body.light-theme[data-ui-theme="studio"] .ambient-glow-container {
   display: none !important;
 }
+body.light-theme[data-ui-theme="studio"] #app,
+body.light-theme[data-ui-theme="studio"] .app-layout,
+body.light-theme[data-ui-theme="studio"] .content-area,
+body.light-theme[data-ui-theme="studio"] m3e-theme {
+  background: #f3f3f1 !important;
+  background-image: none !important;
+}
 body.light-theme[data-ui-theme="studio"] .titlebar {
   background: #f3f3f1 !important;
   color: #111114 !important;
@@ -6229,20 +6236,42 @@ body.light-theme[data-ui-theme="studio"] .bento-card {
 }
 body.light-theme[data-ui-theme="studio"] .card-title { color: #111114 !important; }
 body.light-theme[data-ui-theme="studio"] .card-subtitle { color: #71717a !important; }
+body.light-theme[data-ui-theme="studio"] .category-chips-bar .chip,
 body.light-theme[data-ui-theme="studio"] .mood-chip {
   background: #ffffff !important;
   color: #52525b !important;
   border: 1px solid rgba(17, 17, 20, 0.08) !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  --md-sys-color-outline: transparent;
 }
 body.light-theme[data-ui-theme="studio"] .mood-chip.active {
   background: #111114 !important;
   color: #ffffff !important;
 }
+body[data-ui-theme="studio"] .h-scroll.keep-row {
+  scrollbar-width: none !important;
+}
+body[data-ui-theme="studio"] .h-scroll.keep-row::-webkit-scrollbar {
+  display: none !important;
+}
 body.light-theme[data-ui-theme="studio"] .player-bar {
+  --text-primary: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.72);
+  --text-muted: rgba(255, 255, 255, 0.56);
   background: #111114 !important;
   color: #ffffff !important;
   border-radius: 1000px !important;
   box-shadow: 0 14px 32px rgba(17, 17, 20, 0.22) !important;
+}
+body.light-theme[data-ui-theme="studio"] .player-bar .player-title,
+body.light-theme[data-ui-theme="studio"] .player-bar .ctrl-btn,
+body.light-theme[data-ui-theme="studio"] .player-bar m3e-icon-button,
+body.light-theme[data-ui-theme="studio"] .player-bar svg {
+  color: #ffffff !important;
+}
+body.light-theme[data-ui-theme="studio"] .player-bar .player-artist {
+  color: rgba(255, 255, 255, 0.7) !important;
 }
 
 /* Studio Dashboard Header & Timeline Strip */
