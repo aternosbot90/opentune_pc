@@ -51,15 +51,12 @@ export default function HomeView() {
       {isStudio && (
         <div className="studio-hero-header">
           <div className="studio-hero-title-row">
-            <h1 className="studio-wordmark">
-              STUDI<span className="studio-vinyl-o" aria-hidden="true"><span /></span>
-            </h1>
             <button
               type="button"
               className="studio-new-pill"
               onClick={() => openCreatePlaylist([])}
             >
-              <Plus size={14} /> New
+              <Plus size={14} /> New Playlist
             </button>
           </div>
           <div className="studio-kpi-row">

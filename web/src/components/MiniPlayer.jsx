@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Heart, Music2 } from 'lucide-react';
+import { HeartIcon, Music2Icon } from '@animateicons/react/lucide';
 import { BcBackwardIcon, BcForwardIcon, BcPlayPauseIcon } from './AnimatedTransportIcons';
 import { usePlayer } from '../context/PlayerContext';
 import { fetchLyricsData } from '../lib/media';
@@ -126,7 +126,7 @@ export default function MiniPlayer() {
 
           {activeLyric && (
             <div className="mini-lyric-center" onClick={() => setPlayerOpen(true)} title={activeLyric}>
-              <Music2 size={13} className="mini-lyric-icon" />
+              <Music2Icon size={13} className="mini-lyric-icon" animate={isPlaying} />
               <AnimatePresence mode="wait">
                 <motion.span
                   key={activeLyric}
@@ -181,7 +181,7 @@ export default function MiniPlayer() {
               onClick={() => toggleLike(currentTrack)}
               style={{ color: isLiked ? '#ff5c72' : undefined }}
             >
-              <Heart size={18} fill={isLiked ? 'currentColor' : 'none'} />
+              <HeartIcon size={18} fill={isLiked ? 'currentColor' : 'none'} animate={isLiked} animateOnHover animateOnTap />
             </motion.button>
           </div>
           </motion.div>

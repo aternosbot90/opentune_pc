@@ -1527,27 +1527,31 @@ function updatePlayPauseUI() {
 }
 
 function triggerD2Motion(target, kind = 'beat') {
-  const svg = target?.tagName === 'SVG' ? target : target?.querySelector?.('svg');
-  if (!svg || typeof svg.animate !== 'function') return;
+  const iconEl =
+    target?.tagName === 'SVG' || target?.tagName === 'M3E-ICON'
+      ? target
+      : target?.querySelector?.('svg, m3e-icon, .material-symbols-rounded');
+  if (!iconEl || typeof iconEl.animate !== 'function') return;
   try {
-    svg.style.transformOrigin = 'center center';
+    iconEl.style.display = iconEl.style.display || 'inline-flex';
+    iconEl.style.transformOrigin = 'center center';
     if (kind === 'skip') {
-      svg.animate(
-        [{ transform: 'translateX(0) scale(1)' }, { transform: 'translateX(4px) scale(1.12)' }, { transform: 'translateX(0) scale(1)' }],
+      iconEl.animate(
+        [{ transform: 'translateX(0) scale(1)' }, { transform: 'translateX(4px) scale(1.14)' }, { transform: 'translateX(0) scale(1)' }],
         { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
       );
     } else if (kind === 'prev') {
-      svg.animate(
-        [{ transform: 'translateX(0) scale(1)' }, { transform: 'translateX(-4px) scale(1.12)' }, { transform: 'translateX(0) scale(1)' }],
+      iconEl.animate(
+        [{ transform: 'translateX(0) scale(1)' }, { transform: 'translateX(-4px) scale(1.14)' }, { transform: 'translateX(0) scale(1)' }],
         { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
       );
     } else if (kind === 'spin') {
-      svg.animate(
+      iconEl.animate(
         [{ transform: 'rotate(0deg) scale(0.92)' }, { transform: 'rotate(360deg) scale(1)' }],
         { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
       );
     } else if (kind === 'ring') {
-      svg.animate(
+      iconEl.animate(
         [
           { transform: 'rotate(0deg)' },
           { transform: 'rotate(14deg)' },
@@ -1558,7 +1562,7 @@ function triggerD2Motion(target, kind = 'beat') {
         { duration: 380, easing: 'ease-in-out' }
       );
     } else {
-      svg.animate(
+      iconEl.animate(
         [{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(0.94)' }, { transform: 'scale(1)' }],
         { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
       );
@@ -1576,10 +1580,19 @@ function triggerBitChordAnim(el, cls) {
 }
 
 document.addEventListener('pointerenter', (e) => {
-  const btn = e.target?.closest?.('button, m3e-icon-button, .nav-item, .sd-icon-btn');
-  if (btn && btn.querySelector?.('svg')) {
+  const btn = e.target?.closest?.('button, m3e-icon-button, .nav-item, .sd-icon-btn, .ctrl-btn, .icon-btn, .topbar-btn');
+  if (btn && btn.querySelector?.('svg, m3e-icon, .material-symbols-rounded')) {
     const id = String(btn.id || '');
     const kind = id.includes('notif') ? 'ring' : id.includes('repeat') ? 'spin' : 'beat';
+    triggerD2Motion(btn, kind);
+  }
+}, true);
+
+document.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('button, m3e-icon-button, .nav-item, .ctrl-btn, .icon-btn, .topbar-btn');
+  if (btn && btn.querySelector?.('svg, m3e-icon, .material-symbols-rounded')) {
+    const id = String(btn.id || '');
+    const kind = id.includes('next') ? 'skip' : id.includes('prev') ? 'prev' : id.includes('repeat') ? 'spin' : id.includes('notif') ? 'ring' : 'beat';
     triggerD2Motion(btn, kind);
   }
 }, true);

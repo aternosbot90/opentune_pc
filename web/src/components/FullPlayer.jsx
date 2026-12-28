@@ -36,6 +36,15 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import {
+  ChevronDownIcon,
+  DownloadIcon,
+  HeartIcon,
+  MicIcon,
+  ShareIcon,
+  SparklesIcon,
+  VideoIcon,
+} from '@animateicons/react/lucide';
 import { usePlayer } from '../context/PlayerContext';
 import { callAi } from '../lib/ai';
 import { EQ_PRESETS, LYRICS_FONTS } from '../lib/constants';
@@ -664,7 +673,7 @@ export default function FullPlayer() {
               {/* Top Bar */}
               <div className="sheet-head">
                 <button type="button" className="icon-btn glass-icon" aria-label="Collapse" onClick={() => setPlayerOpen(false)}>
-                  <AnimatedIcon><ChevronDown size={22} /></AnimatedIcon>
+                  <ChevronDownIcon size={22} animateOnHover animateOnTap />
                 </button>
                 <div className="np-topbar-center" onPointerDown={(e) => dragControls.start(e)} style={{ touchAction: 'none' }}>
                   <span className="np-topbar-label">
@@ -677,7 +686,7 @@ export default function FullPlayer() {
                   <span className="np-topbar-sub">{currentTrack.title}</span>
                 </div>
                 <button type="button" className="icon-btn glass-icon" aria-label="Download" onClick={() => downloadTrack(currentTrack)}>
-                  <AnimatedIcon><Download size={19} /></AnimatedIcon>
+                  <DownloadIcon size={19} animateOnHover animateOnTap />
                 </button>
               </div>
 
@@ -1343,7 +1352,7 @@ export default function FullPlayer() {
                 </div>
                 <div className="np-top-actions">
                   <motion.button type="button" whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Share" onClick={handleShare}>
-                    <Share2 size={19} />
+                    <ShareIcon size={19} animateOnHover animateOnTap />
                   </motion.button>
                   <motion.button
                     type="button"
@@ -1355,7 +1364,7 @@ export default function FullPlayer() {
                     aria-label="Like"
                     onClick={() => toggleLike(currentTrack)}
                   >
-                    <Heart size={19} fill={isLiked ? 'currentColor' : 'none'} />
+                    <HeartIcon size={19} fill={isLiked ? 'currentColor' : 'none'} animate={isLiked} animateOnHover animateOnTap />
                   </motion.button>
                   <motion.button type="button" whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.88 }} className="v4-action-tile" aria-label="Player menu" onClick={openMenu}>
                     <MoreHorizontal size={20} />
