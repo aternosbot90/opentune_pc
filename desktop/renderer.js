@@ -11097,14 +11097,16 @@ function setElementValue(id, value) {
 function applySettings() {
   document.body.classList.toggle('pure-black', settings.darkMode === 'pure-black');
   document.body.classList.toggle('light-theme', settings.darkMode === 'light');
-  document.body.classList.toggle('compact-sidebar', Boolean(settings.compactSidebar));
+  const isStudioTheme = settings.uiThemeStyle === 'studio';
+  document.body.classList.toggle('compact-sidebar', isStudioTheme ? true : Boolean(settings.compactSidebar));
   document.body.dataset.playerDesign = settings.playerDesign || 'expressive';
   document.body.dataset.uiTheme = settings.uiThemeStyle || 'default';
   document.body.dataset.sidebarStyle = settings.sidebarStyle || ((settings.uiThemeStyle === 'rustle' || settings.uiThemeStyle === 'rustle-black' || settings.uiThemeStyle === 'bitchord') ? 'rustle' : 'default');
   if (typeof renderRustleSidebarPlaylists === 'function') renderRustleSidebarPlaylists();
+  if (typeof updateStudioDashboardHeader === 'function') updateStudioDashboardHeader();
 
   const isRustleTheme = (settings.uiThemeStyle === 'rustle' || settings.uiThemeStyle === 'rustle-black' || settings.uiThemeStyle === 'bitchord');
-  const c = settings.accentColor || (isRustleTheme ? '#fa233b' : '#ED5564');
+  const c = settings.accentColor || (isStudioTheme ? '#FF5A1F' : isRustleTheme ? '#fa233b' : '#ED5564');
   applyAccentColorVars(c);
   if (settings.dynamicTheme && state.currentTrack?.thumbnail) {
     extractAlbumColors(upgradeCover(state.currentTrack.thumbnail, 120));
@@ -11394,6 +11396,46 @@ function applySettingsFilter(cat, rawQuery) {
 function filterSettingsCategory(cat) {
   applySettingsFilter(cat, undefined);
 }
+
+function updateStudioDashboardHeader() {
+  const hdr = document.getElementById('studio-dashboard-header');
+  if (!hdr) return;
+  const isStudio = settings.uiThemeStyle === 'studio';
+  hdr.hidden = !isStudio;
+  if (!isStudio) return;
+  const likedCount = (state.likedSongs || []).length;
+  const plCount = (state.playlists || []).length;
+  const recCount = (state.history || []).length;
+  const qCount = (state.queue || []).length;
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+  setTxt('studio-kpi-liked', likedCount);
+  setTxt('studio-kpi-liked-badge', `+${Math.min(9, likedCount)}`);
+  setTxt('studio-kpi-playlists', plCount);
+  setTxt('studio-kpi-home-badge', qCount || 12);
+  setTxt('studio-kpi-recent', recCount);
+  setTxt('studio-kpi-queue-badge', qCount);
+  const nowPill = document.getElementById('studio-tl-now-pill');
+  if (nowPill) {
+    nowPill.textContent = state.currentTrack?.title ? `${state.currentTrack.title}` : 'Ready to play';
+  }
+  const dateEl = document.getElementById('studio-tl-date');
+  if (dateEl) {
+    dateEl.textContent = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  }
+}
+
+document.getElementById('studio-new-playlist-btn')?.addEventListener('click', () => {
+  document.getElementById('btn-create-playlist')?.click();
+});
+document.getElementById('studio-tl-next-btn')?.addEventListener('click', () => {
+  document.getElementById('btn-next')?.click();
+});
+document.querySelectorAll('.studio-kpi[data-studio-nav]').forEach((el) => {
+  el.addEventListener('click', () => {
+    const view = el.dataset.studioNav;
+    if (view && typeof switchView === 'function') switchView(view);
+  });
+});
 
 function initSettingsListeners() {
   const bindings = [

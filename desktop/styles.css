@@ -5923,27 +5923,58 @@ body[data-ui-theme="studio"] {
   --md-sys-color-surface-container: #18181b;
   --md-sys-color-surface-container-high: #222226;
   --md-sys-color-surface-container-highest: #2c2c32;
+  --md-sys-color-on-surface: #f4f4f5;
+  --md-sys-color-on-surface-variant: #a1a1aa;
+  --md-sys-color-outline-variant: rgba(255, 255, 255, 0.08);
   --bg-main: #0c0c0e;
-  --bg-sidebar: #111114;
+  --bg-sidebar: #141417;
   --bg-player: #111114;
+  --bg-surface: #18181b;
+  --bg-surface-elevated: #222226;
   --bg-card: #18181b;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --art-radius: 18px;
   --radius-sm: 10px;
   --radius-md: 18px;
   --radius-lg: 22px;
   background: #0c0c0e !important;
+  color: #f4f4f5 !important;
 }
+body[data-ui-theme="studio"] .ambient-glow-container {
+  opacity: 0.12 !important;
+}
+body[data-ui-theme="studio"] .sidebar {
+  background: #141417 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 26px !important;
+  margin: 12px 0 12px 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+body[data-ui-theme="studio"] .music-card,
 body[data-ui-theme="studio"] .track-card,
 body[data-ui-theme="studio"] .album-card,
 body[data-ui-theme="studio"] .settings-card,
 body[data-ui-theme="studio"] .bento-card {
-  border-radius: 20px;
-  background: #18181b;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px !important;
+  background: #18181b !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding: 12px !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+body[data-ui-theme="studio"] .music-card:hover {
+  border-color: rgba(255, 90, 31, 0.45) !important;
+  transform: translateY(-2px);
 }
 body[data-ui-theme="studio"] .btn-primary {
-  border-radius: 1000px;
-  background: #ff5a1f;
-  color: #ffffff;
+  border-radius: 1000px !important;
+  background: #ff5a1f !important;
+  color: #ffffff !important;
+}
+body[data-ui-theme="studio"] .mood-chip.active {
+  background: #ff5a1f !important;
+  color: #ffffff !important;
 }
 body.light-theme[data-ui-theme="studio"] {
   --accent: #ff5a1f;
@@ -5954,28 +5985,219 @@ body.light-theme[data-ui-theme="studio"] {
   --md-sys-color-surface-container-low: #f7f7f5;
   --md-sys-color-surface-container: #ffffff;
   --md-sys-color-surface-container-high: #ecece9;
+  --md-sys-color-on-surface: #111114;
+  --md-sys-color-on-surface-variant: #71717a;
+  --md-sys-color-outline-variant: rgba(17, 17, 20, 0.08);
   --bg-main: #f3f3f1;
   --bg-sidebar: #ffffff;
   --bg-player: #111114;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #ecece9;
   --bg-card: #ffffff;
+  --text-primary: #111114;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
   background: #f3f3f1 !important;
-  color: #111114;
+  color: #111114 !important;
 }
+body.light-theme[data-ui-theme="studio"] .ambient-glow-container {
+  display: none !important;
+}
+body.light-theme[data-ui-theme="studio"] .titlebar {
+  background: #f3f3f1 !important;
+  color: #111114 !important;
+  border-bottom: 1px solid rgba(17, 17, 20, 0.06) !important;
+}
+body.light-theme[data-ui-theme="studio"] .sidebar {
+  background: #ffffff !important;
+  border: 1px solid rgba(17, 17, 20, 0.07) !important;
+  box-shadow: 0 8px 24px rgba(17, 17, 20, 0.06) !important;
+}
+body.light-theme[data-ui-theme="studio"] .music-card,
 body.light-theme[data-ui-theme="studio"] .track-card,
 body.light-theme[data-ui-theme="studio"] .album-card,
 body.light-theme[data-ui-theme="studio"] .settings-card,
 body.light-theme[data-ui-theme="studio"] .bento-card {
-  border-radius: 20px;
-  background: #ffffff;
-  border: 1px solid rgba(17, 17, 20, 0.07);
-  box-shadow: 0 4px 18px rgba(17, 17, 20, 0.04);
+  border-radius: 20px !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(17, 17, 20, 0.07) !important;
+  box-shadow: 0 4px 18px rgba(17, 17, 20, 0.04) !important;
+  color: #111114 !important;
 }
-body.light-theme[data-ui-theme="studio"] #player-bar,
+body.light-theme[data-ui-theme="studio"] .card-title { color: #111114 !important; }
+body.light-theme[data-ui-theme="studio"] .card-subtitle { color: #71717a !important; }
+body.light-theme[data-ui-theme="studio"] .mood-chip {
+  background: #ffffff !important;
+  color: #52525b !important;
+  border: 1px solid rgba(17, 17, 20, 0.08) !important;
+}
+body.light-theme[data-ui-theme="studio"] .mood-chip.active {
+  background: #111114 !important;
+  color: #ffffff !important;
+}
 body.light-theme[data-ui-theme="studio"] .player-bar {
   background: #111114 !important;
   color: #ffffff !important;
-  border-radius: 1000px;
+  border-radius: 1000px !important;
+  box-shadow: 0 14px 32px rgba(17, 17, 20, 0.22) !important;
 }
+
+/* Studio Dashboard Header & Timeline Strip */
+.studio-dashboard-header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.studio-dashboard-header[hidden] { display: none !important; }
+.studio-timeline-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #111114;
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 6px 10px 6px 16px;
+  font-size: 0.8rem;
+}
+.studio-tl-label { font-weight: 700; white-space: nowrap; }
+.studio-tl-date-pill {
+  background: rgba(255, 255, 255, 0.12);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.studio-tl-track {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  overflow: hidden;
+}
+.studio-tl-progress {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 42%;
+  background: linear-gradient(90deg, #ff5a1f, #ff7a45);
+  border-radius: 999px;
+}
+.studio-tl-now-pill {
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
+  color: #111114;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.74rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+  margin-left: auto;
+}
+.studio-tl-next-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.studio-hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.studio-wordmark-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.studio-wordmark {
+  margin: 0;
+  font-size: 2.35rem;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+}
+.studio-vinyl-o {
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 50%;
+  background: #111114;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 4px #ff5a1f;
+}
+.studio-vinyl-o > span {
+  width: 26%;
+  height: 26%;
+  border-radius: 50%;
+  background: #ff5a1f;
+}
+.studio-new-pill {
+  border: none;
+  border-radius: 999px;
+  background: #111114;
+  color: #ffffff;
+  padding: 8px 16px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+body[data-ui-theme="studio"]:not(.light-theme) .studio-new-pill {
+  background: #ff5a1f;
+}
+.studio-kpi-group {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+.studio-kpi {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  cursor: pointer;
+}
+.studio-kpi-num {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.studio-kpi-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.studio-kpi-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #ffffff;
+}
+.studio-kpi-badge.green { background: #16a34a; }
+.studio-kpi-badge.orange { background: #ff5a1f; }
+.studio-kpi-badge.dark { background: #27272a; }
 
 /* BitChord-PC Animated Icons across all interactive controls */
 @keyframes bitchordIconPop {

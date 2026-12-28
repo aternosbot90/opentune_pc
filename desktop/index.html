@@ -227,6 +227,39 @@
       <main class="content-area">
         <!-- View: Home -->
         <section id="view-home" class="view-section active">
+          <!-- Studio Label Dashboard Header (visible only in studio theme) -->
+          <div id="studio-dashboard-header" class="studio-dashboard-header" hidden>
+            <div id="studio-timeline-bar" class="studio-timeline-bar">
+              <span class="studio-tl-label">Your Queue</span>
+              <span class="studio-tl-date-pill" id="studio-tl-date">Live</span>
+              <div class="studio-tl-track" id="studio-tl-track">
+                <div class="studio-tl-progress" id="studio-tl-progress"></div>
+                <span class="studio-tl-now-pill" id="studio-tl-now-pill">Ready to play</span>
+              </div>
+              <button type="button" class="studio-tl-next-btn" id="studio-tl-next-btn" title="Next Track">&rsaquo;</button>
+            </div>
+            <div class="studio-hero-row">
+              <div class="studio-wordmark-wrap">
+                <h1 class="studio-wordmark">STUDI<span class="studio-vinyl-o" aria-hidden="true"><span></span></span></h1>
+                <button type="button" id="studio-new-playlist-btn" class="studio-new-pill">+ New</button>
+              </div>
+              <div class="studio-kpi-group">
+                <div class="studio-kpi" data-studio-nav="liked">
+                  <span class="studio-kpi-num" id="studio-kpi-liked">0</span>
+                  <span class="studio-kpi-sub">liked <span class="studio-kpi-badge green" id="studio-kpi-liked-badge">+0</span></span>
+                </div>
+                <div class="studio-kpi" data-studio-nav="playlists">
+                  <span class="studio-kpi-num" id="studio-kpi-playlists">0</span>
+                  <span class="studio-kpi-sub">playlists <span class="studio-kpi-badge orange" id="studio-kpi-home-badge">0</span></span>
+                </div>
+                <div class="studio-kpi" data-studio-nav="history">
+                  <span class="studio-kpi-num" id="studio-kpi-recent">0</span>
+                  <span class="studio-kpi-sub">played <span class="studio-kpi-badge dark" id="studio-kpi-queue-badge">0</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div id="home-mood-chips" class="category-chips-bar">
             <m3e-filter-chip class="chip mood-chip" data-chip="podcasts">Podcasts</m3e-filter-chip>
             <m3e-filter-chip class="chip mood-chip" data-chip="sleep">Sleep</m3e-filter-chip>
