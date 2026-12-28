@@ -5960,8 +5960,80 @@ body[data-ui-theme="studio"] .bento-card {
   border-radius: 20px !important;
   background: #18181b !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  padding: 12px !important;
+  padding: 16px !important;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  position: relative;
+}
+body[data-ui-theme="studio"] #home-hero {
+  display: none !important;
+}
+body[data-ui-theme="studio"] .quick-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important;
+  gap: 14px !important;
+}
+body[data-ui-theme="studio"] .keep-row {
+  gap: 14px !important;
+}
+body[data-ui-theme="studio"] .keep-row .music-card {
+  flex: 0 0 230px !important;
+  min-width: 230px !important;
+}
+body[data-ui-theme="studio"] .music-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease !important;
+}
+body[data-ui-theme="studio"] .music-card::after {
+  content: '→';
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+body.light-theme[data-ui-theme="studio"] .music-card::after {
+  border-color: rgba(17, 17, 20, 0.12);
+  color: #111114;
+}
+body[data-ui-theme="studio"] .music-card .card-img-wrapper {
+  width: 68px !important;
+  height: 68px !important;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 14px !important;
+  flex-shrink: 0 !important;
+  margin-bottom: 2px !important;
+}
+body[data-ui-theme="studio"] .music-card .card-title {
+  font-size: 0.96rem !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  width: 100%;
+}
+body[data-ui-theme="studio"] .music-card .card-subtitle {
+  font-size: 0.78rem !important;
+  width: 100%;
+}
+body[data-ui-theme="studio"] .music-card.playing,
+body[data-ui-theme="studio"] .music-card.active {
+  background: #ff5a1f !important;
+  border-color: #ff5a1f !important;
+  color: #ffffff !important;
+}
+body[data-ui-theme="studio"] .music-card.playing .card-title,
+body[data-ui-theme="studio"] .music-card.playing .card-subtitle,
+body[data-ui-theme="studio"] .music-card.playing::after {
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
 }
 body[data-ui-theme="studio"] .music-card:hover {
   border-color: rgba(255, 90, 31, 0.45) !important;

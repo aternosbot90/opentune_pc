@@ -11403,7 +11403,7 @@ function updateStudioDashboardHeader() {
   const isStudio = settings.uiThemeStyle === 'studio';
   hdr.hidden = !isStudio;
   if (!isStudio) return;
-  const likedCount = (state.likedSongs || []).length;
+  const likedCount = state.likedSongs?.size ?? state.likedSongsData?.length ?? 0;
   const plCount = (state.playlists || []).length;
   const recCount = (state.history || []).length;
   const qCount = (state.queue || []).length;
