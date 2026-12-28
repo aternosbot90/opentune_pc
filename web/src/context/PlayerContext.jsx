@@ -65,7 +65,7 @@ export const SPEECH_PACKS = [
   },
 ];
 
-const VALID_VIEWS = new Set(['home', 'search', 'library', 'video', 'ai', 'history', 'stats', 'artist', 'browse']);
+const VALID_VIEWS = new Set(['home', 'studio', 'search', 'library', 'video', 'ai', 'history', 'stats', 'artist', 'browse']);
 
 function parseRoute(pathname) {
   const clean = String(pathname || '/').replace(/\/+$/, '') || '/';

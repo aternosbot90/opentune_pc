@@ -22,9 +22,11 @@ const HistoryView = lazy(() => import('./views/HistoryView'));
 const StatsView = lazy(() => import('./views/StatsView'));
 const ArtistView = lazy(() => import('./views/ArtistView'));
 const BrowseView = lazy(() => import('./views/BrowseView'));
+const StudioDashboardView = lazy(() => import('./views/StudioDashboardView'));
 
 const VIEWS = {
   home: HomeView,
+  studio: StudioDashboardView,
   search: SearchView,
   library: LibraryView,
   video: VideoView,
@@ -36,8 +38,9 @@ const VIEWS = {
 };
 
 function AppShell() {
-  const { activeView, setActiveView, toastMsg } = usePlayer();
-  const ActiveComponent = VIEWS[activeView] || HomeView;
+  const { activeView, setActiveView, toastMsg, prefs } = usePlayer();
+  const isStudioDashboard = activeView === 'home' && prefs?.uiThemeStyle === 'studio' && prefs?.theme === 'studio-dark';
+  const ActiveComponent = isStudioDashboard ? StudioDashboardView : (VIEWS[activeView] || HomeView);
   const mainRef = useRef(null);
   const [scrollThumb, setScrollThumb] = useState({ top: 0, height: 42, visible: false });
   const scrollHideRef = useRef(null);
