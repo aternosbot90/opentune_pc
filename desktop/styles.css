@@ -6035,6 +6035,137 @@ body[data-ui-theme="studio"] .music-card.playing::after {
   color: #ffffff !important;
   border-color: rgba(255, 255, 255, 0.35) !important;
 }
+
+/* Studio Keep-Tile & Quick-Tile Cards (Home Speed Dial / Keep Listening / Forgotten / Quick Picks) */
+body[data-ui-theme="studio"] .keep-tile {
+  flex: 0 0 228px !important;
+  width: 228px !important;
+  min-width: 228px !important;
+  background: #18181b !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 20px !important;
+  padding: 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  position: relative !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease !important;
+}
+body.light-theme[data-ui-theme="studio"] .keep-tile {
+  background: #ffffff !important;
+  border: 1px solid rgba(17, 17, 20, 0.07) !important;
+  box-shadow: 0 4px 18px rgba(17, 17, 20, 0.04) !important;
+}
+body[data-ui-theme="studio"] .keep-tile::after {
+  content: '→';
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+body.light-theme[data-ui-theme="studio"] .keep-tile::after {
+  border-color: rgba(17, 17, 20, 0.12);
+  color: #111114;
+}
+body[data-ui-theme="studio"] .keep-tile .keep-art {
+  width: 64px !important;
+  height: 64px !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+}
+body[data-ui-theme="studio"] .keep-tile.keep-artist .keep-art {
+  border-radius: 50% !important;
+}
+body[data-ui-theme="studio"] .keep-tile .keep-title {
+  font-size: 0.96rem !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  color: var(--text-primary) !important;
+  width: 100%;
+  text-align: left !important;
+}
+body[data-ui-theme="studio"] .keep-tile .keep-sub {
+  font-size: 0.78rem !important;
+  color: var(--text-secondary) !important;
+  width: 100%;
+  text-align: left !important;
+}
+body[data-ui-theme="studio"] .keep-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 90, 31, 0.45) !important;
+}
+body[data-ui-theme="studio"] #home-keep-row .keep-tile:first-child {
+  background: #ff5a1f !important;
+  border-color: #ff5a1f !important;
+}
+body[data-ui-theme="studio"] #home-keep-row .keep-tile:first-child .keep-title,
+body[data-ui-theme="studio"] #home-keep-row .keep-tile:first-child .keep-sub,
+body[data-ui-theme="studio"] #home-keep-row .keep-tile:first-child::after {
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+}
+
+body[data-ui-theme="studio"] .quick-tile {
+  background: #18181b !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 20px !important;
+  padding: 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  position: relative !important;
+}
+body.light-theme[data-ui-theme="studio"] .quick-tile {
+  background: #ffffff !important;
+  border: 1px solid rgba(17, 17, 20, 0.07) !important;
+  box-shadow: 0 4px 18px rgba(17, 17, 20, 0.04) !important;
+}
+body[data-ui-theme="studio"] .quick-tile::after {
+  content: '→';
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+body.light-theme[data-ui-theme="studio"] .quick-tile::after {
+  border-color: rgba(17, 17, 20, 0.12);
+  color: #111114;
+}
+body[data-ui-theme="studio"] .quick-tile-art {
+  width: 60px !important;
+  height: 60px !important;
+  border-radius: 14px !important;
+  object-fit: cover !important;
+}
+body[data-ui-theme="studio"] .quick-tile-title {
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+  color: var(--text-primary) !important;
+}
+body[data-ui-theme="studio"] .quick-tile-sub {
+  font-size: 0.78rem !important;
+  color: var(--text-secondary) !important;
+}
 body[data-ui-theme="studio"] .music-card:hover {
   border-color: rgba(255, 90, 31, 0.45) !important;
   transform: translateY(-2px);
