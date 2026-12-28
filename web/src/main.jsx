@@ -16,11 +16,35 @@ if (IS_REMOTE_API_SHELL) {
   const API_ORIGIN = 'https://opentunepc-web.vercel.app';
   const origFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
-    if (typeof input === 'string' && input.startsWith('/api/')) {
-      return origFetch(`${API_ORIGIN}${input}`, init);
+    if (typeof input === 'string') {
+      if (input === '/models/opentune-mini-v2.json' && window.__OPENTUNE_MINI_MODEL__) {
+        return Promise.resolve(
+          new Response(JSON.stringify(window.__OPENTUNE_MINI_MODEL__), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      }
+      if (input.startsWith('/api/')) {
+        return origFetch(`${API_ORIGIN}${input}`, init);
+      }
     }
     return origFetch(input, init);
   };
+  if (window.__OPENTUNE_ICON_DATA_URL__) {
+    const imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    if (imgDesc && imgDesc.set) {
+      Object.defineProperty(HTMLImageElement.prototype, 'src', {
+        configurable: true,
+        enumerable: imgDesc.enumerable,
+        get: imgDesc.get,
+        set(val) {
+          const next = val === '/icon.png' ? window.__OPENTUNE_ICON_DATA_URL__ : val;
+          return imgDesc.set.call(this, next);
+        },
+      });
+    }
+  }
   const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
   if (desc && desc.set) {
     Object.defineProperty(HTMLMediaElement.prototype, 'src', {
