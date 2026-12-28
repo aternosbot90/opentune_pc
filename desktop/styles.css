@@ -5910,6 +5910,73 @@ body.light-theme[data-ui-theme="bitchord"] .bento-card {
   border: 0.5px solid rgba(0, 0, 0, 0.12);
 }
 
+/* Studio Label Dashboard Theme (Dark + Light) */
+body[data-ui-theme="studio"] {
+  --accent: #ff5a1f;
+  --accent-hover: #ff7a45;
+  --accent-container: rgba(255, 90, 31, 0.18);
+  --md-sys-color-primary: #ff5a1f;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-surface: #0c0c0e;
+  --md-sys-color-surface-container-lowest: #09090b;
+  --md-sys-color-surface-container-low: #121215;
+  --md-sys-color-surface-container: #18181b;
+  --md-sys-color-surface-container-high: #222226;
+  --md-sys-color-surface-container-highest: #2c2c32;
+  --bg-main: #0c0c0e;
+  --bg-sidebar: #111114;
+  --bg-player: #111114;
+  --bg-card: #18181b;
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 22px;
+  background: #0c0c0e !important;
+}
+body[data-ui-theme="studio"] .track-card,
+body[data-ui-theme="studio"] .album-card,
+body[data-ui-theme="studio"] .settings-card,
+body[data-ui-theme="studio"] .bento-card {
+  border-radius: 20px;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+body[data-ui-theme="studio"] .btn-primary {
+  border-radius: 1000px;
+  background: #ff5a1f;
+  color: #ffffff;
+}
+body.light-theme[data-ui-theme="studio"] {
+  --accent: #ff5a1f;
+  --accent-hover: #e24912;
+  --md-sys-color-primary: #ff5a1f;
+  --md-sys-color-surface: #f3f3f1;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f7f7f5;
+  --md-sys-color-surface-container: #ffffff;
+  --md-sys-color-surface-container-high: #ecece9;
+  --bg-main: #f3f3f1;
+  --bg-sidebar: #ffffff;
+  --bg-player: #111114;
+  --bg-card: #ffffff;
+  background: #f3f3f1 !important;
+  color: #111114;
+}
+body.light-theme[data-ui-theme="studio"] .track-card,
+body.light-theme[data-ui-theme="studio"] .album-card,
+body.light-theme[data-ui-theme="studio"] .settings-card,
+body.light-theme[data-ui-theme="studio"] .bento-card {
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid rgba(17, 17, 20, 0.07);
+  box-shadow: 0 4px 18px rgba(17, 17, 20, 0.04);
+}
+body.light-theme[data-ui-theme="studio"] #player-bar,
+body.light-theme[data-ui-theme="studio"] .player-bar {
+  background: #111114 !important;
+  color: #ffffff !important;
+  border-radius: 1000px;
+}
+
 /* BitChord-PC Animated Icons across all interactive controls */
 @keyframes bitchordIconPop {
   0% { transform: scale(1); }

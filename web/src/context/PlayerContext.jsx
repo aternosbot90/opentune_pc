@@ -360,6 +360,8 @@ function loadSavedPlayback() {
       clearMonetOverrides();
       const themeBgMap = {
         rustle: '#0c0809',
+        'studio-light': '#f3f3f1',
+        'studio-dark': '#0c0c0e',
         monet: '#0c0809',
         ocean: '#071018',
         spotify: '#08110b',

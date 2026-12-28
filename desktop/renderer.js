@@ -11398,7 +11398,7 @@ function filterSettingsCategory(cat) {
 function initSettingsListeners() {
   const bindings = [
     { id: 'setting-ui-theme-style', key: 'uiThemeStyle', type: 'value', onSet: (v) => {
-      if (v === 'rustle' || v === 'rustle-black' || v === 'bitchord') {
+      if (v === 'rustle' || v === 'rustle-black' || v === 'bitchord' || v === 'studio') {
         settings.playerDesign = 'rustle';
         settings.sidebarStyle = 'rustle';
         settings.sliderStyle = 'standard';
@@ -11407,6 +11407,8 @@ function initSettingsListeners() {
         settings.dynamicTheme = false;
         if (v === 'bitchord') {
           settings.accentColor = settings.darkMode === 'light' ? '#D60017' : '#FA233B';
+        } else if (v === 'studio') {
+          settings.accentColor = '#FF5A1F';
         }
       } else if (v === 'default') {
         settings.playerDesign = 'expressive';
@@ -11604,7 +11606,7 @@ function initSettingsListeners() {
       if (mode) settings.darkMode = mode;
       if (color) settings.accentColor = color;
       if (style) settings.uiThemeStyle = style;
-      if (style === 'bitchord' || style === 'rustle' || style === 'rustle-black') {
+      if (style === 'bitchord' || style === 'rustle' || style === 'rustle-black' || style === 'studio') {
         settings.playerDesign = 'rustle';
         settings.sidebarStyle = 'rustle';
         settings.sliderStyle = 'standard';

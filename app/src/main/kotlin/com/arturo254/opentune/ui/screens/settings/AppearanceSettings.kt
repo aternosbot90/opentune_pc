@@ -468,6 +468,7 @@ fun AppearanceSettings(
                     UiDesignStyle.SPECTRAL -> "Spectral Glow (Perceptual Aura)"
                     UiDesignStyle.IMPECCABLE -> "Impeccable Editorial"
                     UiDesignStyle.BITCHORD -> "BitChord (Apple Music)"
+                    UiDesignStyle.STUDIO -> "Studio Label (Dashboard)"
                 }
             },
         )

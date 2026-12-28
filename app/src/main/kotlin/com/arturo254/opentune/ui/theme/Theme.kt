@@ -250,6 +250,49 @@ fun OpenTuneTheme(
                     outlineVariant = Color(0x1F000000),
                 )
             }
+            UiDesignStyle.STUDIO -> if (darkTheme) {
+                baseColorScheme.copy(
+                    primary = Color(0xFFFF5A1F),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFF3D1A0B),
+                    onPrimaryContainer = Color(0xFFFFD8C9),
+                    secondary = Color(0xFFFF7A45),
+                    background = Color(0xFF0C0C0E),
+                    onBackground = Color(0xFFF4F4F5),
+                    surface = Color(0xFF141417),
+                    onSurface = Color(0xFFF4F4F5),
+                    surfaceVariant = Color(0xFF18181B),
+                    onSurfaceVariant = Color(0xFFA1A1AA),
+                    surfaceContainerLowest = Color(0xFF09090B),
+                    surfaceContainerLow = Color(0xFF121215),
+                    surfaceContainer = Color(0xFF18181B),
+                    surfaceContainerHigh = Color(0xFF222226),
+                    surfaceContainerHighest = Color(0xFF2C2C32),
+                    outline = Color(0xFF2C2C32),
+                    outlineVariant = Color(0x1FFFFFFF),
+                )
+            } else {
+                baseColorScheme.copy(
+                    primary = Color(0xFFFF5A1F),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFFFE5DC),
+                    onPrimaryContainer = Color(0xFF4A1604),
+                    secondary = Color(0xFF111114),
+                    background = Color(0xFFF3F3F1),
+                    onBackground = Color(0xFF111114),
+                    surface = Color(0xFFF3F3F1),
+                    onSurface = Color(0xFF111114),
+                    surfaceVariant = Color(0xFFFFFFFF),
+                    onSurfaceVariant = Color(0xFF71717A),
+                    surfaceContainerLowest = Color(0xFFFFFFFF),
+                    surfaceContainerLow = Color(0xFFF7F7F5),
+                    surfaceContainer = Color(0xFFFFFFFF),
+                    surfaceContainerHigh = Color(0xFFECECE9),
+                    surfaceContainerHighest = Color(0xFFE4E4E0),
+                    outline = Color(0x14111114),
+                    outlineVariant = Color(0x14111114),
+                )
+            }
             else -> baseColorScheme
         }
     }
@@ -283,6 +326,13 @@ fun OpenTuneTheme(
                 medium = RoundedCornerShape(10.dp),
                 large = RoundedCornerShape(14.dp),
                 extraLarge = RoundedCornerShape(20.dp),
+            )
+            UiDesignStyle.STUDIO -> Shapes(
+                extraSmall = RoundedCornerShape(10.dp),
+                small = RoundedCornerShape(14.dp),
+                medium = RoundedCornerShape(20.dp),
+                large = RoundedCornerShape(22.dp),
+                extraLarge = RoundedCornerShape(28.dp),
             )
             UiDesignStyle.IMPECCABLE, UiDesignStyle.LIQUID_GLASS -> Shapes(
                 extraSmall = RoundedCornerShape(10.dp),

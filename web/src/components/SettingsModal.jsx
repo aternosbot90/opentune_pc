@@ -472,7 +472,12 @@ export default function SettingsModal() {
                       <StyledSelect
                         value={prefs.theme}
                         options={THEMES}
-                        onChange={(val) => updatePref('theme', val)}
+                        onChange={(val) => {
+                          updatePref('theme', val);
+                          if (val === 'studio-light' || val === 'studio-dark') {
+                            updatePref('uiThemeStyle', 'studio');
+                          }
+                        }}
                       />
                     </label>
                     {prefs.theme === 'custom' && (
@@ -502,7 +507,12 @@ export default function SettingsModal() {
                             key={s.id}
                             type="button"
                             className={`style-option ${(prefs.uiThemeStyle || 'default') === s.id ? 'active' : ''}`}
-                            onClick={() => updatePref('uiThemeStyle', s.id)}
+                            onClick={() => {
+                              updatePref('uiThemeStyle', s.id);
+                              if (s.id === 'studio' && prefs.theme !== 'studio-light' && prefs.theme !== 'studio-dark') {
+                                updatePref('theme', 'studio-light');
+                              }
+                            }}
                           >
                             <strong>{s.name}</strong>
                             <span>{s.desc}</span>

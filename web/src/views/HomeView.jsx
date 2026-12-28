@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Download, Play, Volume2 } from 'lucide-react';
+import { Download, Play, Plus, Volume2 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { HOME_CHIPS, STORAGE_KEYS } from '../lib/constants';
 import { fmtTime } from '../lib/media';
@@ -15,6 +15,7 @@ export default function HomeView() {
     homeChip,
     loadHomeFeed,
     recent,
+    liked,
     playlists,
     offlineTracks,
     online,
@@ -43,9 +44,40 @@ export default function HomeView() {
     .slice(0, 12);
   const keepItems = recent.length ? recent.slice(0, 10) : homeFeed.slice(6, 16);
   const trendItems = homeFeed.slice(0, 12);
+  const isStudio = prefs.uiThemeStyle === 'studio' || prefs.theme === 'studio-light' || prefs.theme === 'studio-dark';
 
   return (
     <div className="view-stack">
+      {isStudio && (
+        <div className="studio-hero-header">
+          <div className="studio-hero-title-row">
+            <h1 className="studio-wordmark">
+              STUDI<span className="studio-vinyl-o" aria-hidden="true"><span /></span>
+            </h1>
+            <button
+              type="button"
+              className="studio-new-pill"
+              onClick={() => openCreatePlaylist([])}
+            >
+              <Plus size={14} /> New
+            </button>
+          </div>
+          <div className="studio-kpi-row">
+            <div className="studio-kpi" onClick={() => setActiveView('library')}>
+              <span className="studio-kpi-num">{liked.length}</span>
+              <span className="studio-kpi-label">liked <span className="studio-kpi-badge green">+{Math.min(9, liked.length)}</span></span>
+            </div>
+            <div className="studio-kpi" onClick={() => setActiveView('library')}>
+              <span className="studio-kpi-num">{playlists.length}</span>
+              <span className="studio-kpi-label">playlists <span className="studio-kpi-badge orange">{homeFeed.length}</span></span>
+            </div>
+            <div className="studio-kpi" onClick={() => setActiveView('library')}>
+              <span className="studio-kpi-num">{offlineTracks.length}</span>
+              <span className="studio-kpi-label">offline</span>
+            </div>
+          </div>
+        </div>
+      )}
       {(offlineMode || !online) && (
         <div className="glass-card pad stack">
           <div className="section-head">
