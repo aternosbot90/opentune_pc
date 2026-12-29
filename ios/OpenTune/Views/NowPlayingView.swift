@@ -22,6 +22,21 @@ struct NowPlayingView: View {
             palette.background.ignoresSafeArea()
 
             if let song = player.currentSong {
+                // Ambient blurred album-art backdrop matching Android Player.kt
+                SongArtworkView(url: song.highResThumbnailURL, cornerRadius: 0)
+                    .ignoresSafeArea()
+                    .blur(radius: settings.disableBlur ? 0 : 75)
+                    .opacity(palette.isDark ? 0.34 : 0.16)
+                    .allowsHitTesting(false)
+
+                LinearGradient(
+                    colors: [palette.background.opacity(0.45), palette.background.opacity(0.95)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+
                 VStack(spacing: 12) {
                     topBar(song)
                     songVideoSwitch
@@ -54,6 +69,7 @@ struct NowPlayingView: View {
                     trackInfoRow(song)
                     seekBar
                     transportControls
+                    aiBestPartRow(song)
                     actionPills
                 }
                 .padding(.bottom, 14)
@@ -152,10 +168,10 @@ struct NowPlayingView: View {
         return ZStack {
             SongArtworkView(url: song.highResThumbnailURL, cornerRadius: palette.cornerRadius)
                 .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: 300)
+                .frame(maxWidth: 285)
                 .scaleEffect(settings.coverAnim && player.isPlaying ? 1.0 : 0.94)
                 .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
-                .shadow(color: Color.black.opacity(0.4), radius: 22, y: 10)
+                .shadow(color: Color.black.opacity(0.45), radius: 22, y: 10)
 
             HStack(spacing: 0) {
                 Color.clear
@@ -171,7 +187,7 @@ struct NowPlayingView: View {
                         flashSeek("+\(sec)s")
                     }
             }
-            .frame(maxWidth: 300, maxHeight: 300)
+            .frame(maxWidth: 285, maxHeight: 285)
 
             if let seekFeedback {
                 Text(seekFeedback)
@@ -349,9 +365,46 @@ struct NowPlayingView: View {
         .padding(.vertical, 2)
     }
 
+    private func aiBestPartRow(_ song: SongItem) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                player.triggerAiExplain()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                    Text("AI Explain")
+                }
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(Capsule().fill(palette.primaryAccent))
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                let hookTime = max(15, (player.duration > 30 ? player.duration * 0.35 : 30))
+                player.seek(to: hookTime)
+                flashSeek("Best Part")
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "flame.fill")
+                    Text("Best Part")
+                }
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(palette.primaryAccent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(Capsule().fill(palette.primaryAccent.opacity(0.16)))
+                .overlay(Capsule().stroke(palette.primaryAccent.opacity(0.45), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20)
+    }
+
     private var actionPills: some View {
         HStack(spacing: 8) {
-            pillButton(icon: "sparkles", title: "AI") { player.triggerAiExplain() }
             pillButton(icon: "list.bullet", title: "Queue") { showQueue = true }
             pillButton(icon: "text.bubble", title: "Comments") { showComments = true }
             pillButton(icon: "quote.bubble", title: "Lyrics") { showLyrics = true }

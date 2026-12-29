@@ -20,7 +20,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 22) {
                 headerBar
                 if settings.showHomeChips {
                     chipBar
@@ -29,7 +29,23 @@ struct HomeView: View {
                 if isLoading && sections.isEmpty {
                     ForEach(0..<3, id: \.self) { _ in shimmerSection }
                 } else {
-                    ForEach(sections) { section in
+                    // 1. Hero Carousel (like Android homeHeroPlaylists)
+                    if let first = sections.first, !first.items.isEmpty {
+                        heroCarousel(first.items)
+                    }
+
+                    // 2. Quick Picks (4-row horizontal snap columns like Android QuickPicks)
+                    if let quick = sections.first, !quick.items.isEmpty {
+                        quickPicksGrid(title: "Quick picks", items: quick.items)
+                    }
+
+                    // 3. Speed Dial (3-column square tiles like Android SpeedDial)
+                    if sections.count > 1, !sections[1].items.isEmpty {
+                        speedDialGrid(title: "Speed dial", items: Array(sections[1].items.prefix(9)))
+                    }
+
+                    // 4. Keep Listening / Forgotten Favorites shelves
+                    ForEach(Array(sections.dropFirst(1))) { section in
                         VStack(alignment: .leading, spacing: 12) {
                             Text(section.title)
                                 .font(.system(size: 20, weight: .bold))
@@ -39,7 +55,7 @@ struct HomeView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 14) {
                                     ForEach(section.items) { song in
-                                        songCard(song)
+                                        songCard(song, queue: section.items)
                                     }
                                 }
                                 .padding(.horizontal, 16)
@@ -48,7 +64,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(.bottom, 140)
+            .padding(.bottom, 145)
         }
         .background(palette.background.ignoresSafeArea())
         .task {
@@ -134,9 +150,109 @@ struct HomeView: View {
         }
     }
 
-    private func songCard(_ song: SongItem) -> some View {
+    private func heroCarousel(_ items: [SongItem]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(items.prefix(8)) { song in
+                    Button {
+                        Task { await player.play(song: song, queue: items) }
+                    } label: {
+                        ZStack(alignment: .bottomLeading) {
+                            SongArtworkView(url: song.highResThumbnailURL, cornerRadius: 22)
+                                .frame(width: 172, height: 225)
+                            LinearGradient(
+                                colors: [Color.clear, Color.black.opacity(0.82)],
+                                startPoint: .center,
+                                endPoint: .bottom
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title)
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                Text(song.artist)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.white.opacity(0.75))
+                                    .lineLimit(1)
+                            }
+                            .padding(12)
+                        }
+                        .frame(width: 172, height: 225)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func quickPicksGrid(title: String, items: [SongItem]) -> some View {
+        let columns = stride(from: 0, to: items.count, by: 4).map {
+            Array(items[$0..<min($0 + 4, items.count)])
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(palette.textPrimary)
+                .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(Array(columns.enumerated()), id: \.offset) { _, col in
+                        VStack(spacing: 4) {
+                            ForEach(col) { song in
+                                SongRowView(song: song, palette: palette, isCurrent: player.currentSong?.id == song.id) {
+                                    Task { await player.play(song: song, queue: items) }
+                                }
+                            }
+                        }
+                        .frame(width: 310)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+        }
+    }
+
+    private func speedDialGrid(title: String, items: [SongItem]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(palette.textPrimary)
+                .padding(.horizontal, 16)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(items) { song in
+                    Button {
+                        Task { await player.play(song: song, queue: items) }
+                    } label: {
+                        ZStack(alignment: .bottomLeading) {
+                            SongArtworkView(url: song.highResThumbnailURL, cornerRadius: 14)
+                                .aspectRatio(1, contentMode: .fit)
+                            LinearGradient(
+                                colors: [Color.clear, Color.black.opacity(0.75)],
+                                startPoint: .center,
+                                endPoint: .bottom
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            Text(song.title)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                                .padding(7)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func songCard(_ song: SongItem, queue: [SongItem]) -> some View {
         Button {
-            Task { await player.play(song: song, queue: sections.first(where: { $0.items.contains(song) })?.items) }
+            Task { await player.play(song: song, queue: queue) }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 SongArtworkView(url: song.highResThumbnailURL, cornerRadius: palette.cornerRadius)
