@@ -169,9 +169,9 @@ final class AudioPlayerManager: ObservableObject {
         if !isVideoMode && FileManager.default.fileExists(atPath: localURL.path) {
             streamURL = localURL
         } else if isVideoMode {
-            streamURL = OpenTuneAPI.shared.videoStreamURL(for: song)
+            streamURL = await OpenTuneAPI.shared.resolveVideoStreamURL(for: song)
         } else {
-            streamURL = OpenTuneAPI.shared.audioStreamURL(for: song, quality: audioQuality)
+            streamURL = await OpenTuneAPI.shared.resolveAudioStreamURL(for: song, quality: audioQuality)
         }
 
         if let streamURL {
@@ -193,7 +193,7 @@ final class AudioPlayerManager: ObservableObject {
                 Task { @MainActor in
                     guard self.currentSong?.id == song.id, self.retryCountForTrack < 1 else { return }
                     self.retryCountForTrack += 1
-                    if let fallback = OpenTuneAPI.shared.audioStreamURL(for: song, quality: .low) {
+                    if let fallback = await OpenTuneAPI.shared.resolveAudioStreamURL(for: song, quality: .low) {
                         self.playAsset(url: fallback, speed: speed, song: song)
                     }
                 }
@@ -324,7 +324,7 @@ final class AudioPlayerManager: ObservableObject {
 
     func downloadSong(_ song: SongItem) async {
         guard !downloadingIds.contains(song.id), !isDownloaded(song) else { return }
-        guard let url = OpenTuneAPI.shared.audioStreamURL(for: song, quality: .high) else { return }
+        guard let url = await OpenTuneAPI.shared.resolveAudioStreamURL(for: song, quality: .high) else { return }
         downloadingIds.insert(song.id)
         defer { downloadingIds.remove(song.id) }
         do {

@@ -2,8 +2,9 @@ import Foundation
 
 final class OpenTuneAPI {
     static let shared = OpenTuneAPI()
-    private let baseURL = "https://opentunepc-web.vercel.app"
+    private let fallbackBaseURL = "https://opentunepc-web.vercel.app"
     private let session: URLSession
+    private var streamCache: [String: (url: URL, expireAt: Date)] = [:]
 
     private init() {
         let cfg = URLSessionConfiguration.default
@@ -12,16 +13,39 @@ final class OpenTuneAPI {
         self.session = URLSession(configuration: cfg)
     }
 
+    // MARK: - Direct YouTube Music InnerTube Search (Zero External Server)
+
     func search(query: String, type: SearchFilterType = .song, gl: String = "IN", hl: String = "en") async throws -> [SongItem] {
-        var comps = URLComponents(string: "\(baseURL)/api/search")!
-        comps.queryItems = [
-            URLQueryItem(name: "q", value: query),
-            URLQueryItem(name: "type", value: type.apiParam),
-            URLQueryItem(name: "gl", value: gl),
-            URLQueryItem(name: "hl", value: hl)
+        guard let url = URL(string: "https://music.youtube.com/youtubei/v1/search?prettyPrint=false") else { return [] }
+        var body: [String: Any] = [
+            "query": query,
+            "context": [
+                "client": [
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": "1.20241118.01.00",
+                    "hl": hl,
+                    "gl": gl
+                ]
+            ]
         ]
-        let (data, _) = try await session.data(from: comps.url!)
-        return parseSongs(from: data)
+        if let param = searchParams(for: type) {
+            body["params"] = param
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        req.setValue("https://music.youtube.com/", forHTTPHeaderField: "Referer")
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, _) = try await session.data(for: req)
+        if let json = try? JSONSerialization.jsonObject(with: data) {
+            let direct = extractYTMusicItems(from: json)
+            if !direct.isEmpty { return direct }
+        }
+        return []
     }
 
     func fetchHomeSections(gl: String = "IN", hl: String = "en") async -> [HomeSection] {
@@ -50,23 +74,53 @@ final class OpenTuneAPI {
         return out
     }
 
+    // MARK: - Direct YouTube Music Radio Queue
+
     func fetchRadioQueue(videoId: String, gl: String = "IN", hl: String = "en") async -> [SongItem] {
-        var comps = URLComponents(string: "\(baseURL)/api/search")!
-        comps.queryItems = [
-            URLQueryItem(name: "action", value: "radio"),
-            URLQueryItem(name: "videoId", value: videoId),
-            URLQueryItem(name: "gl", value: gl),
-            URLQueryItem(name: "hl", value: hl)
+        guard !videoId.isEmpty,
+              let url = URL(string: "https://music.youtube.com/youtubei/v1/next?prettyPrint=false") else { return [] }
+        let body: [String: Any] = [
+            "videoId": videoId,
+            "playlistId": "RDAMVM\(videoId)",
+            "isAudioOnly": true,
+            "context": [
+                "client": [
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": "1.20241118.01.00",
+                    "hl": hl,
+                    "gl": gl
+                ]
+            ]
         ]
-        guard let url = comps.url,
-              let (data, _) = try? await session.data(from: url) else {
-            return []
-        }
-        return parseSongs(from: data)
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        guard let (data, _) = try? await session.data(for: req),
+              let json = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        return extractRadioItems(from: json, excludeId: videoId)
     }
 
-    func audioStreamURL(for song: SongItem, quality: AudioQualityOption) -> URL? {
-        var comps = URLComponents(string: "\(baseURL)/api/audio")!
+    // MARK: - Direct On-Device YouTube Audio & Video Stream Resolution
+
+    func resolveAudioStreamURL(for song: SongItem, quality: AudioQualityOption) async -> URL? {
+        let key = "a:\(song.id):\(quality.rawValue)"
+        if let cached = streamCache[key], cached.expireAt > Date() {
+            return cached.url
+        }
+
+        // Try direct InnerTube player clients on-device (iPhone's own IP = zero 403, zero proxy!)
+        for client in ["IOS", "ANDROID_VR", "VISIONOS"] {
+            if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: client) {
+                streamCache[key] = (direct, Date().addingTimeInterval(20 * 60))
+                return direct
+            }
+        }
+
+        // Silent fallback only if direct InnerTube fails
+        var comps = URLComponents(string: "\(fallbackBaseURL)/api/audio")!
         comps.queryItems = [
             URLQueryItem(name: "id", value: song.id),
             URLQueryItem(name: "title", value: song.title),
@@ -77,18 +131,161 @@ final class OpenTuneAPI {
         return comps.url
     }
 
-    func videoStreamURL(for song: SongItem) -> URL? {
-        var comps = URLComponents(string: "\(baseURL)/api/audio")!
-        comps.queryItems = [
-            URLQueryItem(name: "id", value: song.id),
-            URLQueryItem(name: "video", value: "1"),
-            URLQueryItem(name: "videoProxy", value: "1")
-        ]
-        return comps.url
+    func resolveVideoStreamURL(for song: SongItem) async -> URL? {
+        let key = "v:\(song.id)"
+        if let cached = streamCache[key], cached.expireAt > Date() {
+            return cached.url
+        }
+        for client in ["IOS", "ANDROID_VR", "VISIONOS"] {
+            if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: .high, wantVideo: true, clientType: client) {
+                streamCache[key] = (direct, Date().addingTimeInterval(20 * 60))
+                return direct
+            }
+        }
+        return nil
     }
 
+    private func resolveFromInnerTubePlayer(videoId: String, quality: AudioQualityOption, wantVideo: Bool, clientType: String) async -> URL? {
+        guard let url = URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false") else { return nil }
+
+        let clientObj: [String: Any]
+        let userAgent: String
+        switch clientType {
+        case "IOS":
+            clientObj = [
+                "clientName": "IOS",
+                "clientVersion": "19.29.1",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "17.5.1.21F90",
+                "hl": "en",
+                "gl": "IN"
+            ]
+            userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)"
+        case "VISIONOS":
+            clientObj = [
+                "clientName": "VISIONOS",
+                "clientVersion": "1.02",
+                "deviceMake": "Apple",
+                "deviceModel": "RealityDevice17,1",
+                "osName": "visionOS",
+                "osVersion": "26.5.23O471",
+                "hl": "en",
+                "gl": "US"
+            ]
+            userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+        default:
+            clientObj = [
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.60.19",
+                "androidSdkVersion": 32,
+                "osName": "Android",
+                "osVersion": "12",
+                "hl": "en",
+                "gl": "IN"
+            ]
+            userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1)"
+        }
+
+        let body: [String: Any] = [
+            "videoId": videoId,
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+            "context": ["client": clientObj]
+        ]
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        guard let (data, resp) = try? await session.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let streaming = json["streamingData"] as? [String: Any] else {
+            return nil
+        }
+
+        let adaptive = (streaming["adaptiveFormats"] as? [[String: Any]]) ?? []
+        let muxed = (streaming["formats"] as? [[String: Any]]) ?? []
+
+        if wantVideo {
+            if let hls = streaming["hlsManifestUrl"] as? String, let hlsURL = URL(string: hls) {
+                return hlsURL
+            }
+            let videos = muxed.filter {
+                guard let u = $0["url"] as? String, !u.isEmpty else { return false }
+                return ($0["mimeType"] as? String ?? "").contains("video/mp4")
+            }
+            if let best = videos.sorted(by: { ($0["bitrate"] as? Int ?? 0) > ($1["bitrate"] as? Int ?? 0) }).first,
+               let u = best["url"] as? String {
+                return URL(string: u)
+            }
+            return nil
+        }
+
+        let audioFormats = (adaptive + muxed).filter {
+            guard let u = $0["url"] as? String, !u.isEmpty, !u.contains(".m3u8") else { return false }
+            let mime = ($0["mimeType"] as? String) ?? ""
+            return mime.hasPrefix("audio/")
+        }
+        guard !audioFormats.isEmpty else { return nil }
+
+        let sorted = audioFormats.sorted { a, b in
+            let aMp4 = (a["mimeType"] as? String ?? "").contains("audio/mp4") ? 1 : 0
+            let bMp4 = (b["mimeType"] as? String ?? "").contains("audio/mp4") ? 1 : 0
+            if aMp4 != bMp4 { return aMp4 > bMp4 }
+            let aBr = a["bitrate"] as? Int ?? 0
+            let bBr = b["bitrate"] as? Int ?? 0
+            return quality == .low ? aBr < bBr : aBr > bBr
+        }
+
+        if let bestUrlStr = sorted.first?["url"] as? String {
+            return URL(string: bestUrlStr)
+        }
+        return nil
+    }
+
+    // MARK: - Direct Lyrics (LRCLIB + Lyrics.ovh + Optional Fallback)
+
     func fetchLyrics(for song: SongItem, provider: LyricsProviderOption = .auto) async -> LyricsResult {
-        var comps = URLComponents(string: "\(baseURL)/api/lyrics")!
+        if provider == .auto || provider == .lrclib {
+            var lrcComps = URLComponents(string: "https://lrclib.net/api/get")!
+            lrcComps.queryItems = [
+                URLQueryItem(name: "track_name", value: song.title),
+                URLQueryItem(name: "artist_name", value: song.artist)
+            ]
+            if let lrcURL = lrcComps.url,
+               let (data, _) = try? await session.data(from: lrcURL),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let synced = json["syncedLyrics"] as? String, !synced.isEmpty {
+                    let parsed = parseLRC(synced)
+                    if !parsed.isEmpty {
+                        return LyricsResult(lines: parsed, plainText: synced, provider: "LRCLIB", isSynced: true)
+                    }
+                }
+                if let plain = json["plainLyrics"] as? String, !plain.isEmpty {
+                    let lines = plain.split(separator: "\n").map { LyricLine(timeMs: 0, text: String($0)) }
+                    return LyricsResult(lines: lines, plainText: plain, provider: "LRCLIB", isSynced: false)
+                }
+            }
+        }
+
+        if provider == .auto || provider == .lyricsovh {
+            let art = song.artist.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? song.artist
+            let ttl = song.title.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? song.title
+            if let ovhURL = URL(string: "https://api.lyrics.ovh/v1/\(art)/\(ttl)"),
+               let (data, _) = try? await session.data(from: ovhURL),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let plain = json["lyrics"] as? String, !plain.isEmpty {
+                let lines = plain.split(separator: "\n").map { LyricLine(timeMs: 0, text: String($0)) }
+                return LyricsResult(lines: lines, plainText: plain, provider: "Lyrics.ovh", isSynced: false)
+            }
+        }
+
+        var comps = URLComponents(string: "\(fallbackBaseURL)/api/lyrics")!
         comps.queryItems = [
             URLQueryItem(name: "title", value: song.title),
             URLQueryItem(name: "artist", value: song.artist),
@@ -106,40 +303,9 @@ final class OpenTuneAPI {
                     return LyricsResult(lines: parsed, plainText: syncedStr, provider: prov, isSynced: true)
                 }
             }
-            if let linesArr = json["lines"] as? [[String: Any]], !linesArr.isEmpty {
-                let lines = linesArr.compactMap { item -> LyricLine? in
-                    guard let text = item["text"] as? String ?? item["words"] as? String else { return nil }
-                    let ms = (item["timeMs"] as? Int) ?? (item["startTimeMs"] as? Int) ?? Int(((item["time"] as? Double) ?? 0) * 1000)
-                    return LyricLine(timeMs: ms, text: text)
-                }
-                if !lines.isEmpty {
-                    return LyricsResult(lines: lines, plainText: lines.map(\.text).joined(separator: "\n"), provider: prov, isSynced: true)
-                }
-            }
             if let plain = json["plainLyrics"] as? String ?? json["lyrics"] as? String, !plain.isEmpty {
                 let lines = plain.split(separator: "\n").map { LyricLine(timeMs: 0, text: String($0)) }
                 return LyricsResult(lines: lines, plainText: plain, provider: prov, isSynced: false)
-            }
-        }
-
-        // Direct LRCLIB fallback
-        var lrcComps = URLComponents(string: "https://lrclib.net/api/get")!
-        lrcComps.queryItems = [
-            URLQueryItem(name: "track_name", value: song.title),
-            URLQueryItem(name: "artist_name", value: song.artist)
-        ]
-        if let lrcURL = lrcComps.url,
-           let (data, _) = try? await session.data(from: lrcURL),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let synced = json["syncedLyrics"] as? String, !synced.isEmpty {
-                let parsed = parseLRC(synced)
-                if !parsed.isEmpty {
-                    return LyricsResult(lines: parsed, plainText: synced, provider: "LRCLIB", isSynced: true)
-                }
-            }
-            if let plain = json["plainLyrics"] as? String, !plain.isEmpty {
-                let lines = plain.split(separator: "\n").map { LyricLine(timeMs: 0, text: String($0)) }
-                return LyricsResult(lines: lines, plainText: plain, provider: "LRCLIB", isSynced: false)
             }
         }
 
@@ -147,7 +313,7 @@ final class OpenTuneAPI {
     }
 
     func fetchComments(videoId: String) async -> [CommentItem] {
-        var comps = URLComponents(string: "\(baseURL)/api/comments")!
+        var comps = URLComponents(string: "\(fallbackBaseURL)/api/comments")!
         comps.queryItems = [URLQueryItem(name: "videoId", value: videoId)]
         guard let url = comps.url,
               let (data, _) = try? await session.data(from: url),
@@ -167,7 +333,7 @@ final class OpenTuneAPI {
     }
 
     func importYouTubePlaylist(urlOrId: String) async -> (name: String, songs: [SongItem])? {
-        var comps = URLComponents(string: "\(baseURL)/api/playlists")!
+        var comps = URLComponents(string: "\(fallbackBaseURL)/api/playlists")!
         comps.queryItems = [URLQueryItem(name: "url", value: urlOrId)]
         guard let url = comps.url,
               let (data, _) = try? await session.data(from: url),
@@ -180,7 +346,7 @@ final class OpenTuneAPI {
     }
 
     func signInAccount(handle: String? = nil, cookie: String? = nil) async -> (ok: Bool, name: String, handle: String, error: String?) {
-        guard let url = URL(string: "\(baseURL)/api/account") else {
+        guard let url = URL(string: "\(fallbackBaseURL)/api/account") else {
             return (false, "", "", "Invalid URL")
         }
         var payload: [String: Any] = [:]
@@ -203,15 +369,13 @@ final class OpenTuneAPI {
         }
         let ok = (json["ok"] as? Bool) ?? false
         if ok {
-            let name = (json["name"] as? String) ?? ""
-            let h = (json["handle"] as? String) ?? ""
-            return (true, name, h, nil)
+            return (true, (json["name"] as? String) ?? "", (json["handle"] as? String) ?? "", nil)
         }
         return (false, "", "", (json["error"] as? String) ?? "Sign in failed")
     }
 
     func syncYouTubePlaylists(cookie: String) async -> [(name: String, songs: [SongItem])] {
-        guard let url = URL(string: "\(baseURL)/api/playlists"),
+        guard let url = URL(string: "\(fallbackBaseURL)/api/playlists"),
               !cookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -229,14 +393,10 @@ final class OpenTuneAPI {
                 guard let id = dict["id"] as? String ?? dict["videoId"] as? String,
                       let t = dict["title"] as? String else { return nil }
                 return SongItem(
-                    id: id,
-                    title: t,
+                    id: id, title: t,
                     artist: (dict["artist"] as? String) ?? "YouTube Music",
-                    album: nil,
-                    duration: 0,
-                    durationText: nil,
-                    thumbnailURL: dict["thumbnail"] as? String,
-                    viewCount: nil
+                    album: nil, duration: 0, durationText: nil,
+                    thumbnailURL: dict["thumbnail"] as? String, viewCount: nil
                 )
             }
             return (title, songs)
@@ -248,6 +408,140 @@ final class OpenTuneAPI {
         CFStringTransform(cf, nil, kCFStringTransformToLatin, false)
         CFStringTransform(cf, nil, kCFStringTransformStripDiacritics, false)
         return cf as String
+    }
+
+    // MARK: - InnerTube JSON Walkers
+
+    private func searchParams(for type: SearchFilterType) -> String? {
+        switch type {
+        case .song: return "EgWKAQIIAWoKEAoQCRADEAQQBQ=="
+        case .video: return "EgWKAQIQAWoKEAoQCRADEAQQBQ=="
+        case .album: return "EgWKAQIYAWoKEAoQCRADEAQQBQ=="
+        case .artist: return "EgWKAQIgAWoKEAoQCRADEAQQBQ=="
+        case .playlist: return "EgWKAQIoAWoKEAoQCRADEAQQBQ=="
+        }
+    }
+
+    private func runsText(_ runs: Any?) -> String {
+        guard let arr = runs as? [[String: Any]] else { return "" }
+        return arr.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func bestThumb(_ thumbs: Any?) -> String? {
+        guard let arr = thumbs as? [[String: Any]], !arr.isEmpty else { return nil }
+        return (arr.last?["url"] as? String) ?? (arr.first?["url"] as? String)
+    }
+
+    private func parseDurationText(_ text: String) -> Double {
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        if parts.count == 2 { return Double(parts[0] * 60 + parts[1]) }
+        if parts.count == 3 { return Double(parts[0] * 3600 + parts[1] * 60 + parts[2]) }
+        return 0
+    }
+
+    private func extractYTMusicItems(from root: Any) -> [SongItem] {
+        var out: [SongItem] = []
+        var seen = Set<String>()
+
+        func walk(_ node: Any) {
+            if let arr = node as? [Any] {
+                for item in arr { walk(item) }
+                return
+            }
+            guard let dict = node as? [String: Any] else { return }
+
+            if let resp = dict["musicResponsiveListItemRenderer"] as? [String: Any] {
+                let playlistData = resp["playlistItemData"] as? [String: Any]
+                let nav = resp["navigationEndpoint"] as? [String: Any]
+                let browse = nav?["browseEndpoint"] as? [String: Any]
+                let watch = nav?["watchEndpoint"] as? [String: Any]
+                let overlay = resp["overlay"] as? [String: Any]
+                let playBtn = ((overlay?["musicItemThumbnailOverlayRenderer"] as? [String: Any])?["content"] as? [String: Any])?["musicPlayButtonRenderer"] as? [String: Any]
+                let playWatch = (playBtn?["playNavigationEndpoint"] as? [String: Any])?["watchEndpoint"] as? [String: Any]
+
+                let itemId = (playlistData?["videoId"] as? String)
+                    ?? (playWatch?["videoId"] as? String)
+                    ?? (watch?["videoId"] as? String)
+                    ?? (browse?["browseId"] as? String)
+
+                if let itemId, !itemId.isEmpty, !seen.contains(itemId) {
+                    let cols = (resp["flexColumns"] as? [[String: Any]]) ?? []
+                    let col0 = (cols.first?["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"] as? [String: Any]
+                    let col1 = (cols.dropFirst().first?["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"] as? [String: Any]
+                    let title = runsText(col0?["runs"])
+                    let sub = runsText(col1?["runs"])
+                    let parts = sub.components(separatedBy: "•").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                    let artist = parts.first ?? "YouTube Music"
+                    let durText = parts.last(where: { $0.contains(":") }) ?? ""
+                    let thumb = bestThumb(((resp["thumbnail"] as? [String: Any])?["musicThumbnailRenderer"] as? [String: Any])?["thumbnail"] as? [String: Any]? ?? nil)
+                        ?? bestThumb((((resp["thumbnail"] as? [String: Any])?["musicThumbnailRenderer"] as? [String: Any])?["thumbnail"] as? [String: Any])?["thumbnails"])
+
+                    if !title.isEmpty {
+                        seen.insert(itemId)
+                        out.append(SongItem(
+                            id: itemId,
+                            title: title,
+                            artist: artist,
+                            album: nil,
+                            duration: parseDurationText(durText),
+                            durationText: durText.isEmpty ? nil : durText,
+                            thumbnailURL: thumb,
+                            viewCount: nil
+                        ))
+                    }
+                }
+                return
+            }
+
+            for (k, v) in dict where k != "thumbnails" {
+                walk(v)
+            }
+        }
+
+        walk(root)
+        return out
+    }
+
+    private func extractRadioItems(from root: Any, excludeId: String) -> [SongItem] {
+        var out: [SongItem] = []
+        var seen = Set<String>([excludeId])
+
+        func walk(_ node: Any) {
+            if let arr = node as? [Any] {
+                for item in arr { walk(item) }
+                return
+            }
+            guard let dict = node as? [String: Any] else { return }
+
+            if let pvr = dict["playlistPanelVideoRenderer"] as? [String: Any],
+               let vid = pvr["videoId"] as? String,
+               !vid.isEmpty, !seen.contains(vid) {
+                let title = runsText((pvr["title"] as? [String: Any])?["runs"])
+                let byline = runsText(((pvr["longBylineText"] as? [String: Any]) ?? (pvr["shortBylineText"] as? [String: Any]))?["runs"])
+                let artist = byline.components(separatedBy: "•").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "YouTube Music"
+                let durText = runsText((pvr["lengthText"] as? [String: Any])?["runs"])
+                let thumb = bestThumb((pvr["thumbnail"] as? [String: Any])?["thumbnails"])
+                if !title.isEmpty {
+                    seen.insert(vid)
+                    out.append(SongItem(
+                        id: vid,
+                        title: title,
+                        artist: artist,
+                        album: nil,
+                        duration: parseDurationText(durText),
+                        durationText: durText.isEmpty ? nil : durText,
+                        thumbnailURL: thumb,
+                        viewCount: nil
+                    ))
+                }
+                return
+            }
+
+            for (_, v) in dict { walk(v) }
+        }
+
+        walk(root)
+        return out
     }
 
     private func parseSongs(from data: Data) -> [SongItem] {
@@ -271,15 +565,10 @@ final class OpenTuneAPI {
             let views = dict["views"] as? String
             let explicit = (dict["isExplicit"] as? Bool) ?? false
             return SongItem(
-                id: id,
-                title: title,
-                artist: artist,
+                id: id, title: title, artist: artist,
                 album: dict["album"] as? String,
-                duration: duration,
-                durationText: durationText,
-                thumbnailURL: thumb,
-                viewCount: views,
-                isExplicit: explicit
+                duration: duration, durationText: durationText,
+                thumbnailURL: thumb, viewCount: views, isExplicit: explicit
             )
         }
     }
