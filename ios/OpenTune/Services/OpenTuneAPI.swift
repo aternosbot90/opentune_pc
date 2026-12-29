@@ -172,9 +172,8 @@ final class OpenTuneAPI {
 
         // Fallback when YouTube CDN caps unauthenticated IOS streams at 1MB (403 after 0:59): full 320kbps AAC M4A
         if let saavn = await resolveFromSaavnFallback(title: song.title, artist: song.artist) {
-            let result = (saavn.url, saavn.contentLength, viewCountMeta)
-            streamCache[key] = (result.url, result.contentLength, result.viewCount, Date().addingTimeInterval(20 * 60))
-            return result
+            streamCache[key] = (saavn.url, saavn.contentLength, viewCountMeta, Date().addingTimeInterval(20 * 60))
+            return (saavn.url, saavn.contentLength, viewCountMeta)
         }
 
         // Last-resort InnerTube IOS (first 59s) if no other source matched
