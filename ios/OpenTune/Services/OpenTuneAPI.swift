@@ -154,15 +154,15 @@ final class OpenTuneAPI {
         case "IOS":
             clientObj = [
                 "clientName": "IOS",
-                "clientVersion": "19.29.1",
+                "clientVersion": "20.10.4",
                 "deviceMake": "Apple",
                 "deviceModel": "iPhone16,2",
                 "osName": "iPhone",
-                "osVersion": "17.5.1.21F90",
+                "osVersion": "18.3.1.22D72",
                 "hl": "en",
                 "gl": "IN"
             ]
-            userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)"
+            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)"
         case "VISIONOS":
             clientObj = [
                 "clientName": "VISIONOS",

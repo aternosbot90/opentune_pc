@@ -79,7 +79,7 @@ async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'AND
       : isVision
       ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
       : isIos
-      ? 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)'
+      ? 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)'
       : 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1)',
   };
   if (isVision) {
@@ -121,11 +121,11 @@ async function resolveFromInnerTube(videoId, quality = 'auto', clientType = 'AND
           : isIos
           ? {
               clientName: 'IOS',
-              clientVersion: '19.29.1',
+              clientVersion: '20.10.4',
               deviceMake: 'Apple',
               deviceModel: 'iPhone16,2',
               osName: 'iPhone',
-              osVersion: '17.5.1.21F90',
+              osVersion: '18.3.1.22D72',
               hl: 'en',
               gl: 'IN',
             }
