@@ -152,31 +152,33 @@ final class OpenTuneAPI {
 
     // MARK: - Direct On-Device YouTube Audio & Video Stream Resolution
 
-    func resolveAudioStream(for song: SongItem, quality: AudioQualityOption) async -> (url: URL, contentLength: Int64, viewCount: String?)? {
+    func resolveAudioStream(for song: SongItem, quality: AudioQualityOption, forceFallback: Bool = false) async -> (url: URL, contentLength: Int64, viewCount: String?)? {
         let key = "a:\(song.id):\(quality.rawValue)"
-        if let cached = streamCache[key], cached.expireAt > Date() {
+        if !forceFallback, let cached = streamCache[key], cached.expireAt > Date() {
             return (cached.url, cached.contentLength, cached.viewCount)
         }
 
-        // Try clients that support full-track range requests first; validate chunk 2 (>1MB) so we never stall at 0:59
         var viewCountMeta: String?
-        for client in ["VISIONOS", "ANDROID_VR", "ANDROID", "IOS"] {
-            if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: client, verifyChunk2: true) {
-                streamCache[key] = (direct.url, direct.contentLength, direct.viewCount, Date().addingTimeInterval(20 * 60))
-                return direct
-            }
-            if viewCountMeta == nil, let meta = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: "IOS", verifyChunk2: false) {
-                viewCountMeta = meta.viewCount
+        if !forceFallback {
+            // Try clients that support full-track range requests first; validate chunk 2 & 3 (>1MB / >2MB) with AppleCoreMedia UA
+            for client in ["VISIONOS", "ANDROID_VR", "ANDROID", "IOS"] {
+                if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: client, verifyChunk2: true) {
+                    streamCache[key] = (direct.url, direct.contentLength, direct.viewCount, Date().addingTimeInterval(20 * 60))
+                    return direct
+                }
+                if viewCountMeta == nil, let meta = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: "IOS", verifyChunk2: false) {
+                    viewCountMeta = meta.viewCount
+                }
             }
         }
 
-        // Fallback when YouTube CDN caps unauthenticated IOS streams at 1MB (403 after 0:59): full 320kbps AAC M4A
+        // Full-track 320kbps AAC M4A (supports native AVPlayer HEAD + Range 206 across entire track)
         if let saavn = await resolveFromSaavnFallback(title: song.title, artist: song.artist) {
             streamCache[key] = (saavn.url, saavn.contentLength, viewCountMeta, Date().addingTimeInterval(20 * 60))
             return (saavn.url, saavn.contentLength, viewCountMeta)
         }
 
-        // Last-resort InnerTube IOS (first 59s) if no other source matched
+        // Last-resort InnerTube IOS if no other source matched
         if let iosFallback = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: "IOS", verifyChunk2: false) {
             return iosFallback
         }
@@ -372,10 +374,12 @@ final class OpenTuneAPI {
     }
 
     private func probeStreamChunks(url: URL, contentLength: Int64, userAgent: String, verifyChunk2: Bool) async -> Bool {
+        // Must match DirectStreamResourceLoader's User-Agent so googlevideo doesn't pass probe and 403 during playback
+        let playbackUA = "AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)"
         var r1 = URLRequest(url: url)
         r1.timeoutInterval = 6
         r1.setValue("bytes=0-1", forHTTPHeaderField: "Range")
-        r1.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        r1.setValue(playbackUA, forHTTPHeaderField: "User-Agent")
         guard let (_, resp1) = try? await session.data(for: r1),
               let http1 = resp1 as? HTTPURLResponse,
               (200...299).contains(http1.statusCode) else {
@@ -387,12 +391,25 @@ final class OpenTuneAPI {
         var r2 = URLRequest(url: url)
         r2.timeoutInterval = 6
         r2.setValue("bytes=1048576-1048577", forHTTPHeaderField: "Range")
-        r2.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        r2.setValue(playbackUA, forHTTPHeaderField: "User-Agent")
         guard let (_, resp2) = try? await session.data(for: r2),
-              let http2 = resp2 as? HTTPURLResponse else {
+              let http2 = resp2 as? HTTPURLResponse,
+              (200...299).contains(http2.statusCode) else {
             return false
         }
-        return (200...299).contains(http2.statusCode)
+
+        if contentLength <= 0 || contentLength > 2_097_152 {
+            var r3 = URLRequest(url: url)
+            r3.timeoutInterval = 6
+            r3.setValue("bytes=2097152-2097153", forHTTPHeaderField: "Range")
+            r3.setValue(playbackUA, forHTTPHeaderField: "User-Agent")
+            guard let (_, resp3) = try? await session.data(for: r3),
+                  let http3 = resp3 as? HTTPURLResponse,
+                  (200...299).contains(http3.statusCode) else {
+                return false
+            }
+        }
+        return true
     }
 
     private func resolveFromSaavnFallback(title: String, artist: String) async -> (url: URL, contentLength: Int64)? {
@@ -401,10 +418,16 @@ final class OpenTuneAPI {
         let cleanArtist = artist.components(separatedBy: CharacterSet(charactersIn: ",&")).first?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? artist
         let query = "\(cleanTitle) \(cleanArtist)".trimmingCharacters(in: .whitespacesAndNewlines)
+        let browserUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1"
         guard !query.isEmpty,
               let qEnc = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let searchURL = URL(string: "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&q=\(qEnc)&p=1&n=5"),
-              let (sData, _) = try? await session.data(from: searchURL),
+              let searchURL = URL(string: "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&q=\(qEnc)&p=1&n=5") else {
+            return nil
+        }
+
+        var sReq = URLRequest(url: searchURL)
+        sReq.setValue(browserUA, forHTTPHeaderField: "User-Agent")
+        guard let (sData, _) = try? await session.data(for: sReq),
               let sJson = try? JSONSerialization.jsonObject(with: sData) as? [String: Any],
               let results = sJson["results"] as? [[String: Any]] else {
             return nil
@@ -420,38 +443,47 @@ final class OpenTuneAPI {
         } ?? results.first
 
         guard let songId = matched?["id"] as? String, !songId.isEmpty,
-              let detailURL = URL(string: "https://www.jiosaavn.com/api.php?__call=song.getDetails&_format=json&_marker=0&cc=in&pids=\(songId)"),
-              let (dData, _) = try? await session.data(from: detailURL),
+              let detailURL = URL(string: "https://www.jiosaavn.com/api.php?__call=song.getDetails&_format=json&_marker=0&cc=in&pids=\(songId)") else {
+            return nil
+        }
+        var dReq = URLRequest(url: detailURL)
+        dReq.setValue(browserUA, forHTTPHeaderField: "User-Agent")
+        guard let (dData, _) = try? await session.data(for: dReq),
               let dJson = try? JSONSerialization.jsonObject(with: dData) as? [String: Any],
               let songObj = dJson[songId] as? [String: Any],
               let encUrl = songObj["encrypted_media_url"] as? String,
-              let encParam = encUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let authReqURL = URL(string: "https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=\(encParam)&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0"),
-              let (aData, _) = try? await session.data(from: authReqURL),
+              let encParam = encUrl.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+              let authReqURL = URL(string: "https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=\(encParam)&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0") else {
+            return nil
+        }
+
+        var aReq = URLRequest(url: authReqURL)
+        aReq.setValue(browserUA, forHTTPHeaderField: "User-Agent")
+        guard let (aData, _) = try? await session.data(for: aReq),
               let aJson = try? JSONSerialization.jsonObject(with: aData) as? [String: Any],
               let rawAuth = aJson["auth_url"] as? String else {
             return nil
         }
 
-        let cleanStr = rawAuth
-            .replacingOccurrences(of: "https://web.saavncdn.com", with: "https://aac.saavncdn.com")
-            .components(separatedBy: "?").first ?? rawAuth
+        let cleanStr: String
+        if rawAuth.contains("web.saavncdn.com") {
+            cleanStr = rawAuth
+                .replacingOccurrences(of: "https://web.saavncdn.com", with: "https://aac.saavncdn.com")
+                .components(separatedBy: "?").first ?? rawAuth
+        } else {
+            cleanStr = rawAuth
+        }
         guard let finalURL = URL(string: cleanStr) else { return nil }
 
         var probe = URLRequest(url: finalURL)
-        probe.setValue("bytes=0-1", forHTTPHeaderField: "Range")
-        probe.setValue("https://www.jiosaavn.com/", forHTTPHeaderField: "Referer")
+        probe.httpMethod = "HEAD"
+        probe.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
         guard let (_, resp) = try? await session.data(for: probe),
               let http = resp as? HTTPURLResponse,
               (200...299).contains(http.statusCode) else {
             return nil
         }
-        var totalLen: Int64 = 0
-        if let cr = http.value(forHTTPHeaderField: "Content-Range"),
-           let slash = cr.lastIndex(of: "/"),
-           let parsed = Int64(cr[cr.index(after: slash)...]) {
-            totalLen = parsed
-        }
+        let totalLen = Int64(http.value(forHTTPHeaderField: "Content-Length") ?? "") ?? 0
         return (finalURL, totalLen)
     }
 

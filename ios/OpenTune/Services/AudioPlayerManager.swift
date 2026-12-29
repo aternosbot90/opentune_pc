@@ -338,7 +338,8 @@ final class AudioPlayerManager: ObservableObject {
             if let vc = stream.viewCount, !vc.isEmpty {
                 currentViewCountText = vc
             }
-            playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, speed: settings.playbackSpeed, song: song)
+            let useNativePlayer = !(stream.url.host?.contains("googlevideo.com") ?? false)
+            playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: useNativePlayer, speed: settings.playbackSpeed, song: song)
         } else {
             playbackError = "Could not resolve audio stream"
         }
@@ -381,9 +382,10 @@ final class AudioPlayerManager: ObservableObject {
                 let errMsg = playerItem.error?.localizedDescription ?? "Playback failed"
                 Task { @MainActor in
                     guard self.currentSong?.id == song.id else { return }
-                    if self.retryCountForTrack < 1, let fallback = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: .low) {
+                    if self.retryCountForTrack < 1, let fallback = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: .low, forceFallback: true) {
                         self.retryCountForTrack += 1
-                        self.playAsset(url: fallback.url, contentLength: fallback.contentLength, isLocalOrHLS: false, speed: speed, song: song)
+                        let useNativePlayer = !(fallback.url.host?.contains("googlevideo.com") ?? false)
+                        self.playAsset(url: fallback.url, contentLength: fallback.contentLength, isLocalOrHLS: useNativePlayer, speed: speed, song: song)
                     } else {
                         self.playbackError = errMsg
                     }
