@@ -22,21 +22,6 @@ struct NowPlayingView: View {
             palette.background.ignoresSafeArea()
 
             if let song = player.currentSong {
-                // Ambient blurred album-art backdrop matching Android Player.kt
-                SongArtworkView(url: song.highResThumbnailURL, cornerRadius: 0)
-                    .ignoresSafeArea()
-                    .blur(radius: settings.disableBlur ? 0 : 75)
-                    .opacity(palette.isDark ? 0.34 : 0.16)
-                    .allowsHitTesting(false)
-
-                LinearGradient(
-                    colors: [palette.background.opacity(0.45), palette.background.opacity(0.95)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 12) {
                         topBar(song)
@@ -73,8 +58,28 @@ struct NowPlayingView: View {
                         aiBestPartRow(song)
                         actionPills
                     }
+                    .frame(maxWidth: .infinity)
                     .padding(.bottom, 18)
                 }
+                .background(
+                    GeometryReader { geo in
+                        ZStack {
+                            SongArtworkView(url: song.highResThumbnailURL, cornerRadius: 0)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                                .blur(radius: settings.disableBlur ? 0 : 75)
+                                .opacity(palette.isDark ? 0.34 : 0.16)
+
+                            LinearGradient(
+                                colors: [palette.background.opacity(0.45), palette.background.opacity(0.95)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        }
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                )
             }
         }
         .sheet(isPresented: $showQueue) { QueueView(palette: palette) }
