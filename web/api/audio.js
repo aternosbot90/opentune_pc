@@ -431,7 +431,7 @@ async function resolveMultiQualityVideo(videoId) {
 
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const videoId = String(req.query?.id || '').trim();
@@ -516,6 +516,10 @@ module.exports = async (req, res) => {
     }
 
     if (!proxy) {
+      if (req.method === 'HEAD') {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.status(200).end();
+      }
       return res.status(200).json({
         ok: true,
         url: stream.url,
@@ -523,6 +527,33 @@ module.exports = async (req, res) => {
         contentLength: stream.contentLength || 0,
         source: stream.source,
       });
+    }
+
+    if (req.method === 'HEAD') {
+      let totalLen = stream.contentLength ? String(stream.contentLength) : '';
+      let mime = (stream.mimeType || 'audio/mp4').split(';')[0].trim();
+      if (!totalLen) {
+        const probe = await fetch(stream.url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+            'Referer': 'https://music.youtube.com/',
+            'Range': 'bytes=0-1',
+          },
+          signal: AbortSignal.timeout(8000),
+        }).catch(() => null);
+        if (probe) {
+          const crHeader = probe.headers.get('content-range') || '';
+          const mTotal = crHeader.match(/\/(\d+)$/);
+          if (mTotal) totalLen = mTotal[1];
+          else if (probe.headers.get('content-length')) totalLen = probe.headers.get('content-length');
+          if (probe.headers.get('content-type')) mime = probe.headers.get('content-type').split(';')[0].trim();
+        }
+      }
+      res.setHeader('Content-Type', mime || 'audio/mp4');
+      if (totalLen) res.setHeader('Content-Length', totalLen);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.status(200).end();
     }
 
     const reqRange = String(req.query?.range || req.headers?.range || '').trim();
