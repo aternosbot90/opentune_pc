@@ -10,7 +10,7 @@ final class YouTubeWebExtractor: NSObject, WKScriptMessageHandler, WKNavigationD
     private var continuation: CheckedContinuation<(url: URL, userAgent: String)?, Never>?
     private var wantVideo = false
     private var timeoutTask: Task<Void, Never>?
-    private var fallbackCandidate: (url: URL, ua: String)?
+    private var fallbackCandidate: (url: URL, userAgent: String)?
     private var capturedUA: String = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1"
 
     private override init() {
@@ -22,7 +22,7 @@ final class YouTubeWebExtractor: NSObject, WKScriptMessageHandler, WKNavigationD
         self.wantVideo = wantVideo
         self.fallbackCandidate = nil
 
-        return await withCheckedContinuation { cont in
+        return await withCheckedContinuation { (cont: CheckedContinuation<(url: URL, userAgent: String)?, Never>) in
             self.continuation = cont
             let wv = ensureWebView()
             attachToWindowIfNeeded(wv)
