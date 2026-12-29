@@ -10,7 +10,7 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
     private let remoteURL: URL
     private var knownContentLength: Int64
     private let isVideo: Bool
-    private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:]
+    private var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     private let lock = NSLock()
 
     init(remoteURL: URL, contentLength: Int64, isVideo: Bool) {
@@ -82,43 +82,57 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
 
     private func startDataRequest(loadingRequest: AVAssetResourceLoadingRequest, dataReq: AVAssetResourceLoadingDataRequest) {
         let start = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
-        let maxChunk: Int64 = 1_572_864
         let reqLen = Int64(dataReq.requestedLength)
-        let end: Int64
+        let rangeHeader: String
         if dataReq.requestsAllDataToEndOfResource || reqLen <= 0 {
-            end = knownContentLength > 0 ? min(knownContentLength - 1, start + maxChunk - 1) : (start + maxChunk - 1)
+            rangeHeader = "bytes=\(start)-"
         } else {
-            end = start + min(reqLen, maxChunk) - 1
+            rangeHeader = "bytes=\(start)-\(start + reqLen - 1)"
         }
 
         var req = URLRequest(url: remoteURL)
-        req.setValue("bytes=\(start)-\(max(start, end))", forHTTPHeaderField: "Range")
+        req.setValue(rangeHeader, forHTTPHeaderField: "Range")
         req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
 
         let key = ObjectIdentifier(loadingRequest)
-        let task = URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+        let task = Task { [weak self] in
             guard let self else { return }
-            self.lock.lock()
-            self.tasks.removeValue(forKey: key)
-            self.lock.unlock()
-
-            if let err {
-                loadingRequest.finishLoading(with: err)
+            defer {
+                self.lock.lock()
+                self.tasks.removeValue(forKey: key)
+                self.lock.unlock()
+            }
+            do {
+                let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+                if let http = resp as? HTTPURLResponse, http.statusCode >= 400 {
+                    loadingRequest.finishLoading(with: NSError(domain: "OpenTuneStream", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Stream HTTP \(http.statusCode)"]))
+                    return
+                }
+                var buffer = Data()
+                buffer.reserveCapacity(32_768)
+                for try await byte in bytes {
+                    if Task.isCancelled { return }
+                    buffer.append(byte)
+                    if buffer.count >= 32_768 {
+                        dataReq.respond(with: buffer)
+                        buffer.removeAll(keepingCapacity: true)
+                    }
+                }
+                if !buffer.isEmpty && !Task.isCancelled {
+                    dataReq.respond(with: buffer)
+                }
+                if !Task.isCancelled {
+                    loadingRequest.finishLoading()
+                }
+            } catch is CancellationError {
                 return
+            } catch {
+                loadingRequest.finishLoading(with: error)
             }
-            if let http = resp as? HTTPURLResponse, http.statusCode >= 400 {
-                loadingRequest.finishLoading(with: NSError(domain: "OpenTuneStream", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Stream HTTP \(http.statusCode)"]))
-                return
-            }
-            if let data, !data.isEmpty {
-                dataReq.respond(with: data)
-            }
-            loadingRequest.finishLoading()
         }
         lock.lock()
         tasks[key] = task
         lock.unlock()
-        task.resume()
     }
 }
 
