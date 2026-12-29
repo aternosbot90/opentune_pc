@@ -37,6 +37,8 @@ final class AudioPlayerManager: ObservableObject {
     let player = AVPlayer()
     private var timeObserver: Any?
     private var endObserver: Any?
+    private var itemStatusObservation: NSKeyValueObservation?
+    private var retryCountForTrack: Int = 0
     private var aiDismissTask: Task<Void, Never>?
     private var sleepTimerTask: Task<Void, Never>?
 
@@ -152,6 +154,7 @@ final class AudioPlayerManager: ObservableObject {
     private func startCurrentTrack(_ song: SongItem) async {
         let settings = SettingsStore.shared
         audioQuality = settings.audioQuality
+        retryCountForTrack = 0
         isLoading = true
         currentSong = song
         currentTime = 0
@@ -172,18 +175,35 @@ final class AudioPlayerManager: ObservableObject {
         }
 
         if let streamURL {
-            let asset = AVURLAsset(url: streamURL)
-            let item = AVPlayerItem(asset: asset)
-            player.replaceCurrentItem(with: item)
-            player.play()
-            player.rate = Float(settings.playbackSpeed)
-            isPlaying = true
+            playAsset(url: streamURL, speed: settings.playbackSpeed, song: song)
         }
         isLoading = false
 
         isLoadingLyrics = true
         lyrics = await OpenTuneAPI.shared.fetchLyrics(for: song, provider: settings.lyricsProvider)
         isLoadingLyrics = false
+    }
+
+    private func playAsset(url: URL, speed: Double, song: SongItem) {
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let item = AVPlayerItem(asset: asset)
+        itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] playerItem, _ in
+            guard let self else { return }
+            if playerItem.status == .failed {
+                Task { @MainActor in
+                    guard self.currentSong?.id == song.id, self.retryCountForTrack < 1 else { return }
+                    self.retryCountForTrack += 1
+                    if let fallback = OpenTuneAPI.shared.audioStreamURL(for: song, quality: .low) {
+                        self.playAsset(url: fallback, speed: speed, song: song)
+                    }
+                }
+            }
+        }
+        player.automaticallyWaitsToMinimizeStalling = true
+        player.replaceCurrentItem(with: item)
+        player.play()
+        player.rate = Float(speed)
+        isPlaying = true
     }
 
     func applyPlaybackSpeed(_ speed: Double) {
