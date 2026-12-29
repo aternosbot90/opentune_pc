@@ -37,17 +37,17 @@ struct DetailCollectionView: View {
                     }
                     .padding(.horizontal, 20)
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Button {
                             if let first = songs.first {
                                 Task { await player.play(song: first, queue: songs) }
                             }
                         } label: {
-                            Label("Play All", systemImage: "play.fill")
+                            Label("Play", systemImage: "play.fill")
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
+                                .padding(.vertical, 11)
                                 .background(Capsule().fill(palette.primaryAccent))
                         }
                         .buttonStyle(.plain)
@@ -62,8 +62,30 @@ struct DetailCollectionView: View {
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(palette.textPrimary)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
+                                .padding(.vertical, 11)
                                 .frostedCard(palette, cornerRadius: 24)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            player.downloadPlaylist(songs)
+                        } label: {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.system(size: 18))
+                                .foregroundColor(palette.primaryAccent)
+                                .frame(width: 44, height: 44)
+                                .frostedCard(palette, cornerRadius: 22)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            player.createPlaylist(name: title, songs: songs)
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.system(size: 18))
+                                .foregroundColor(palette.textPrimary)
+                                .frame(width: 44, height: 44)
+                                .frostedCard(palette, cornerRadius: 22)
                         }
                         .buttonStyle(.plain)
                     }

@@ -289,23 +289,43 @@ struct NowPlayingView: View {
         let displayed = isDraggingSlider ? dragValue : player.currentTime
 
         return VStack(spacing: 6) {
-            Slider(
-                value: Binding(
-                    get: { displayed },
-                    set: { newVal in
-                        isDraggingSlider = true
-                        dragValue = newVal
-                    }
-                ),
-                in: 0...total,
-                onEditingChanged: { editing in
-                    if !editing {
-                        player.seek(to: dragValue)
-                        isDraggingSlider = false
-                    }
+            if settings.sliderStyle == .wavy {
+                WavySeekBar(
+                    value: Binding(
+                        get: { displayed },
+                        set: { newVal in
+                            isDraggingSlider = true
+                            dragValue = newVal
+                        }
+                    ),
+                    total: total,
+                    isPlaying: player.isPlaying,
+                    accentColor: palette.primaryAccent,
+                    trackColor: palette.border
+                ) {
+                    player.seek(to: dragValue)
+                    isDraggingSlider = false
                 }
-            )
-            .tint(palette.primaryAccent)
+                .frame(height: 28)
+            } else {
+                Slider(
+                    value: Binding(
+                        get: { displayed },
+                        set: { newVal in
+                            isDraggingSlider = true
+                            dragValue = newVal
+                        }
+                    ),
+                    in: 0...total,
+                    onEditingChanged: { editing in
+                        if !editing {
+                            player.seek(to: dragValue)
+                            isDraggingSlider = false
+                        }
+                    }
+                )
+                .tint(palette.primaryAccent)
+            }
 
             HStack {
                 Text(formatTime(displayed))
@@ -466,5 +486,60 @@ struct NowPlayingView: View {
     private func formatTime(_ seconds: Double) -> String {
         let s = max(0, Int(seconds))
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+struct WavySeekBar: View {
+    @Binding var value: Double
+    let total: Double
+    let isPlaying: Bool
+    let accentColor: Color
+    let trackColor: Color
+    let onCommit: () -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = max(1, geo.size.width)
+            let progress = CGFloat(min(1, max(0, value / max(total, 1))))
+            let activeX = width * progress
+
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { timeline in
+                let phase = isPlaying ? timeline.date.timeIntervalSinceReferenceDate * 4.2 : 0
+                Canvas { ctx, size in
+                    let midY = size.height / 2
+                    var bgPath = Path()
+                    bgPath.move(to: CGPoint(x: activeX, y: midY))
+                    bgPath.addLine(to: CGPoint(x: size.width, y: midY))
+                    ctx.stroke(bgPath, with: .color(trackColor), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+
+                    var wavePath = Path()
+                    let step: CGFloat = 2
+                    var x: CGFloat = 0
+                    while x <= activeX {
+                        let amp: CGFloat = isPlaying ? 3.2 : 1.0
+                        let y = midY + sin((x * 0.14) - CGFloat(phase)) * amp
+                        if x == 0 { wavePath.move(to: CGPoint(x: x, y: y)) }
+                        else { wavePath.addLine(to: CGPoint(x: x, y: y)) }
+                        x += step
+                    }
+                    ctx.stroke(wavePath, with: .color(accentColor), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+
+                    let thumbRect = CGRect(x: max(0, min(size.width - 14, activeX - 7)), y: midY - 7, width: 14, height: 14)
+                    ctx.fill(Path(ellipseIn: thumbRect), with: .color(.white))
+                    ctx.stroke(Path(ellipseIn: thumbRect), with: .color(accentColor), lineWidth: 2.5)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        let pct = min(1, max(0, drag.location.x / width))
+                        value = Double(pct) * total
+                    }
+                    .onEnded { _ in
+                        onCommit()
+                    }
+            )
+        }
     }
 }

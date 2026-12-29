@@ -4,9 +4,12 @@ struct SearchView: View {
     let palette: OpenTunePalette
 
     @ObservedObject private var player = AudioPlayerManager.shared
+    @ObservedObject private var settings = SettingsStore.shared
     @State private var query: String = ""
     @State private var filter: SearchFilterType = .song
     @State private var results: [SongItem] = []
+    @State private var suggestions: [String] = []
+    @State private var suggestTask: Task<Void, Never>?
     @State private var isSearching = false
     @State private var selectedCollection: SongItem?
     @State private var showVoice = false
@@ -24,7 +27,21 @@ struct SearchView: View {
                 TextField("Search songs, artists, albums...", text: $query)
                     .foregroundColor(palette.textPrimary)
                     .submitLabel(.search)
+                    .onChange(of: query) { newVal in
+                        suggestTask?.cancel()
+                        let trimmed = newVal.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if trimmed.isEmpty {
+                            suggestions = []
+                            return
+                        }
+                        suggestTask = Task {
+                            try? await Task.sleep(nanoseconds: 250_000_000)
+                            if Task.isCancelled { return }
+                            suggestions = await OpenTuneAPI.shared.fetchSearchSuggestions(query: trimmed, gl: settings.contentCountry, hl: settings.contentLang)
+                        }
+                    }
                     .onSubmit {
+                        suggestions = []
                         Task { await performSearch() }
                     }
                 if !query.isEmpty {
@@ -80,6 +97,36 @@ struct SearchView: View {
                     .tint(palette.primaryAccent)
                     .foregroundColor(palette.textSecondary)
                 Spacer()
+            } else if !suggestions.isEmpty && results.isEmpty {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(suggestions, id: \.self) { sug in
+                            Button {
+                                query = sug
+                                suggestions = []
+                                Task { await performSearch() }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "magnifyingglass")
+                                        .font(.system(size: 14))
+                                        .foregroundColor(palette.textSecondary)
+                                    Text(sug)
+                                        .font(.system(size: 15))
+                                        .foregroundColor(palette.textPrimary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.left")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(palette.textSecondary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.bottom, 140)
+                }
             } else if results.isEmpty && query.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -168,9 +215,10 @@ struct SearchView: View {
     private func performSearch() async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        suggestions = []
         isSearching = true
         saveRecent(trimmed)
-        results = (try? await OpenTuneAPI.shared.search(query: trimmed, type: filter)) ?? []
+        results = (try? await OpenTuneAPI.shared.search(query: trimmed, type: filter, gl: settings.contentCountry, hl: settings.contentLang)) ?? []
         isSearching = false
     }
 

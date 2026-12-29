@@ -125,7 +125,6 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
                     if data.isEmpty { break }
                     dataReq.respond(with: data)
                     offset += Int64(data.count)
-                    if Int64(data.count) < (chunkEnd - (offset - Int64(data.count)) + 1) { break }
                 }
                 if !Task.isCancelled {
                     loadingRequest.finishLoading()
@@ -419,6 +418,54 @@ final class AudioPlayerManager: ObservableObject {
         seek(to: currentTime + delta)
     }
 
+    func playNext(_ song: SongItem) {
+        if queue.isEmpty {
+            Task { await play(song: song) }
+            return
+        }
+        queue.removeAll { $0.id == song.id }
+        let insertIdx = min(queue.count, max(0, currentIndex + 1))
+        queue.insert(song, at: insertIdx)
+        persistQueueIfNeeded()
+    }
+
+    func addToQueue(_ song: SongItem) {
+        if queue.isEmpty {
+            Task { await play(song: song) }
+            return
+        }
+        if !queue.contains(where: { $0.id == song.id }) {
+            queue.append(song)
+            persistQueueIfNeeded()
+        }
+    }
+
+    func removeFromQueue(at offsets: IndexSet) {
+        queue.remove(atOffsets: offsets)
+        if let cur = currentSong, let idx = queue.firstIndex(where: { $0.id == cur.id }) {
+            currentIndex = idx
+        } else {
+            currentIndex = min(currentIndex, max(-1, queue.count - 1))
+        }
+        persistQueueIfNeeded()
+    }
+
+    func moveInQueue(from source: IndexSet, to destination: Int) {
+        queue.move(fromOffsets: source, toOffset: destination)
+        if let cur = currentSong, let idx = queue.firstIndex(where: { $0.id == cur.id }) {
+            currentIndex = idx
+        }
+        persistQueueIfNeeded()
+    }
+
+    func downloadPlaylist(_ songs: [SongItem]) {
+        Task {
+            for song in songs where !isDownloaded(song) {
+                await downloadSong(song)
+            }
+        }
+    }
+
     func next() async {
         guard !queue.isEmpty else { return }
         if shuffleEnabled && queue.count > 1 {
@@ -517,7 +564,6 @@ final class AudioPlayerManager: ObservableObject {
                 if chunk.isEmpty { break }
                 fullData.append(chunk)
                 offset += Int64(chunk.count)
-                if totalLen <= 0 && Int64(chunk.count) < chunkSize { break }
             }
             let dest = downloadedFileURL(for: song.id)
             try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)

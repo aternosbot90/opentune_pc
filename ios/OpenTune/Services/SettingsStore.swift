@@ -8,7 +8,7 @@ final class SettingsStore: ObservableObject {
     // Appearance
     @AppStorage("uiDesignStyle") var designStyleRaw: String = UiDesignStyle.default.rawValue
     @AppStorage("appThemeMode") var themeModeRaw: String = AppThemeMode.dark.rawValue
-    @AppStorage("dynamicTheme") var dynamicTheme: Bool = true
+    @AppStorage("dynamicTheme") var dynamicTheme: Bool = false
     @AppStorage("customSeedHex") var customSeedHex: String = "#ED5564"
     @AppStorage("cornerRadius") var cornerRadius: Double = 16
     @AppStorage("disableBlur") var disableBlur: Bool = false

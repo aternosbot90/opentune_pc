@@ -48,6 +48,53 @@ final class OpenTuneAPI {
         return []
     }
 
+    func fetchSearchSuggestions(query: String, gl: String = "IN", hl: String = "en") async -> [String] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = URL(string: "https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false") else {
+            return []
+        }
+        let body: [String: Any] = [
+            "input": trimmed,
+            "context": [
+                "client": [
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": "1.20241118.01.00",
+                    "hl": hl,
+                    "gl": gl
+                ]
+            ]
+        ]
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        guard let (data, _) = try? await session.data(for: req),
+              let json = try? JSONSerialization.jsonObject(with: data) else {
+            return []
+        }
+        var suggestions: [String] = []
+        var seen = Set<String>()
+        func walk(_ node: Any) {
+            if let arr = node as? [Any] { arr.forEach(walk); return }
+            guard let dict = node as? [String: Any] else { return }
+            if let renderer = dict["searchSuggestionRenderer"] as? [String: Any],
+               let sugObj = renderer["suggestion"] as? [String: Any] {
+                let text = runsText(sugObj["runs"])
+                if !text.isEmpty && !seen.contains(text.lowercased()) {
+                    seen.insert(text.lowercased())
+                    suggestions.append(text)
+                }
+                return
+            }
+            for (_, v) in dict { walk(v) }
+        }
+        walk(json)
+        return Array(suggestions.prefix(8))
+    }
+
     func fetchHomeSections(gl: String = "IN", hl: String = "en") async -> [HomeSection] {
         async let quickPicks = (try? search(query: "trending hindi punjabi pop hits", type: .song, gl: gl, hl: hl)) ?? []
         async let globalHits = (try? search(query: "top global music hits 2026", type: .song, gl: gl, hl: hl)) ?? []

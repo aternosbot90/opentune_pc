@@ -306,6 +306,9 @@ struct SettingsView: View {
                 }
             }
             .searchable(text: $searchText, prompt: "Search settings...")
+            .scrollContentBackground(.hidden)
+            .background(palette.background.ignoresSafeArea())
+            .tint(palette.primaryAccent)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
