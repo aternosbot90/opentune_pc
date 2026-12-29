@@ -37,42 +37,44 @@ struct NowPlayingView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
-                VStack(spacing: 12) {
-                    topBar(song)
-                    songVideoSwitch
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 12) {
+                        topBar(song)
+                        songVideoSwitch
 
-                    if player.isVideoMode {
-                        VideoPlayer(player: player.player)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 270)
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .padding(.horizontal, 20)
-                    } else {
-                        artworkStage(song)
-                    }
-
-                    if player.showAiOverlay, let explanation = player.aiExplanation {
-                        HStack(spacing: 10) {
-                            Image(systemName: "sparkles")
-                                .foregroundColor(palette.primaryAccent)
-                            Text(explanation)
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundColor(palette.textPrimary)
-                                .lineLimit(3)
+                        if player.isVideoMode {
+                            VideoPlayer(player: player.player)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: min(260, UIScreen.main.bounds.height * 0.32))
+                                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .padding(.horizontal, 20)
+                        } else {
+                            artworkStage(song)
                         }
-                        .padding(12)
-                        .frostedCard(palette, cornerRadius: 14)
-                        .padding(.horizontal, 20)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    }
 
-                    trackInfoRow(song)
-                    seekBar
-                    transportControls
-                    aiBestPartRow(song)
-                    actionPills
+                        if player.showAiOverlay, let explanation = player.aiExplanation {
+                            HStack(spacing: 10) {
+                                Image(systemName: "sparkles")
+                                    .foregroundColor(palette.primaryAccent)
+                                Text(explanation)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundColor(palette.textPrimary)
+                                    .lineLimit(3)
+                            }
+                            .padding(12)
+                            .frostedCard(palette, cornerRadius: 14)
+                            .padding(.horizontal, 20)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
+
+                        trackInfoRow(song)
+                        seekBar
+                        transportControls
+                        aiBestPartRow(song)
+                        actionPills
+                    }
+                    .padding(.bottom, 18)
                 }
-                .padding(.bottom, 14)
             }
         }
         .sheet(isPresented: $showQueue) { QueueView(palette: palette) }
@@ -165,10 +167,11 @@ struct NowPlayingView: View {
 
     private func artworkStage(_ song: SongItem) -> some View {
         let sec = Int(settings.seekSeconds)
+        let artSize = min(285, UIScreen.main.bounds.width - 72, UIScreen.main.bounds.height * 0.34)
         return ZStack {
             SongArtworkView(url: song.highResThumbnailURL, cornerRadius: palette.cornerRadius)
                 .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: 285)
+                .frame(width: artSize, height: artSize)
                 .scaleEffect(settings.coverAnim && player.isPlaying ? 1.0 : 0.94)
                 .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
                 .shadow(color: Color.black.opacity(0.45), radius: 22, y: 10)
@@ -187,7 +190,7 @@ struct NowPlayingView: View {
                         flashSeek("+\(sec)s")
                     }
             }
-            .frame(maxWidth: 285, maxHeight: 285)
+            .frame(width: artSize, height: artSize)
 
             if let seekFeedback {
                 Text(seekFeedback)

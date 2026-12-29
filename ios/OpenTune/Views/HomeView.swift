@@ -96,6 +96,8 @@ struct HomeView: View {
                 Text("OpenTune")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundColor(palette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 if style == .studio || style == .bitchord {
                     Text(style == .studio ? "Studio Edition" : "BitChord Mode")
                         .font(.system(size: 10.5, weight: .semibold))
@@ -207,7 +209,7 @@ struct HomeView: View {
                                 }
                             }
                         }
-                        .frame(width: 310)
+                        .frame(width: min(320, UIScreen.main.bounds.width - 52))
                     }
                 }
                 .padding(.horizontal, 12)
