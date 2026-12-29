@@ -83,16 +83,7 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
     private func startDataRequest(loadingRequest: AVAssetResourceLoadingRequest, dataReq: AVAssetResourceLoadingDataRequest) {
         let start = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
         let reqLen = Int64(dataReq.requestedLength)
-        let rangeHeader: String
-        if dataReq.requestsAllDataToEndOfResource || reqLen <= 0 {
-            rangeHeader = "bytes=\(start)-"
-        } else {
-            rangeHeader = "bytes=\(start)-\(start + reqLen - 1)"
-        }
-
-        var req = URLRequest(url: remoteURL)
-        req.setValue(rangeHeader, forHTTPHeaderField: "Range")
-        req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
+        let targetEnd: Int64? = (!dataReq.requestsAllDataToEndOfResource && reqLen > 0) ? (start + reqLen - 1) : nil
 
         let key = ObjectIdentifier(loadingRequest)
         let task = Task { [weak self] in
@@ -103,23 +94,38 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
                 self.lock.unlock()
             }
             do {
-                let (bytes, resp) = try await URLSession.shared.bytes(for: req)
-                if let http = resp as? HTTPURLResponse, http.statusCode >= 400 {
-                    loadingRequest.finishLoading(with: NSError(domain: "OpenTuneStream", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Stream HTTP \(http.statusCode)"]))
-                    return
-                }
-                var buffer = Data()
-                buffer.reserveCapacity(32_768)
-                for try await byte in bytes {
+                var offset = start
+                let chunkSize: Int64 = 1_048_576 // 1MB closed Range (googlevideo 403s open-ended ranges)
+                while !Task.isCancelled {
+                    if let targetEnd, offset > targetEnd { break }
+                    if self.knownContentLength > 0, offset >= self.knownContentLength { break }
+
+                    var chunkEnd = offset + chunkSize - 1
+                    if let targetEnd { chunkEnd = min(chunkEnd, targetEnd) }
+                    if self.knownContentLength > 0 { chunkEnd = min(chunkEnd, self.knownContentLength - 1) }
+
+                    var req = URLRequest(url: self.remoteURL)
+                    req.setValue("bytes=\(offset)-\(chunkEnd)", forHTTPHeaderField: "Range")
+                    req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
+
+                    let (data, resp) = try await URLSession.shared.data(for: req)
                     if Task.isCancelled { return }
-                    buffer.append(byte)
-                    if buffer.count >= 32_768 {
-                        dataReq.respond(with: buffer)
-                        buffer.removeAll(keepingCapacity: true)
+                    if let http = resp as? HTTPURLResponse {
+                        if http.statusCode >= 400 {
+                            loadingRequest.finishLoading(with: NSError(domain: "OpenTuneStream", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Stream HTTP \(http.statusCode)"]))
+                            return
+                        }
+                        if self.knownContentLength <= 0,
+                           let cr = http.value(forHTTPHeaderField: "Content-Range"),
+                           let slash = cr.lastIndex(of: "/"),
+                           let total = Int64(cr[cr.index(after: slash)...]) {
+                            self.knownContentLength = total
+                        }
                     }
-                }
-                if !buffer.isEmpty && !Task.isCancelled {
-                    dataReq.respond(with: buffer)
+                    if data.isEmpty { break }
+                    dataReq.respond(with: data)
+                    offset += Int64(data.count)
+                    if Int64(data.count) < (chunkEnd - (offset - Int64(data.count)) + 1) { break }
                 }
                 if !Task.isCancelled {
                     loadingRequest.finishLoading()
@@ -484,17 +490,38 @@ final class AudioPlayerManager: ObservableObject {
 
     func downloadSong(_ song: SongItem) async {
         guard !downloadingIds.contains(song.id), !isDownloaded(song) else { return }
-        guard let url = await OpenTuneAPI.shared.resolveAudioStreamURL(for: song, quality: .high) else { return }
+        guard let stream = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: .high) else { return }
         downloadingIds.insert(song.id)
         defer { downloadingIds.remove(song.id) }
         do {
-            let (tmpURL, _) = try await URLSession.shared.download(from: url)
+            var fullData = Data()
+            var offset: Int64 = 0
+            var totalLen = stream.contentLength
+            let chunkSize: Int64 = 1_048_576
+            while true {
+                if totalLen > 0 && offset >= totalLen { break }
+                let end = totalLen > 0 ? min(totalLen - 1, offset + chunkSize - 1) : (offset + chunkSize - 1)
+                var req = URLRequest(url: stream.url)
+                req.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
+                req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
+                let (chunk, resp) = try await URLSession.shared.data(for: req)
+                if let http = resp as? HTTPURLResponse {
+                    if http.statusCode >= 400 { throw NSError(domain: "Download", code: http.statusCode) }
+                    if totalLen <= 0,
+                       let cr = http.value(forHTTPHeaderField: "Content-Range"),
+                       let slash = cr.lastIndex(of: "/"),
+                       let parsed = Int64(cr[cr.index(after: slash)...]) {
+                        totalLen = parsed
+                    }
+                }
+                if chunk.isEmpty { break }
+                fullData.append(chunk)
+                offset += Int64(chunk.count)
+                if totalLen <= 0 && Int64(chunk.count) < chunkSize { break }
+            }
             let dest = downloadedFileURL(for: song.id)
             try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: dest.path) {
-                try FileManager.default.removeItem(at: dest)
-            }
-            try FileManager.default.moveItem(at: tmpURL, to: dest)
+            try fullData.write(to: dest, options: .atomic)
             if !downloadedSongs.contains(where: { $0.id == song.id }) {
                 downloadedSongs.insert(song, at: 0)
                 save(downloadedSongs, key: downloadsKey)
