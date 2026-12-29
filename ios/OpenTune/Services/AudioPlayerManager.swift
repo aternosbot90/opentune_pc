@@ -326,7 +326,8 @@ final class AudioPlayerManager: ObservableObject {
                     currentViewCountText = vc
                 }
                 playbackError = "Video stream unavailable — playing audio"
-                playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, userAgent: stream.userAgent, speed: settings.playbackSpeed, song: song)
+                let isHLS = stream.url.absoluteString.contains(".m3u8")
+                playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: isHLS, userAgent: stream.userAgent, speed: settings.playbackSpeed, song: song)
             } else {
                 playbackError = "Video stream unavailable"
             }
@@ -334,7 +335,8 @@ final class AudioPlayerManager: ObservableObject {
             if let vc = stream.viewCount, !vc.isEmpty {
                 currentViewCountText = vc
             }
-            playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, userAgent: stream.userAgent, speed: settings.playbackSpeed, song: song)
+            let isHLS = stream.url.absoluteString.contains(".m3u8")
+            playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: isHLS, userAgent: stream.userAgent, speed: settings.playbackSpeed, song: song)
         } else {
             playbackError = "Could not resolve audio stream"
         }
@@ -379,7 +381,8 @@ final class AudioPlayerManager: ObservableObject {
                     guard self.currentSong?.id == song.id else { return }
                     if self.retryCountForTrack < 1, let fallback = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: .low, forceWebExtractor: true) {
                         self.retryCountForTrack += 1
-                        self.playAsset(url: fallback.url, contentLength: fallback.contentLength, isLocalOrHLS: false, userAgent: fallback.userAgent, speed: speed, song: song)
+                        let isHLS = fallback.url.absoluteString.contains(".m3u8")
+                        self.playAsset(url: fallback.url, contentLength: fallback.contentLength, isLocalOrHLS: isHLS, userAgent: fallback.userAgent, speed: speed, song: song)
                     } else {
                         self.playbackError = errMsg
                     }

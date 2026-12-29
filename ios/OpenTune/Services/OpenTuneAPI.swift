@@ -161,7 +161,7 @@ final class OpenTuneAPI {
         var viewCountMeta: String?
         if !forceWebExtractor {
             // Try YouTube InnerTube clients that support full-track range requests (matching each client's own User-Agent)
-            for client in ["VISIONOS", "ANDROID_VR", "ANDROID", "IOS"] {
+            for client in ["VISIONOS", "ANDROID_VR", "ANDROID"] {
                 if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: client, verifyChunk2: true) {
                     streamCache[key] = (direct.url, direct.contentLength, direct.viewCount, direct.userAgent, Date().addingTimeInterval(20 * 60))
                     return direct
@@ -381,7 +381,7 @@ final class OpenTuneAPI {
 
     private func probeStreamChunks(url: URL, contentLength: Int64, userAgent: String, verifyChunk2: Bool) async -> Bool {
         var r1 = URLRequest(url: url)
-        r1.timeoutInterval = 6
+        r1.timeoutInterval = 3
         r1.setValue("bytes=0-1", forHTTPHeaderField: "Range")
         r1.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         guard let (_, resp1) = try? await session.data(for: r1),
@@ -393,7 +393,7 @@ final class OpenTuneAPI {
         if contentLength > 0 && contentLength <= 1_048_576 { return true }
 
         var r2 = URLRequest(url: url)
-        r2.timeoutInterval = 6
+        r2.timeoutInterval = 3
         r2.setValue("bytes=1048576-1048577", forHTTPHeaderField: "Range")
         r2.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         guard let (_, resp2) = try? await session.data(for: r2),
@@ -404,7 +404,7 @@ final class OpenTuneAPI {
 
         if contentLength <= 0 || contentLength > 2_097_152 {
             var r3 = URLRequest(url: url)
-            r3.timeoutInterval = 6
+            r3.timeoutInterval = 3
             r3.setValue("bytes=2097152-2097153", forHTTPHeaderField: "Range")
             r3.setValue(userAgent, forHTTPHeaderField: "User-Agent")
             guard let (_, resp3) = try? await session.data(for: r3),
