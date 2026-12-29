@@ -9,6 +9,7 @@ struct SearchView: View {
     @State private var results: [SongItem] = []
     @State private var isSearching = false
     @State private var selectedCollection: SongItem?
+    @State private var showVoice = false
     @AppStorage("recentSearches_v1") private var recentRaw: String = ""
 
     private var recentSearches: [String] {
@@ -36,6 +37,13 @@ struct SearchView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Button {
+                    showVoice = true
+                } label: {
+                    Image(systemName: "mic.fill")
+                        .foregroundColor(palette.primaryAccent)
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -151,6 +159,9 @@ struct SearchView: View {
                 searchQueryFallback: "\(item.title) \(item.artist)",
                 palette: palette
             )
+        }
+        .sheet(isPresented: $showVoice) {
+            VoiceOverlayView(palette: palette)
         }
     }
 

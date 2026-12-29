@@ -37,6 +37,7 @@ targets:
         UIBackgroundModes:
           - audio
         NSMicrophoneUsageDescription: "OpenTune uses the microphone for voice search and AI commands."
+        NSSpeechRecognitionUsageDescription: "OpenTune uses speech recognition for voice commands and song search."
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         UISupportedInterfaceOrientations:

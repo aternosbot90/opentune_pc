@@ -14,6 +14,10 @@ struct SettingsView: View {
     @State private var showCharts = false
     @State private var showDownloads = false
     @State private var showAi = false
+    @State private var showVoice = false
+    @State private var showRecognize = false
+    @State private var showTogether = false
+    @State private var showEq = false
 
     private let countries = ["IN", "US", "GB", "CA", "AU", "JP", "KR", "DE", "FR", "BR"]
     private let languages = ["en", "hi", "es", "ja", "ko", "de", "fr", "pt"]
@@ -206,13 +210,17 @@ struct SettingsView: View {
                     }
                 }
 
-                if matches("Car Mode Stats Charts Downloads AI Assistant Tools") {
+                if matches("Car Mode Stats Charts Downloads AI Assistant Voice Music Recognition Together Equalizer Tools") {
                     Section("Screens & Tools") {
                         Button("Car Mode") { showCarMode = true }
                         Button("Stats & Listening Insights") { showStats = true }
                         Button("Charts & New Releases") { showCharts = true }
                         Button("Download Queue (\(player.downloadedSongs.count))") { showDownloads = true }
                         Button("OpenTune AI Assistant") { showAi = true }
+                        Button("Voice Assistant (Mic)") { showVoice = true }
+                        Button("Music Recognition") { showRecognize = true }
+                        Button("Music Together") { showTogether = true }
+                        Button("5-Band Equalizer") { showEq = true }
                     }
                 }
 
@@ -269,6 +277,10 @@ struct SettingsView: View {
             .sheet(isPresented: $showCharts) { ChartsView(palette: palette) }
             .sheet(isPresented: $showDownloads) { DownloadQueueView(palette: palette) }
             .sheet(isPresented: $showAi) { AiAssistantView(palette: palette) }
+            .sheet(isPresented: $showVoice) { VoiceOverlayView(palette: palette) }
+            .sheet(isPresented: $showRecognize) { MusicRecognitionView(palette: palette) }
+            .sheet(isPresented: $showTogether) { TogetherView(palette: palette) }
+            .sheet(isPresented: $showEq) { EqualizerView(palette: palette) }
         }
     }
 }
