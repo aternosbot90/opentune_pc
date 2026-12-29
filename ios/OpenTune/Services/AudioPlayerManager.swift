@@ -10,13 +10,15 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
     private let remoteURL: URL
     private var knownContentLength: Int64
     private let isVideo: Bool
+    private let userAgent: String
     private var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     private let lock = NSLock()
 
-    init(remoteURL: URL, contentLength: Int64, isVideo: Bool) {
+    init(remoteURL: URL, contentLength: Int64, isVideo: Bool, userAgent: String) {
         self.remoteURL = remoteURL
         self.knownContentLength = contentLength
         self.isVideo = isVideo
+        self.userAgent = userAgent
         super.init()
     }
 
@@ -42,10 +44,7 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
                 // Probe 2 bytes with GET (never HEAD, since googlevideo returns 403 to HEAD)
                 var req = URLRequest(url: remoteURL)
                 req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
-                req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
-                if remoteURL.host?.contains("saavncdn") == true {
-                    req.setValue("https://www.jiosaavn.com/", forHTTPHeaderField: "Referer")
-                }
+                req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
                 let task = URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
                     guard let self else { return }
                     if let http = resp as? HTTPURLResponse,
@@ -109,10 +108,7 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
 
                     var req = URLRequest(url: self.remoteURL)
                     req.setValue("bytes=\(offset)-\(chunkEnd)", forHTTPHeaderField: "Range")
-                    req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
-                    if self.remoteURL.host?.contains("saavncdn") == true {
-                        req.setValue("https://www.jiosaavn.com/", forHTTPHeaderField: "Referer")
-                    }
+                    req.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
 
                     let (data, resp) = try await URLSession.shared.data(for: req)
                     if Task.isCancelled { return }
@@ -316,21 +312,21 @@ final class AudioPlayerManager: ObservableObject {
         currentViewCountText = song.viewCount
         animatedCoverURL = nil
         if !isVideoMode && FileManager.default.fileExists(atPath: localURL.path) {
-            playAsset(url: localURL, contentLength: 0, isLocalOrHLS: true, speed: settings.playbackSpeed, song: song)
+            playAsset(url: localURL, contentLength: 0, isLocalOrHLS: true, userAgent: "", speed: settings.playbackSpeed, song: song)
         } else if isVideoMode {
             if let video = await OpenTuneAPI.shared.resolveVideoStream(for: song) {
                 if let vc = video.viewCount, !vc.isEmpty {
                     currentViewCountText = vc
                 }
                 let isHLS = video.url.absoluteString.contains(".m3u8")
-                playAsset(url: video.url, contentLength: video.contentLength, isLocalOrHLS: isHLS, speed: settings.playbackSpeed, song: song)
+                playAsset(url: video.url, contentLength: video.contentLength, isLocalOrHLS: isHLS, userAgent: video.userAgent, speed: settings.playbackSpeed, song: song)
             } else if let stream = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: audioQuality) {
                 isVideoMode = false
                 if let vc = stream.viewCount, !vc.isEmpty {
                     currentViewCountText = vc
                 }
                 playbackError = "Video stream unavailable — playing audio"
-                playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, speed: settings.playbackSpeed, song: song)
+                playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, userAgent: stream.userAgent, speed: settings.playbackSpeed, song: song)
             } else {
                 playbackError = "Video stream unavailable"
             }
@@ -338,8 +334,7 @@ final class AudioPlayerManager: ObservableObject {
             if let vc = stream.viewCount, !vc.isEmpty {
                 currentViewCountText = vc
             }
-            let useNativePlayer = !(stream.url.host?.contains("googlevideo.com") ?? false)
-            playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: useNativePlayer, speed: settings.playbackSpeed, song: song)
+            playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, userAgent: stream.userAgent, speed: settings.playbackSpeed, song: song)
         } else {
             playbackError = "Could not resolve audio stream"
         }
@@ -359,7 +354,7 @@ final class AudioPlayerManager: ObservableObject {
         isLoadingLyrics = false
     }
 
-    private func playAsset(url: URL, contentLength: Int64, isLocalOrHLS: Bool, speed: Double, song: SongItem) {
+    private func playAsset(url: URL, contentLength: Int64, isLocalOrHLS: Bool, userAgent: String, speed: Double, song: SongItem) {
         activeResourceLoader?.cancelAll()
         activeResourceLoader = nil
 
@@ -369,7 +364,7 @@ final class AudioPlayerManager: ObservableObject {
         } else {
             let ext = isVideoMode ? "mp4" : "m4a"
             let customURL = URL(string: "opentune-stream://track/\(song.id).\(ext)")!
-            let loader = DirectStreamResourceLoader(remoteURL: url, contentLength: contentLength, isVideo: isVideoMode)
+            let loader = DirectStreamResourceLoader(remoteURL: url, contentLength: contentLength, isVideo: isVideoMode, userAgent: userAgent)
             activeResourceLoader = loader
             asset = AVURLAsset(url: customURL)
             asset.resourceLoader.setDelegate(loader, queue: loaderQueue)
@@ -382,10 +377,9 @@ final class AudioPlayerManager: ObservableObject {
                 let errMsg = playerItem.error?.localizedDescription ?? "Playback failed"
                 Task { @MainActor in
                     guard self.currentSong?.id == song.id else { return }
-                    if self.retryCountForTrack < 1, let fallback = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: .low, forceFallback: true) {
+                    if self.retryCountForTrack < 1, let fallback = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: .low, forceWebExtractor: true) {
                         self.retryCountForTrack += 1
-                        let useNativePlayer = !(fallback.url.host?.contains("googlevideo.com") ?? false)
-                        self.playAsset(url: fallback.url, contentLength: fallback.contentLength, isLocalOrHLS: useNativePlayer, speed: speed, song: song)
+                        self.playAsset(url: fallback.url, contentLength: fallback.contentLength, isLocalOrHLS: false, userAgent: fallback.userAgent, speed: speed, song: song)
                     } else {
                         self.playbackError = errMsg
                     }
@@ -584,10 +578,7 @@ final class AudioPlayerManager: ObservableObject {
                 let end = totalLen > 0 ? min(totalLen - 1, offset + chunkSize - 1) : (offset + chunkSize - 1)
                 var req = URLRequest(url: stream.url)
                 req.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
-                req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
-                if stream.url.host?.contains("saavncdn") == true {
-                    req.setValue("https://www.jiosaavn.com/", forHTTPHeaderField: "Referer")
-                }
+                req.setValue(stream.userAgent, forHTTPHeaderField: "User-Agent")
                 let (chunk, resp) = try await URLSession.shared.data(for: req)
                 if let http = resp as? HTTPURLResponse {
                     if http.statusCode >= 400 { throw NSError(domain: "Download", code: http.statusCode) }
