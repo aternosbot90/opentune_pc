@@ -46,11 +46,52 @@ struct SettingsView: View {
                     }
                 }
 
-                if matches("Account Sync YouTube Playlist Import") {
+                if matches("Account Sync YouTube Playlist Import Login Sign In") {
                     Section("Account & Sync") {
                         TextField("Display Name", text: $settings.accountName)
                         TextField("YouTube @handle", text: $settings.accountHandle)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                         SecureField("YouTube Music Cookie (optional)", text: $settings.ytCookie)
+
+                        HStack {
+                            Button("Sign In & Verify") {
+                                Task {
+                                    let res = await OpenTuneAPI.shared.signInAccount(
+                                        handle: settings.accountHandle,
+                                        cookie: settings.ytCookie
+                                    )
+                                    if res.ok {
+                                        if !res.name.isEmpty { settings.accountName = res.name }
+                                        if !res.handle.isEmpty { settings.accountHandle = res.handle }
+                                        statusBanner = "Signed in as \(res.name.isEmpty ? res.handle : res.name)"
+                                    } else {
+                                        statusBanner = res.error ?? "Login failed"
+                                    }
+                                }
+                            }
+                            Spacer()
+                            if !settings.ytCookie.isEmpty {
+                                Button("Sync Library") {
+                                    Task {
+                                        let synced = await OpenTuneAPI.shared.syncYouTubePlaylists(cookie: settings.ytCookie)
+                                        for pl in synced {
+                                            player.createPlaylist(name: pl.name, songs: pl.songs)
+                                        }
+                                        statusBanner = synced.isEmpty ? "No playlists found" : "Synced \(synced.count) playlists"
+                                    }
+                                }
+                            }
+                        }
+
+                        if !settings.accountName.isEmpty || !settings.ytCookie.isEmpty {
+                            Button("Sign Out", role: .destructive) {
+                                settings.accountName = ""
+                                settings.accountHandle = ""
+                                settings.ytCookie = ""
+                                statusBanner = "Signed out"
+                            }
+                        }
 
                         HStack {
                             TextField("YouTube Playlist URL", text: $playlistUrl)

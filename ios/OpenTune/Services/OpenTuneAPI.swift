@@ -179,6 +179,70 @@ final class OpenTuneAPI {
         return songs.isEmpty ? nil : (name, songs)
     }
 
+    func signInAccount(handle: String? = nil, cookie: String? = nil) async -> (ok: Bool, name: String, handle: String, error: String?) {
+        guard let url = URL(string: "\(baseURL)/api/account") else {
+            return (false, "", "", "Invalid URL")
+        }
+        var payload: [String: Any] = [:]
+        if let cookie, !cookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            payload["cookie"] = cookie.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if let handle, !handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            payload["handle"] = handle.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            return (false, "", "", "Enter a @handle or cookie")
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+
+        guard let (data, _) = try? await session.data(for: req),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return (false, "", "", "Network error contacting account server")
+        }
+        let ok = (json["ok"] as? Bool) ?? false
+        if ok {
+            let name = (json["name"] as? String) ?? ""
+            let h = (json["handle"] as? String) ?? ""
+            return (true, name, h, nil)
+        }
+        return (false, "", "", (json["error"] as? String) ?? "Sign in failed")
+    }
+
+    func syncYouTubePlaylists(cookie: String) async -> [(name: String, songs: [SongItem])] {
+        guard let url = URL(string: "\(baseURL)/api/playlists"),
+              !cookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["cookie": cookie])
+        guard let (data, _) = try? await session.data(for: req),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let pls = json["playlists"] as? [[String: Any]] else {
+            return []
+        }
+        return pls.compactMap { pl in
+            let title = (pl["title"] as? String) ?? (pl["name"] as? String) ?? "YouTube Playlist"
+            let rawTracks = (pl["tracks"] as? [[String: Any]]) ?? (pl["songs"] as? [[String: Any]]) ?? []
+            let songs: [SongItem] = rawTracks.compactMap { dict in
+                guard let id = dict["id"] as? String ?? dict["videoId"] as? String,
+                      let t = dict["title"] as? String else { return nil }
+                return SongItem(
+                    id: id,
+                    title: t,
+                    artist: (dict["artist"] as? String) ?? "YouTube Music",
+                    album: nil,
+                    duration: 0,
+                    durationText: nil,
+                    thumbnailURL: dict["thumbnail"] as? String,
+                    viewCount: nil
+                )
+            }
+            return (title, songs)
+        }
+    }
+
     func toHinglish(_ text: String) -> String {
         let cf = NSMutableString(string: text) as CFMutableString
         CFStringTransform(cf, nil, kCFStringTransformToLatin, false)
