@@ -52,6 +52,13 @@ struct NowPlayingView: View {
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
 
+                        if let err = player.playbackError, !err.isEmpty {
+                            Text(err)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.red)
+                                .padding(.horizontal, 16)
+                        }
+
                         trackInfoRow(song)
                         seekBar
                         transportControls

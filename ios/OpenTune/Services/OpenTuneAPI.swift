@@ -4,7 +4,7 @@ final class OpenTuneAPI {
     static let shared = OpenTuneAPI()
     private let fallbackBaseURL = "https://opentunepc-web.vercel.app"
     private let session: URLSession
-    private var streamCache: [String: (url: URL, expireAt: Date)] = [:]
+    private var streamCache: [String: (url: URL, contentLength: Int64, expireAt: Date)] = [:]
 
     private init() {
         let cfg = URLSessionConfiguration.default
@@ -105,16 +105,16 @@ final class OpenTuneAPI {
 
     // MARK: - Direct On-Device YouTube Audio & Video Stream Resolution
 
-    func resolveAudioStreamURL(for song: SongItem, quality: AudioQualityOption) async -> URL? {
+    func resolveAudioStream(for song: SongItem, quality: AudioQualityOption) async -> (url: URL, contentLength: Int64)? {
         let key = "a:\(song.id):\(quality.rawValue)"
         if let cached = streamCache[key], cached.expireAt > Date() {
-            return cached.url
+            return (cached.url, cached.contentLength)
         }
 
-        // Try direct InnerTube player clients on-device (iPhone's own IP = zero 403, zero proxy!)
-        for client in ["IOS", "ANDROID_VR", "VISIONOS"] {
+        // Try direct InnerTube player clients on-device (IOS 20.10.4 first, then VISIONOS & ANDROID_VR)
+        for client in ["IOS", "VISIONOS", "ANDROID_VR"] {
             if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: client) {
-                streamCache[key] = (direct, Date().addingTimeInterval(20 * 60))
+                streamCache[key] = (direct.url, direct.contentLength, Date().addingTimeInterval(20 * 60))
                 return direct
             }
         }
@@ -128,7 +128,14 @@ final class OpenTuneAPI {
             URLQueryItem(name: "quality", value: quality.rawValue),
             URLQueryItem(name: "proxy", value: "1")
         ]
-        return comps.url
+        if let u = comps.url {
+            return (u, 0)
+        }
+        return nil
+    }
+
+    func resolveAudioStreamURL(for song: SongItem, quality: AudioQualityOption) async -> URL? {
+        await resolveAudioStream(for: song, quality: quality)?.url
     }
 
     func resolveVideoStreamURL(for song: SongItem) async -> URL? {
@@ -136,16 +143,16 @@ final class OpenTuneAPI {
         if let cached = streamCache[key], cached.expireAt > Date() {
             return cached.url
         }
-        for client in ["IOS", "ANDROID_VR", "VISIONOS"] {
+        for client in ["IOS", "VISIONOS", "ANDROID_VR"] {
             if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: .high, wantVideo: true, clientType: client) {
-                streamCache[key] = (direct, Date().addingTimeInterval(20 * 60))
-                return direct
+                streamCache[key] = (direct.url, direct.contentLength, Date().addingTimeInterval(20 * 60))
+                return direct.url
             }
         }
         return nil
     }
 
-    private func resolveFromInnerTubePlayer(videoId: String, quality: AudioQualityOption, wantVideo: Bool, clientType: String) async -> URL? {
+    private func resolveFromInnerTubePlayer(videoId: String, quality: AudioQualityOption, wantVideo: Bool, clientType: String) async -> (url: URL, contentLength: Int64)? {
         guard let url = URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false") else { return nil }
 
         let clientObj: [String: Any]
@@ -213,15 +220,16 @@ final class OpenTuneAPI {
 
         if wantVideo {
             if let hls = streaming["hlsManifestUrl"] as? String, let hlsURL = URL(string: hls) {
-                return hlsURL
+                return (hlsURL, 0)
             }
             let videos = muxed.filter {
                 guard let u = $0["url"] as? String, !u.isEmpty else { return false }
                 return ($0["mimeType"] as? String ?? "").contains("video/mp4")
             }
             if let best = videos.sorted(by: { ($0["bitrate"] as? Int ?? 0) > ($1["bitrate"] as? Int ?? 0) }).first,
-               let u = best["url"] as? String {
-                return URL(string: u)
+               let u = best["url"] as? String, let parsed = URL(string: u) {
+                let len = Int64(best["contentLength"] as? String ?? "") ?? Int64(best["contentLength"] as? Int ?? 0)
+                return (parsed, len)
             }
             return nil
         }
@@ -242,8 +250,9 @@ final class OpenTuneAPI {
             return quality == .low ? aBr < bBr : aBr > bBr
         }
 
-        if let bestUrlStr = sorted.first?["url"] as? String {
-            return URL(string: bestUrlStr)
+        if let best = sorted.first, let bestUrlStr = best["url"] as? String, let parsed = URL(string: bestUrlStr) {
+            let len = Int64(best["contentLength"] as? String ?? "") ?? Int64(best["contentLength"] as? Int ?? 0)
+            return (parsed, len)
         }
         return nil
     }

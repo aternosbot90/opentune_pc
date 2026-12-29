@@ -4,6 +4,123 @@ import MediaPlayer
 import Combine
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
+
+final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
+    private let remoteURL: URL
+    private var knownContentLength: Int64
+    private let isVideo: Bool
+    private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:]
+    private let lock = NSLock()
+
+    init(remoteURL: URL, contentLength: Int64, isVideo: Bool) {
+        self.remoteURL = remoteURL
+        self.knownContentLength = contentLength
+        self.isVideo = isVideo
+        super.init()
+    }
+
+    func cancelAll() {
+        lock.lock()
+        let active = Array(tasks.values)
+        tasks.removeAll()
+        lock.unlock()
+        active.forEach { $0.cancel() }
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
+        if let infoReq = loadingRequest.contentInformationRequest {
+            infoReq.contentType = isVideo ? UTType.mpeg4Movie.identifier : UTType.mpeg4Audio.identifier
+            infoReq.isByteRangeAccessSupported = true
+            if knownContentLength > 0 {
+                infoReq.contentLength = knownContentLength
+                if loadingRequest.dataRequest == nil {
+                    loadingRequest.finishLoading()
+                    return true
+                }
+            } else {
+                // Probe 2 bytes with GET (never HEAD, since googlevideo returns 403 to HEAD)
+                var req = URLRequest(url: remoteURL)
+                req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+                req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
+                let task = URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+                    guard let self else { return }
+                    if let http = resp as? HTTPURLResponse,
+                       let cr = http.value(forHTTPHeaderField: "Content-Range"),
+                       let slashIdx = cr.lastIndex(of: "/"),
+                       let total = Int64(cr[cr.index(after: slashIdx)...]) {
+                        self.knownContentLength = total
+                        infoReq.contentLength = total
+                    }
+                    if let dataReq = loadingRequest.dataRequest {
+                        self.startDataRequest(loadingRequest: loadingRequest, dataReq: dataReq)
+                    } else if let err {
+                        loadingRequest.finishLoading(with: err)
+                    } else {
+                        loadingRequest.finishLoading()
+                    }
+                }
+                task.resume()
+                return true
+            }
+        }
+
+        if let dataReq = loadingRequest.dataRequest {
+            startDataRequest(loadingRequest: loadingRequest, dataReq: dataReq)
+            return true
+        }
+        return false
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
+        let key = ObjectIdentifier(loadingRequest)
+        lock.lock()
+        let task = tasks.removeValue(forKey: key)
+        lock.unlock()
+        task?.cancel()
+    }
+
+    private func startDataRequest(loadingRequest: AVAssetResourceLoadingRequest, dataReq: AVAssetResourceLoadingDataRequest) {
+        let start = dataReq.currentOffset > 0 ? dataReq.currentOffset : dataReq.requestedOffset
+        let maxChunk: Int64 = 1_572_864
+        let reqLen = Int64(dataReq.requestedLength)
+        let end: Int64
+        if dataReq.requestsAllDataToEndOfResource || reqLen <= 0 {
+            end = knownContentLength > 0 ? min(knownContentLength - 1, start + maxChunk - 1) : (start + maxChunk - 1)
+        } else {
+            end = start + min(reqLen, maxChunk) - 1
+        }
+
+        var req = URLRequest(url: remoteURL)
+        req.setValue("bytes=\(start)-\(max(start, end))", forHTTPHeaderField: "Range")
+        req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
+
+        let key = ObjectIdentifier(loadingRequest)
+        let task = URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+            guard let self else { return }
+            self.lock.lock()
+            self.tasks.removeValue(forKey: key)
+            self.lock.unlock()
+
+            if let err {
+                loadingRequest.finishLoading(with: err)
+                return
+            }
+            if let http = resp as? HTTPURLResponse, http.statusCode >= 400 {
+                loadingRequest.finishLoading(with: NSError(domain: "OpenTuneStream", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Stream HTTP \(http.statusCode)"]))
+                return
+            }
+            if let data, !data.isEmpty {
+                dataReq.respond(with: data)
+            }
+            loadingRequest.finishLoading()
+        }
+        lock.lock()
+        tasks[key] = task
+        lock.unlock()
+        task.resume()
+    }
+}
 
 @MainActor
 final class AudioPlayerManager: ObservableObject {
@@ -33,11 +150,14 @@ final class AudioPlayerManager: ObservableObject {
     @Published var showAiOverlay: Bool = false
     @Published var dynamicAccentColor: Color?
     @Published var sleepTimerMinutesRemaining: Int = 0
+    @Published var playbackError: String?
 
     let player = AVPlayer()
     private var timeObserver: Any?
     private var endObserver: Any?
     private var itemStatusObservation: NSKeyValueObservation?
+    private var activeResourceLoader: DirectStreamResourceLoader?
+    private let loaderQueue = DispatchQueue(label: "com.opentune.resourceloader")
     private var retryCountForTrack: Int = 0
     private var aiDismissTask: Task<Void, Never>?
     private var sleepTimerTask: Task<Void, Never>?
@@ -165,17 +285,20 @@ final class AudioPlayerManager: ObservableObject {
         updateNowPlayingMetadata(song)
 
         let localURL = downloadedFileURL(for: song.id)
-        let streamURL: URL?
+        playbackError = nil
         if !isVideoMode && FileManager.default.fileExists(atPath: localURL.path) {
-            streamURL = localURL
+            playAsset(url: localURL, contentLength: 0, isLocalOrHLS: true, speed: settings.playbackSpeed, song: song)
         } else if isVideoMode {
-            streamURL = await OpenTuneAPI.shared.resolveVideoStreamURL(for: song)
+            if let videoURL = await OpenTuneAPI.shared.resolveVideoStreamURL(for: song) {
+                let isHLS = videoURL.absoluteString.contains(".m3u8")
+                playAsset(url: videoURL, contentLength: 0, isLocalOrHLS: isHLS, speed: settings.playbackSpeed, song: song)
+            } else {
+                playbackError = "Video stream unavailable"
+            }
+        } else if let stream = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: audioQuality) {
+            playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, speed: settings.playbackSpeed, song: song)
         } else {
-            streamURL = await OpenTuneAPI.shared.resolveAudioStreamURL(for: song, quality: audioQuality)
-        }
-
-        if let streamURL {
-            playAsset(url: streamURL, speed: settings.playbackSpeed, song: song)
+            playbackError = "Could not resolve audio stream"
         }
         isLoading = false
 
@@ -184,25 +307,48 @@ final class AudioPlayerManager: ObservableObject {
         isLoadingLyrics = false
     }
 
-    private func playAsset(url: URL, speed: Double, song: SongItem) {
-        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    private func playAsset(url: URL, contentLength: Int64, isLocalOrHLS: Bool, speed: Double, song: SongItem) {
+        activeResourceLoader?.cancelAll()
+        activeResourceLoader = nil
+
+        let asset: AVURLAsset
+        if isLocalOrHLS {
+            asset = AVURLAsset(url: url)
+        } else {
+            let ext = isVideoMode ? "mp4" : "m4a"
+            let customURL = URL(string: "opentune-stream://track/\(song.id).\(ext)")!
+            let loader = DirectStreamResourceLoader(remoteURL: url, contentLength: contentLength, isVideo: isVideoMode)
+            activeResourceLoader = loader
+            asset = AVURLAsset(url: customURL)
+            asset.resourceLoader.setDelegate(loader, queue: loaderQueue)
+        }
+
         let item = AVPlayerItem(asset: asset)
         itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] playerItem, _ in
             guard let self else { return }
             if playerItem.status == .failed {
+                let errMsg = playerItem.error?.localizedDescription ?? "Playback failed"
                 Task { @MainActor in
-                    guard self.currentSong?.id == song.id, self.retryCountForTrack < 1 else { return }
-                    self.retryCountForTrack += 1
-                    if let fallback = await OpenTuneAPI.shared.resolveAudioStreamURL(for: song, quality: .low) {
-                        self.playAsset(url: fallback, speed: speed, song: song)
+                    guard self.currentSong?.id == song.id else { return }
+                    if self.retryCountForTrack < 1, let fallback = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: .low) {
+                        self.retryCountForTrack += 1
+                        self.playAsset(url: fallback.url, contentLength: fallback.contentLength, isLocalOrHLS: false, speed: speed, song: song)
+                    } else {
+                        self.playbackError = errMsg
                     }
+                }
+            } else if playerItem.status == .readyToPlay {
+                Task { @MainActor in
+                    self.playbackError = nil
                 }
             }
         }
         player.automaticallyWaitsToMinimizeStalling = true
         player.replaceCurrentItem(with: item)
         player.play()
-        player.rate = Float(speed)
+        if speed != 1.0 {
+            player.rate = Float(speed)
+        }
         isPlaying = true
     }
 
