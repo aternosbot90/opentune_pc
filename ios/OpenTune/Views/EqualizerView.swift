@@ -65,7 +65,7 @@ struct EqualizerView: View {
         switch preset {
         case .flat: (band60, band230, band910, band3600, band14000) = (0, 0, 0, 0, 0)
         case .bassBoost: (band60, band230, band910, band3600, band14000) = (6, 4.5, 0, 0, 1)
-        case .trebleBoost: (band60, band230, band910, band3600, band14000) = (0, 0, 1, 4.5, 6)
+        case .treble: (band60, band230, band910, band3600, band14000) = (0, 0, 1, 4.5, 6)
         case .vocal: (band60, band230, band910, band3600, band14000) = (-2, 0, 4.5, 4, 1.5)
         case .rock: (band60, band230, band910, band3600, band14000) = (4.5, 2, -1, 3, 5)
         case .pop: (band60, band230, band910, band3600, band14000) = (-1.5, 2.5, 4, 2, -1)
