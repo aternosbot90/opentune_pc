@@ -43,6 +43,9 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
                 var req = URLRequest(url: remoteURL)
                 req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
                 req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
+                if remoteURL.host?.contains("saavncdn") == true {
+                    req.setValue("https://www.jiosaavn.com/", forHTTPHeaderField: "Referer")
+                }
                 let task = URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
                     guard let self else { return }
                     if let http = resp as? HTTPURLResponse,
@@ -107,6 +110,9 @@ final class DirectStreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
                     var req = URLRequest(url: self.remoteURL)
                     req.setValue("bytes=\(offset)-\(chunkEnd)", forHTTPHeaderField: "Range")
                     req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
+                    if self.remoteURL.host?.contains("saavncdn") == true {
+                        req.setValue("https://www.jiosaavn.com/", forHTTPHeaderField: "Referer")
+                    }
 
                     let (data, resp) = try await URLSession.shared.data(for: req)
                     if Task.isCancelled { return }
@@ -312,9 +318,19 @@ final class AudioPlayerManager: ObservableObject {
         if !isVideoMode && FileManager.default.fileExists(atPath: localURL.path) {
             playAsset(url: localURL, contentLength: 0, isLocalOrHLS: true, speed: settings.playbackSpeed, song: song)
         } else if isVideoMode {
-            if let videoURL = await OpenTuneAPI.shared.resolveVideoStreamURL(for: song) {
-                let isHLS = videoURL.absoluteString.contains(".m3u8")
-                playAsset(url: videoURL, contentLength: 0, isLocalOrHLS: isHLS, speed: settings.playbackSpeed, song: song)
+            if let video = await OpenTuneAPI.shared.resolveVideoStream(for: song) {
+                if let vc = video.viewCount, !vc.isEmpty {
+                    currentViewCountText = vc
+                }
+                let isHLS = video.url.absoluteString.contains(".m3u8")
+                playAsset(url: video.url, contentLength: video.contentLength, isLocalOrHLS: isHLS, speed: settings.playbackSpeed, song: song)
+            } else if let stream = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: audioQuality) {
+                isVideoMode = false
+                if let vc = stream.viewCount, !vc.isEmpty {
+                    currentViewCountText = vc
+                }
+                playbackError = "Video stream unavailable — playing audio"
+                playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, speed: settings.playbackSpeed, song: song)
             } else {
                 playbackError = "Video stream unavailable"
             }
@@ -567,6 +583,9 @@ final class AudioPlayerManager: ObservableObject {
                 var req = URLRequest(url: stream.url)
                 req.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
                 req.setValue("AppleCoreMedia/1.0.0.21F90 (iPhone; U; CPU OS 17_5_1 like Mac OS X; en_us)", forHTTPHeaderField: "User-Agent")
+                if stream.url.host?.contains("saavncdn") == true {
+                    req.setValue("https://www.jiosaavn.com/", forHTTPHeaderField: "Referer")
+                }
                 let (chunk, resp) = try await URLSession.shared.data(for: req)
                 if let http = resp as? HTTPURLResponse {
                     if http.statusCode >= 400 { throw NSError(domain: "Download", code: http.statusCode) }
@@ -607,8 +626,39 @@ final class AudioPlayerManager: ObservableObject {
     func createPlaylist(name: String, songs: [SongItem] = []) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        if let existingIdx = playlists.firstIndex(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            let existingIds = Set(playlists[existingIdx].songs.map(\.id))
+            let newSongs = songs.filter { !existingIds.contains($0.id) }
+            if !newSongs.isEmpty {
+                playlists[existingIdx].songs.append(contentsOf: newSongs)
+                save(playlists, key: playlistsKey)
+            }
+            return
+        }
         playlists.insert(UserPlaylist(id: UUID().uuidString, name: trimmed, songs: songs, createdAt: Date()), at: 0)
         save(playlists, key: playlistsKey)
+    }
+
+    func deletePlaylist(id: String) {
+        playlists.removeAll { $0.id == id }
+        save(playlists, key: playlistsKey)
+    }
+
+    func removeSong(_ song: SongItem, fromPlaylist id: String) {
+        guard let idx = playlists.firstIndex(where: { $0.id == id }) else { return }
+        playlists[idx].songs.removeAll { $0.id == song.id }
+        save(playlists, key: playlistsKey)
+    }
+
+    func clearQueue() {
+        if let cur = currentSong {
+            queue = [cur]
+            currentIndex = 0
+        } else {
+            queue = []
+            currentIndex = -1
+        }
+        persistQueueIfNeeded()
     }
 
     func addSong(_ song: SongItem, toPlaylist id: String) {

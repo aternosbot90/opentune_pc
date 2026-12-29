@@ -62,31 +62,63 @@ struct LibraryView: View {
                             emptyState(title: "No playlists yet", icon: "music.note.list")
                         } else {
                             ForEach(player.playlists) { pl in
-                                Button {
-                                    selectedPlaylist = pl
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .fill(palette.primaryAccent.opacity(0.2))
-                                            .frame(width: 52, height: 52)
-                                            .overlay(
-                                                Image(systemName: "music.note.list")
-                                                    .foregroundColor(palette.primaryAccent)
-                                            )
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(pl.name)
-                                                .font(.system(size: 16, weight: .semibold))
-                                                .foregroundColor(palette.textPrimary)
-                                            Text("\(pl.songs.count) songs")
-                                                .font(.system(size: 13))
-                                                .foregroundColor(palette.textSecondary)
+                                HStack(spacing: 12) {
+                                    Button {
+                                        selectedPlaylist = pl
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .fill(palette.primaryAccent.opacity(0.2))
+                                                .frame(width: 52, height: 52)
+                                                .overlay(
+                                                    Image(systemName: "music.note.list")
+                                                        .foregroundColor(palette.primaryAccent)
+                                                )
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(pl.name)
+                                                    .font(.system(size: 16, weight: .semibold))
+                                                    .foregroundColor(palette.textPrimary)
+                                                Text("\(pl.songs.count) songs")
+                                                    .font(.system(size: 13))
+                                                    .foregroundColor(palette.textSecondary)
+                                            }
+                                            Spacer()
                                         }
-                                        Spacer()
                                     }
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 8)
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        player.deletePlaylist(id: pl.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 15))
+                                            .foregroundColor(palette.textSecondary)
+                                            .padding(8)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .contextMenu {
+                                    Button {
+                                        if let first = pl.songs.randomElement() {
+                                            player.shuffleEnabled = true
+                                            Task { await player.play(song: first, queue: pl.songs) }
+                                        }
+                                    } label: {
+                                        Label("Shuffle Play", systemImage: "shuffle")
+                                    }
+                                    Button {
+                                        player.downloadPlaylist(pl.songs)
+                                    } label: {
+                                        Label("Download Playlist", systemImage: "arrow.down.circle")
+                                    }
+                                    Button(role: .destructive) {
+                                        player.deletePlaylist(id: pl.id)
+                                    } label: {
+                                        Label("Delete Playlist", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                     default:
@@ -112,7 +144,8 @@ struct LibraryView: View {
                 artworkURL: pl.songs.first?.highResThumbnailURL,
                 initialSongs: pl.songs,
                 searchQueryFallback: nil,
-                palette: palette
+                palette: palette,
+                playlistId: pl.id
             )
         }
     }

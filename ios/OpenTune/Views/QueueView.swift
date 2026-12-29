@@ -30,6 +30,15 @@ struct QueueView: View {
                             .foregroundColor(palette.primaryAccent)
                     }
                     .buttonStyle(.plain)
+
+                    Button {
+                        player.clearQueue()
+                    } label: {
+                        Text("Clear")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.red)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)

@@ -7,6 +7,7 @@ struct DetailCollectionView: View {
     let initialSongs: [SongItem]
     let searchQueryFallback: String?
     let palette: OpenTunePalette
+    var playlistId: String? = nil
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var player = AudioPlayerManager.shared
@@ -14,6 +15,17 @@ struct DetailCollectionView: View {
 
     @State private var songs: [SongItem] = []
     @State private var isLoading = false
+
+    private var displayedSongs: [SongItem] {
+        if let playlistId, let pl = player.playlists.first(where: { $0.id == playlistId }) {
+            return pl.songs
+        }
+        return songs
+    }
+
+    private var isAlreadySavedPlaylist: Bool {
+        player.playlists.contains { $0.name.caseInsensitiveCompare(title) == .orderedSame }
+    }
 
     var body: some View {
         NavigationStack {
@@ -39,8 +51,8 @@ struct DetailCollectionView: View {
 
                     HStack(spacing: 10) {
                         Button {
-                            if let first = songs.first {
-                                Task { await player.play(song: first, queue: songs) }
+                            if let first = displayedSongs.first {
+                                Task { await player.play(song: first, queue: displayedSongs) }
                             }
                         } label: {
                             Label("Play", systemImage: "play.fill")
@@ -53,9 +65,9 @@ struct DetailCollectionView: View {
                         .buttonStyle(.plain)
 
                         Button {
-                            if let random = songs.randomElement() {
+                            if let random = displayedSongs.randomElement() {
                                 player.shuffleEnabled = true
-                                Task { await player.play(song: random, queue: songs) }
+                                Task { await player.play(song: random, queue: displayedSongs) }
                             }
                         } label: {
                             Label("Shuffle", systemImage: "shuffle")
@@ -68,7 +80,7 @@ struct DetailCollectionView: View {
                         .buttonStyle(.plain)
 
                         Button {
-                            player.downloadPlaylist(songs)
+                            player.downloadPlaylist(displayedSongs)
                         } label: {
                             Image(systemName: "arrow.down.circle.fill")
                                 .font(.system(size: 18))
@@ -78,16 +90,30 @@ struct DetailCollectionView: View {
                         }
                         .buttonStyle(.plain)
 
-                        Button {
-                            player.createPlaylist(name: title, songs: songs)
-                        } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundColor(palette.textPrimary)
-                                .frame(width: 44, height: 44)
-                                .frostedCard(palette, cornerRadius: 22)
+                        if let playlistId {
+                            Button {
+                                player.deletePlaylist(id: playlistId)
+                                dismiss()
+                            } label: {
+                                Image(systemName: "trash.circle.fill")
+                                    .font(.system(size: 18))
+                                    .foregroundColor(.red)
+                                    .frame(width: 44, height: 44)
+                                    .frostedCard(palette, cornerRadius: 22)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            Button {
+                                player.createPlaylist(name: title, songs: displayedSongs)
+                            } label: {
+                                Image(systemName: isAlreadySavedPlaylist ? "checkmark.circle.fill" : "plus.circle.fill")
+                                    .font(.system(size: 18))
+                                    .foregroundColor(isAlreadySavedPlaylist ? palette.primaryAccent : palette.textPrimary)
+                                    .frame(width: 44, height: 44)
+                                    .frostedCard(palette, cornerRadius: 22)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 20)
 
@@ -97,9 +123,22 @@ struct DetailCollectionView: View {
                             .padding(24)
                     } else {
                         LazyVStack(spacing: 4) {
-                            ForEach(songs) { song in
-                                SongRowView(song: song, palette: palette, isCurrent: player.currentSong?.id == song.id) {
-                                    Task { await player.play(song: song, queue: songs) }
+                            ForEach(displayedSongs) { song in
+                                HStack(spacing: 4) {
+                                    SongRowView(song: song, palette: palette, isCurrent: player.currentSong?.id == song.id) {
+                                        Task { await player.play(song: song, queue: displayedSongs) }
+                                    }
+                                    if let playlistId {
+                                        Button {
+                                            player.removeSong(song, fromPlaylist: playlistId)
+                                        } label: {
+                                            Image(systemName: "minus.circle")
+                                                .font(.system(size: 16))
+                                                .foregroundColor(palette.textSecondary)
+                                                .padding(.trailing, 14)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
                             }
                         }
