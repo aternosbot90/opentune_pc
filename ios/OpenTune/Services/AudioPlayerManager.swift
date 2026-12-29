@@ -2,6 +2,8 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import Combine
+import SwiftUI
+import UIKit
 
 @MainActor
 final class AudioPlayerManager: ObservableObject {
@@ -23,11 +25,13 @@ final class AudioPlayerManager: ObservableObject {
     @Published var downloadedSongs: [SongItem] = []
     @Published var downloadingIds: Set<String> = []
     @Published var playlists: [UserPlaylist] = []
+    @Published var playCounts: [String: Int] = [:]
 
     @Published var lyrics: LyricsResult?
     @Published var isLoadingLyrics: Bool = false
     @Published var aiExplanation: String?
     @Published var showAiOverlay: Bool = false
+    @Published var dynamicAccentColor: Color?
 
     let player = AVPlayer()
     private var timeObserver: Any?
@@ -38,6 +42,9 @@ final class AudioPlayerManager: ObservableObject {
     private let historyKey = "opentune_history_v1"
     private let downloadsKey = "opentune_downloads_v1"
     private let playlistsKey = "opentune_playlists_v1"
+    private let queueKey = "opentune_queue_v1"
+    private let queueIdxKey = "opentune_queue_idx_v1"
+    private let playCountsKey = "opentune_play_counts_v1"
 
     var audioQuality: AudioQualityOption = .auto
 
@@ -63,14 +70,10 @@ final class AudioPlayerManager: ObservableObject {
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             guard let self else { return }
             let sec = CMTimeGetSeconds(time)
-            if sec.isFinite {
-                self.currentTime = sec
-            }
+            if sec.isFinite { self.currentTime = sec }
             if let itemDur = self.player.currentItem?.duration {
                 let d = CMTimeGetSeconds(itemDur)
-                if d.isFinite && d > 0 {
-                    self.duration = d
-                }
+                if d.isFinite && d > 0 { self.duration = d }
             }
             self.isPlaying = self.player.timeControlStatus == .playing
             self.updateNowPlayingElapsed()
@@ -127,22 +130,26 @@ final class AudioPlayerManager: ObservableObject {
             self.queue = [song]
             self.currentIndex = 0
         }
-
+        persistQueueIfNeeded()
         await startCurrentTrack(song)
 
         if queue.count <= 2 {
             Task {
-                let radio = await OpenTuneAPI.shared.fetchRadioQueue(videoId: song.id)
+                let s = SettingsStore.shared
+                let radio = await OpenTuneAPI.shared.fetchRadioQueue(videoId: song.id, gl: s.contentCountry, hl: s.contentLang)
                 let existingIds = Set(self.queue.map(\.id))
                 let fresh = radio.filter { !existingIds.contains($0.id) }
                 if !fresh.isEmpty {
                     self.queue.append(contentsOf: fresh)
+                    self.persistQueueIfNeeded()
                 }
             }
         }
     }
 
     private func startCurrentTrack(_ song: SongItem) async {
+        let settings = SettingsStore.shared
+        audioQuality = settings.audioQuality
         isLoading = true
         currentSong = song
         currentTime = 0
@@ -167,13 +174,20 @@ final class AudioPlayerManager: ObservableObject {
             let item = AVPlayerItem(asset: asset)
             player.replaceCurrentItem(with: item)
             player.play()
+            player.rate = Float(settings.playbackSpeed)
             isPlaying = true
         }
         isLoading = false
 
         isLoadingLyrics = true
-        lyrics = await OpenTuneAPI.shared.fetchLyrics(for: song)
+        lyrics = await OpenTuneAPI.shared.fetchLyrics(for: song, provider: settings.lyricsProvider)
         isLoadingLyrics = false
+    }
+
+    func applyPlaybackSpeed(_ speed: Double) {
+        if isPlaying {
+            player.rate = Float(speed)
+        }
     }
 
     func toggleVideoMode() async {
@@ -196,7 +210,12 @@ final class AudioPlayerManager: ObservableObject {
 
     func resume() {
         configureAudioSession()
+        if player.currentItem == nil, let song = currentSong {
+            Task { await startCurrentTrack(song) }
+            return
+        }
         player.play()
+        player.rate = Float(SettingsStore.shared.playbackSpeed)
         isPlaying = true
         updateNowPlayingElapsed()
     }
@@ -224,7 +243,8 @@ final class AudioPlayerManager: ObservableObject {
             currentIndex = 0
         } else {
             let lastId = currentSong?.id ?? queue.last?.id ?? ""
-            let radio = await OpenTuneAPI.shared.fetchRadioQueue(videoId: lastId)
+            let s = SettingsStore.shared
+            let radio = await OpenTuneAPI.shared.fetchRadioQueue(videoId: lastId, gl: s.contentCountry, hl: s.contentLang)
             let existing = Set(queue.map(\.id))
             let fresh = radio.filter { !existing.contains($0.id) }
             if !fresh.isEmpty {
@@ -234,6 +254,7 @@ final class AudioPlayerManager: ObservableObject {
                 return
             }
         }
+        persistQueueIfNeeded()
         await startCurrentTrack(queue[currentIndex])
     }
 
@@ -247,6 +268,7 @@ final class AudioPlayerManager: ObservableObject {
             return
         }
         currentIndex -= 1
+        persistQueueIfNeeded()
         await startCurrentTrack(queue[currentIndex])
     }
 
@@ -254,6 +276,7 @@ final class AudioPlayerManager: ObservableObject {
         if repeatMode == .one, let song = currentSong {
             seek(to: 0)
             player.play()
+            player.rate = Float(SettingsStore.shared.playbackSpeed)
             updateNowPlayingMetadata(song)
             return
         }
@@ -299,10 +322,21 @@ final class AudioPlayerManager: ObservableObject {
         }
     }
 
-    func createPlaylist(name: String) {
+    func deleteAllDownloads() {
+        let dir = downloadedFileURL(for: "dummy").deletingLastPathComponent()
+        try? FileManager.default.removeItem(at: dir)
+        downloadedSongs = []
+        save(downloadedSongs, key: downloadsKey)
+    }
+
+    func clearCache() {
+        URLCache.shared.removeAllCachedResponses()
+    }
+
+    func createPlaylist(name: String, songs: [SongItem] = []) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        playlists.insert(UserPlaylist(id: UUID().uuidString, name: trimmed, songs: [], createdAt: Date()), at: 0)
+        playlists.insert(UserPlaylist(id: UUID().uuidString, name: trimmed, songs: songs, createdAt: Date()), at: 0)
         save(playlists, key: playlistsKey)
     }
 
@@ -333,10 +367,20 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     private func recordHistory(_ song: SongItem) {
+        guard !SettingsStore.shared.pauseHistory else { return }
         historySongs.removeAll { $0.id == song.id }
         historySongs.insert(song, at: 0)
-        if historySongs.count > 100 { historySongs.removeLast(historySongs.count - 100) }
+        if historySongs.count > 150 { historySongs.removeLast(historySongs.count - 150) }
         save(historySongs, key: historyKey)
+
+        playCounts[song.id, default: 0] += 1
+        save(playCounts, key: playCountsKey)
+    }
+
+    private func persistQueueIfNeeded() {
+        guard SettingsStore.shared.persistentQueue else { return }
+        save(queue, key: queueKey)
+        UserDefaults.standard.set(currentIndex, forKey: queueIdxKey)
     }
 
     private func updateNowPlayingMetadata(_ song: SongItem) {
@@ -346,7 +390,7 @@ final class AudioPlayerManager: ObservableObject {
             MPMediaItemPropertyAlbumTitle: song.album ?? "OpenTune",
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? SettingsStore.shared.playbackSpeed : 0.0
         ]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
 
@@ -354,6 +398,9 @@ final class AudioPlayerManager: ObservableObject {
             Task {
                 if let (data, _) = try? await URLSession.shared.data(from: thumbURL),
                    let image = UIImage(data: data) {
+                    if let dom = ThemeResolver.extractDominantColor(from: image) {
+                        self.dynamicAccentColor = dom
+                    }
                     let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                     info[MPMediaItemPropertyArtwork] = artwork
                     MPNowPlayingInfoCenter.default().nowPlayingInfo = info
@@ -366,7 +413,7 @@ final class AudioPlayerManager: ObservableObject {
         var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
         info[MPMediaItemPropertyPlaybackDuration] = duration
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
-        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? SettingsStore.shared.playbackSpeed : 0.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
@@ -385,5 +432,17 @@ final class AudioPlayerManager: ObservableObject {
            let v = try? JSONDecoder().decode([SongItem].self, from: d) { downloadedSongs = v }
         if let d = UserDefaults.standard.data(forKey: playlistsKey),
            let v = try? JSONDecoder().decode([UserPlaylist].self, from: d) { playlists = v }
+        if let d = UserDefaults.standard.data(forKey: playCountsKey),
+           let v = try? JSONDecoder().decode([String: Int].self, from: d) { playCounts = v }
+        if SettingsStore.shared.persistentQueue,
+           let d = UserDefaults.standard.data(forKey: queueKey),
+           let q = try? JSONDecoder().decode([SongItem].self, from: d), !q.isEmpty {
+            queue = q
+            let idx = UserDefaults.standard.integer(forKey: queueIdxKey)
+            if idx >= 0 && idx < q.count {
+                currentIndex = idx
+                currentSong = q[idx]
+            }
+        }
     }
 }

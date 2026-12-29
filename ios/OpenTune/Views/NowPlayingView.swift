@@ -12,6 +12,9 @@ struct NowPlayingView: View {
     @State private var dragValue: Double = 0
     @State private var showQueue = false
     @State private var showLyrics = false
+    @State private var showComments = false
+    @State private var showCarMode = false
+    @State private var showAOD = false
     @State private var seekFeedback: String?
 
     var body: some View {
@@ -19,14 +22,14 @@ struct NowPlayingView: View {
             palette.background.ignoresSafeArea()
 
             if let song = player.currentSong {
-                VStack(spacing: 14) {
+                VStack(spacing: 12) {
                     topBar(song)
                     songVideoSwitch
 
                     if player.isVideoMode {
                         VideoPlayer(player: player.player)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 280)
+                            .frame(height: 270)
                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .padding(.horizontal, 20)
                     } else {
@@ -53,15 +56,18 @@ struct NowPlayingView: View {
                     transportControls
                     actionPills
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, 14)
             }
         }
-        .sheet(isPresented: $showQueue) {
-            QueueView(palette: palette)
+        .sheet(isPresented: $showQueue) { QueueView(palette: palette) }
+        .sheet(isPresented: $showLyrics) { LyricsView(palette: palette) }
+        .sheet(isPresented: $showComments) {
+            if let id = player.currentSong?.id {
+                CommentsView(palette: palette, videoId: id)
+            }
         }
-        .sheet(isPresented: $showLyrics) {
-            LyricsView(palette: palette)
-        }
+        .fullScreenCover(isPresented: $showCarMode) { CarModeView(palette: palette) }
+        .fullScreenCover(isPresented: $showAOD) { AlwaysOnDisplayView(palette: palette) }
     }
 
     private func topBar(_ song: SongItem) -> some View {
@@ -142,27 +148,30 @@ struct NowPlayingView: View {
     }
 
     private func artworkStage(_ song: SongItem) -> some View {
-        ZStack {
-            SongArtworkView(url: song.highResThumbnailURL, cornerRadius: 22)
+        let sec = Int(settings.seekSeconds)
+        return ZStack {
+            SongArtworkView(url: song.highResThumbnailURL, cornerRadius: palette.cornerRadius)
                 .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: 310)
+                .frame(maxWidth: 300)
+                .scaleEffect(settings.coverAnim && player.isPlaying ? 1.0 : 0.94)
+                .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
                 .shadow(color: Color.black.opacity(0.4), radius: 22, y: 10)
 
             HStack(spacing: 0) {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
-                        player.seekBy(-5)
-                        flashSeek("-5s")
+                        player.seekBy(-settings.seekSeconds)
+                        flashSeek("-\(sec)s")
                     }
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
-                        player.seekBy(5)
-                        flashSeek("+5s")
+                        player.seekBy(settings.seekSeconds)
+                        flashSeek("+\(sec)s")
                     }
             }
-            .frame(maxWidth: 310, maxHeight: 310)
+            .frame(maxWidth: 300, maxHeight: 300)
 
             if let seekFeedback {
                 Text(seekFeedback)
@@ -206,14 +215,20 @@ struct NowPlayingView: View {
                 if !player.playlists.isEmpty {
                     Menu("Add to Playlist") {
                         ForEach(player.playlists) { pl in
-                            Button(pl.name) {
-                                player.addSong(song, toPlaylist: pl.id)
-                            }
+                            Button(pl.name) { player.addSong(song, toPlaylist: pl.id) }
                         }
                     }
                 }
-                Button("Download Offline") {
-                    Task { await player.downloadSong(song) }
+                Button("Download Offline") { Task { await player.downloadSong(song) } }
+                Button("Car Mode") { showCarMode = true }
+                Button("Always-On Display") { showAOD = true }
+                Menu("Speed (\(String(format: "%.2fx", settings.playbackSpeed)))") {
+                    ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { sp in
+                        Button(String(format: "%.2fx", sp)) {
+                            settings.playbackSpeed = sp
+                            player.applyPlaybackSpeed(sp)
+                        }
+                    }
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -254,12 +269,14 @@ struct NowPlayingView: View {
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundColor(palette.textSecondary)
                 Spacer()
-                Text(settings.audioQuality == .low ? "AAC LOW" : "OPUS HQ")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(palette.textPrimary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(palette.surfaceElevated))
+                if settings.showCodecBadge {
+                    Text(settings.audioQuality == .low ? "AAC LOW" : "OPUS HQ")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(palette.textPrimary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(palette.surfaceElevated))
+                }
                 Spacer()
                 Text(formatTime(total))
                     .font(.system(size: 12, design: .monospaced))
@@ -295,12 +312,12 @@ struct NowPlayingView: View {
                 ZStack {
                     Circle()
                         .fill(palette.primaryAccent)
-                        .frame(width: 68, height: 68)
+                        .frame(width: 66, height: 66)
                     if player.isLoading {
                         ProgressView().tint(.white)
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 28, weight: .bold))
+                            .font(.system(size: 26, weight: .bold))
                             .foregroundColor(.white)
                     }
                 }
@@ -329,31 +346,26 @@ struct NowPlayingView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
     private var actionPills: some View {
-        HStack(spacing: 10) {
-            pillButton(icon: "sparkles", title: "AI Explain") {
-                player.triggerAiExplain()
-            }
-            pillButton(icon: "list.bullet", title: "Queue") {
-                showQueue = true
-            }
-            pillButton(icon: "quote.bubble", title: "Lyrics") {
-                showLyrics = true
-            }
+        HStack(spacing: 8) {
+            pillButton(icon: "sparkles", title: "AI") { player.triggerAiExplain() }
+            pillButton(icon: "list.bullet", title: "Queue") { showQueue = true }
+            pillButton(icon: "text.bubble", title: "Comments") { showComments = true }
+            pillButton(icon: "quote.bubble", title: "Lyrics") { showLyrics = true }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 18)
     }
 
     private func pillButton(icon: String, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
             }
             .foregroundColor(palette.textPrimary)
             .frame(maxWidth: .infinity)

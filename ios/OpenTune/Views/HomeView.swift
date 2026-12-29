@@ -6,9 +6,15 @@ struct HomeView: View {
     let onOpenSettings: () -> Void
 
     @ObservedObject private var player = AudioPlayerManager.shared
+    @ObservedObject private var settings = SettingsStore.shared
     @State private var sections: [HomeSection] = []
     @State private var isLoading = false
     @State private var selectedChip = "All"
+
+    @State private var showAi = false
+    @State private var showStats = false
+    @State private var showCharts = false
+    @State private var showCarMode = false
 
     private let chips = ["All", "Podcasts", "Sleep", "Sad", "Party", "Relax", "Feel good", "Commute", "Workout", "Focus", "Energize"]
 
@@ -16,12 +22,12 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 headerBar
-                chipBar
+                if settings.showHomeChips {
+                    chipBar
+                }
 
                 if isLoading && sections.isEmpty {
-                    ForEach(0..<3, id: \.self) { _ in
-                        shimmerSection
-                    }
+                    ForEach(0..<3, id: \.self) { _ in shimmerSection }
                 } else {
                     ForEach(sections) { section in
                         VStack(alignment: .leading, spacing: 12) {
@@ -53,43 +59,55 @@ struct HomeView: View {
         .refreshable {
             await loadHome()
         }
+        .sheet(isPresented: $showAi) { AiAssistantView(palette: palette) }
+        .sheet(isPresented: $showStats) { StatsView(palette: palette) }
+        .sheet(isPresented: $showCharts) { ChartsView(palette: palette) }
+        .fullScreenCover(isPresented: $showCarMode) { CarModeView(palette: palette) }
     }
 
     private var headerBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             ZStack {
                 Circle()
                     .fill(palette.primaryAccent.opacity(0.18))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                 Image(systemName: "music.note")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundColor(palette.primaryAccent)
             }
 
             VStack(alignment: .leading, spacing: 1) {
                 Text("OpenTune")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundColor(palette.textPrimary)
                 if style == .studio || style == .bitchord {
                     Text(style == .studio ? "Studio Edition" : "BitChord Mode")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .semibold))
                         .foregroundColor(palette.primaryAccent)
                 }
             }
 
             Spacer()
 
-            Button(action: onOpenSettings) {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 18))
-                    .foregroundColor(palette.textPrimary)
-                    .frame(width: 38, height: 38)
-                    .frostedCard(palette, cornerRadius: 19)
-            }
-            .buttonStyle(.plain)
+            headerIconButton("sparkles") { showAi = true }
+            headerIconButton("chart.bar.fill") { showStats = true }
+            headerIconButton("flame.fill") { showCharts = true }
+            headerIconButton("car.fill") { showCarMode = true }
+            headerIconButton("gearshape.fill", action: onOpenSettings)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
+    }
+
+    private func headerIconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 15))
+                .foregroundColor(palette.textPrimary)
+                .frame(width: 34, height: 34)
+                .frostedCard(palette, cornerRadius: 17)
+        }
+        .buttonStyle(.plain)
     }
 
     private var chipBar: some View {
@@ -106,14 +124,8 @@ struct HomeView: View {
                             .foregroundColor(active ? .white : palette.textPrimary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            .background(
-                                Capsule()
-                                    .fill(active ? palette.primaryAccent : palette.surfaceElevated)
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(palette.border, lineWidth: active ? 0 : 1)
-                            )
+                            .background(Capsule().fill(active ? palette.primaryAccent : palette.surfaceElevated))
+                            .overlay(Capsule().stroke(palette.border, lineWidth: active ? 0 : 1))
                     }
                     .buttonStyle(.plain)
                 }
@@ -127,10 +139,10 @@ struct HomeView: View {
             Task { await player.play(song: song, queue: sections.first(where: { $0.items.contains(song) })?.items) }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
-                SongArtworkView(url: song.highResThumbnailURL, cornerRadius: style == .hairline ? 8 : 16)
+                SongArtworkView(url: song.highResThumbnailURL, cornerRadius: palette.cornerRadius)
                     .frame(width: 152, height: 152)
                     .overlay(
-                        RoundedRectangle(cornerRadius: style == .hairline ? 8 : 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous)
                             .stroke(player.currentSong?.id == song.id ? palette.primaryAccent : palette.border, lineWidth: player.currentSong?.id == song.id ? 2 : 1)
                     )
 
@@ -176,7 +188,7 @@ struct HomeView: View {
 
     private func loadHome() async {
         isLoading = true
-        sections = await OpenTuneAPI.shared.fetchHomeSections()
+        sections = await OpenTuneAPI.shared.fetchHomeSections(gl: settings.contentCountry, hl: settings.contentLang)
         isLoading = false
     }
 
@@ -186,7 +198,7 @@ struct HomeView: View {
             return
         }
         isLoading = true
-        let results = (try? await OpenTuneAPI.shared.search(query: "\(chip) music hits", type: .song)) ?? []
+        let results = (try? await OpenTuneAPI.shared.search(query: "\(chip) music hits", type: .song, gl: settings.contentCountry, hl: settings.contentLang)) ?? []
         if !results.isEmpty {
             sections = [HomeSection(title: "\(chip) Mix", items: results)]
         }

@@ -12,22 +12,22 @@ final class OpenTuneAPI {
         self.session = URLSession(configuration: cfg)
     }
 
-    func search(query: String, type: SearchFilterType = .song) async throws -> [SongItem] {
+    func search(query: String, type: SearchFilterType = .song, gl: String = "IN", hl: String = "en") async throws -> [SongItem] {
         var comps = URLComponents(string: "\(baseURL)/api/search")!
         comps.queryItems = [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "type", value: type.apiParam),
-            URLQueryItem(name: "gl", value: "IN"),
-            URLQueryItem(name: "hl", value: "en")
+            URLQueryItem(name: "gl", value: gl),
+            URLQueryItem(name: "hl", value: hl)
         ]
         let (data, _) = try await session.data(from: comps.url!)
         return parseSongs(from: data)
     }
 
-    func fetchHomeSections() async -> [HomeSection] {
-        async let quickPicks = (try? search(query: "trending hindi punjabi pop hits", type: .song)) ?? []
-        async let globalHits = (try? search(query: "top global music hits 2026", type: .song)) ?? []
-        async let chillMix = (try? search(query: "lofi chill acoustic vibes", type: .song)) ?? []
+    func fetchHomeSections(gl: String = "IN", hl: String = "en") async -> [HomeSection] {
+        async let quickPicks = (try? search(query: "trending hindi punjabi pop hits", type: .song, gl: gl, hl: hl)) ?? []
+        async let globalHits = (try? search(query: "top global music hits 2026", type: .song, gl: gl, hl: hl)) ?? []
+        async let chillMix = (try? search(query: "lofi chill acoustic vibes", type: .song, gl: gl, hl: hl)) ?? []
 
         let (q, g, c) = await (quickPicks, globalHits, chillMix)
         var sections: [HomeSection] = []
@@ -37,11 +37,26 @@ final class OpenTuneAPI {
         return sections
     }
 
-    func fetchRadioQueue(videoId: String) async -> [SongItem] {
+    func fetchCharts(gl: String = "IN", hl: String = "en") async -> [HomeSection] {
+        async let topSongs = (try? search(query: "top 50 songs chart", type: .song, gl: gl, hl: hl)) ?? []
+        async let newReleases = (try? search(query: "new music releases 2026", type: .song, gl: gl, hl: hl)) ?? []
+        async let topVideos = (try? search(query: "trending music videos", type: .video, gl: gl, hl: hl)) ?? []
+
+        let (t, n, v) = await (topSongs, newReleases, topVideos)
+        var out: [HomeSection] = []
+        if !t.isEmpty { out.append(HomeSection(title: "Top Charts", items: t)) }
+        if !n.isEmpty { out.append(HomeSection(title: "New Releases", items: n)) }
+        if !v.isEmpty { out.append(HomeSection(title: "Trending Videos", items: v)) }
+        return out
+    }
+
+    func fetchRadioQueue(videoId: String, gl: String = "IN", hl: String = "en") async -> [SongItem] {
         var comps = URLComponents(string: "\(baseURL)/api/search")!
         comps.queryItems = [
             URLQueryItem(name: "action", value: "radio"),
-            URLQueryItem(name: "videoId", value: videoId)
+            URLQueryItem(name: "videoId", value: videoId),
+            URLQueryItem(name: "gl", value: gl),
+            URLQueryItem(name: "hl", value: hl)
         ]
         guard let url = comps.url,
               let (data, _) = try? await session.data(from: url) else {
@@ -72,22 +87,23 @@ final class OpenTuneAPI {
         return comps.url
     }
 
-    func fetchLyrics(for song: SongItem) async -> LyricsResult {
+    func fetchLyrics(for song: SongItem, provider: LyricsProviderOption = .auto) async -> LyricsResult {
         var comps = URLComponents(string: "\(baseURL)/api/lyrics")!
         comps.queryItems = [
             URLQueryItem(name: "title", value: song.title),
             URLQueryItem(name: "artist", value: song.artist),
             URLQueryItem(name: "videoId", value: song.id),
-            URLQueryItem(name: "duration", value: String(Int(song.duration)))
+            URLQueryItem(name: "duration", value: String(Int(song.duration))),
+            URLQueryItem(name: "provider", value: provider.apiParam)
         ]
         if let url = comps.url,
            let (data, _) = try? await session.data(from: url),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            let provider = (json["provider"] as? String) ?? "OpenTune Lyrics"
+            let prov = (json["provider"] as? String) ?? "OpenTune Lyrics"
             if let syncedStr = json["syncedLyrics"] as? String, !syncedStr.isEmpty {
                 let parsed = parseLRC(syncedStr)
                 if !parsed.isEmpty {
-                    return LyricsResult(lines: parsed, plainText: syncedStr, provider: provider, isSynced: true)
+                    return LyricsResult(lines: parsed, plainText: syncedStr, provider: prov, isSynced: true)
                 }
             }
             if let linesArr = json["lines"] as? [[String: Any]], !linesArr.isEmpty {
@@ -97,12 +113,12 @@ final class OpenTuneAPI {
                     return LyricLine(timeMs: ms, text: text)
                 }
                 if !lines.isEmpty {
-                    return LyricsResult(lines: lines, plainText: lines.map(\.text).joined(separator: "\n"), provider: provider, isSynced: true)
+                    return LyricsResult(lines: lines, plainText: lines.map(\.text).joined(separator: "\n"), provider: prov, isSynced: true)
                 }
             }
             if let plain = json["plainLyrics"] as? String ?? json["lyrics"] as? String, !plain.isEmpty {
                 let lines = plain.split(separator: "\n").map { LyricLine(timeMs: 0, text: String($0)) }
-                return LyricsResult(lines: lines, plainText: plain, provider: provider, isSynced: false)
+                return LyricsResult(lines: lines, plainText: plain, provider: prov, isSynced: false)
             }
         }
 
@@ -130,6 +146,39 @@ final class OpenTuneAPI {
         return LyricsResult(lines: [], plainText: "No lyrics found for this track.", provider: "None", isSynced: false)
     }
 
+    func fetchComments(videoId: String) async -> [CommentItem] {
+        var comps = URLComponents(string: "\(baseURL)/api/comments")!
+        comps.queryItems = [URLQueryItem(name: "videoId", value: videoId)]
+        guard let url = comps.url,
+              let (data, _) = try? await session.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = json["comments"] as? [[String: Any]] else {
+            return []
+        }
+        return list.compactMap { c in
+            guard let text = c["text"] as? String, !text.isEmpty else { return nil }
+            return CommentItem(
+                author: (c["author"] as? String) ?? "Listener",
+                text: text,
+                likes: (c["likes"] as? String) ?? "",
+                time: (c["time"] as? String) ?? ""
+            )
+        }
+    }
+
+    func importYouTubePlaylist(urlOrId: String) async -> (name: String, songs: [SongItem])? {
+        var comps = URLComponents(string: "\(baseURL)/api/playlists")!
+        comps.queryItems = [URLQueryItem(name: "url", value: urlOrId)]
+        guard let url = comps.url,
+              let (data, _) = try? await session.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let name = (json["title"] as? String) ?? "Imported Playlist"
+        let songs = parseSongs(from: data)
+        return songs.isEmpty ? nil : (name, songs)
+    }
+
     func toHinglish(_ text: String) -> String {
         let cf = NSMutableString(string: text) as CFMutableString
         CFStringTransform(cf, nil, kCFStringTransformToLatin, false)
@@ -142,6 +191,7 @@ final class OpenTuneAPI {
         let rawList = (json["results"] as? [[String: Any]])
             ?? (json["items"] as? [[String: Any]])
             ?? (json["radio"] as? [[String: Any]])
+            ?? (json["tracks"] as? [[String: Any]])
             ?? (json["songs"] as? [[String: Any]])
             ?? []
 
@@ -155,6 +205,7 @@ final class OpenTuneAPI {
             let durationText = dict["durationText"] as? String
             let thumb = (dict["thumbnail"] as? String) ?? (dict["artwork"] as? String)
             let views = dict["views"] as? String
+            let explicit = (dict["isExplicit"] as? Bool) ?? false
             return SongItem(
                 id: id,
                 title: title,
@@ -163,7 +214,8 @@ final class OpenTuneAPI {
                 duration: duration,
                 durationText: durationText,
                 thumbnailURL: thumb,
-                viewCount: views
+                viewCount: views,
+                isExplicit: explicit
             )
         }
     }

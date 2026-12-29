@@ -50,6 +50,21 @@ struct LyricsResult {
     let isSynced: Bool
 }
 
+struct CommentItem: Identifiable {
+    let id = UUID()
+    let author: String
+    let text: String
+    let likes: String
+    let time: String
+}
+
+struct AiChatMessage: Identifiable {
+    let id = UUID()
+    let isUser: Bool
+    let text: String
+    let songs: [SongItem]
+}
+
 struct UserPlaylist: Identifiable, Codable, Equatable {
     let id: String
     var name: String
@@ -110,6 +125,29 @@ enum LyricsFontStyle: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 }
 
+enum LyricsProviderOption: String, CaseIterable, Identifiable, Codable {
+    case auto = "Auto"
+    case ytmusic = "YouTube Music"
+    case betterlyrics = "BetterLyrics"
+    case lrclib = "LRCLIB"
+    case netease = "NetEase"
+    case kugou = "KuGou"
+    case lyricsovh = "Lyrics.ovh"
+
+    var id: String { rawValue }
+    var apiParam: String {
+        switch self {
+        case .auto: return "auto"
+        case .ytmusic: return "ytmusic"
+        case .betterlyrics: return "betterlyrics"
+        case .lrclib: return "lrclib"
+        case .netease: return "netease"
+        case .kugou: return "kugou"
+        case .lyricsovh: return "lyricsovh"
+        }
+    }
+}
+
 enum AudioQualityOption: String, CaseIterable, Identifiable, Codable {
     case auto = "auto"
     case high = "high"
@@ -123,4 +161,32 @@ enum AudioQualityOption: String, CaseIterable, Identifiable, Codable {
         case .low: return "Data Saver"
         }
     }
+}
+
+enum EqualizerPreset: String, CaseIterable, Identifiable, Codable {
+    case flat = "Flat"
+    case bassBoost = "Bass Boost"
+    case treble = "Treble Boost"
+    case vocal = "Vocal"
+    case rock = "Rock"
+    case pop = "Pop"
+    case electronic = "Electronic"
+
+    var id: String { rawValue }
+}
+
+enum PlayerLayoutStyle: String, CaseIterable, Identifiable, Codable {
+    case modern = "Modern"
+    case classic = "Classic"
+    case minimal = "Minimal"
+
+    var id: String { rawValue }
+}
+
+enum SliderStyleOption: String, CaseIterable, Identifiable, Codable {
+    case `default` = "Default"
+    case wavy = "Wavy"
+    case slim = "Slim"
+
+    var id: String { rawValue }
 }

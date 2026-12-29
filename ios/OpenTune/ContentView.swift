@@ -32,7 +32,16 @@ struct ContentView: View {
     @State private var showSettings = false
 
     private var palette: OpenTunePalette {
-        ThemeResolver.palette(style: settings.designStyle, mode: settings.themeMode, systemScheme: systemScheme)
+        ThemeResolver.palette(
+            style: settings.designStyle,
+            mode: settings.themeMode,
+            systemScheme: systemScheme,
+            dynamicColor: player.dynamicAccentColor,
+            useDynamicTheme: settings.dynamicTheme,
+            customSeedHex: settings.customSeedHex,
+            cornerRadius: settings.cornerRadius,
+            disableBlur: settings.disableBlur
+        )
     }
 
     var body: some View {
