@@ -8,6 +8,7 @@ struct SearchView: View {
     @State private var filter: SearchFilterType = .song
     @State private var results: [SongItem] = []
     @State private var isSearching = false
+    @State private var selectedCollection: SongItem?
     @AppStorage("recentSearches_v1") private var recentRaw: String = ""
 
     private var recentSearches: [String] {
@@ -128,7 +129,11 @@ struct SearchView: View {
                                 palette: palette,
                                 isCurrent: player.currentSong?.id == song.id
                             ) {
-                                Task { await player.play(song: song, queue: results) }
+                                if filter == .album || filter == .artist || filter == .playlist {
+                                    selectedCollection = song
+                                } else {
+                                    Task { await player.play(song: song, queue: results) }
+                                }
                             }
                         }
                     }
@@ -137,6 +142,16 @@ struct SearchView: View {
             }
         }
         .background(palette.background.ignoresSafeArea())
+        .sheet(item: $selectedCollection) { item in
+            DetailCollectionView(
+                title: item.title,
+                subtitle: item.artist,
+                artworkURL: item.highResThumbnailURL,
+                initialSongs: [],
+                searchQueryFallback: "\(item.title) \(item.artist)",
+                palette: palette
+            )
+        }
     }
 
     private func performSearch() async {

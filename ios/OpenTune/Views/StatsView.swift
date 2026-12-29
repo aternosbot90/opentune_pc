@@ -4,6 +4,7 @@ struct StatsView: View {
     let palette: OpenTunePalette
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var player = AudioPlayerManager.shared
+    @State private var showYearInMusic = false
 
     private var totalPlays: Int {
         player.playCounts.values.reduce(0, +)
@@ -79,9 +80,15 @@ struct StatsView: View {
             .navigationTitle("Stats & Insights")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("2026 Wrapped") { showYearInMusic = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .fullScreenCover(isPresented: $showYearInMusic) {
+                YearInMusicView(palette: palette)
             }
         }
     }

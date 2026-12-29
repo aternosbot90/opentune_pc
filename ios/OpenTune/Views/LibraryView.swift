@@ -8,6 +8,7 @@ struct LibraryView: View {
     @State private var selectedSegment = 0
     @State private var newPlaylistName = ""
     @State private var showNewPlaylistAlert = false
+    @State private var selectedPlaylist: UserPlaylist?
 
     private let segments = ["Liked", "Downloads", "Playlists", "History"]
 
@@ -62,9 +63,7 @@ struct LibraryView: View {
                         } else {
                             ForEach(player.playlists) { pl in
                                 Button {
-                                    if let first = pl.songs.first {
-                                        Task { await player.play(song: first, queue: pl.songs) }
-                                    }
+                                    selectedPlaylist = pl
                                 } label: {
                                     HStack(spacing: 12) {
                                         RoundedRectangle(cornerRadius: 12)
@@ -105,6 +104,16 @@ struct LibraryView: View {
                 newPlaylistName = ""
             }
             Button("Cancel", role: .cancel) { newPlaylistName = "" }
+        }
+        .sheet(item: $selectedPlaylist) { pl in
+            DetailCollectionView(
+                title: pl.name,
+                subtitle: "\(pl.songs.count) songs",
+                artworkURL: pl.songs.first?.highResThumbnailURL,
+                initialSongs: pl.songs,
+                searchQueryFallback: nil,
+                palette: palette
+            )
         }
     }
 

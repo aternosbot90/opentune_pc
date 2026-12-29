@@ -86,6 +86,11 @@ struct ContentView: View {
                             .foregroundColor(active ? palette.primaryAccent : palette.textSecondary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
+                            .background(
+                                Capsule()
+                                    .fill(active ? palette.primaryAccent.opacity(0.16) : Color.clear)
+                                    .padding(.horizontal, 4)
+                            )
                         }
                         .buttonStyle(.plain)
                     }

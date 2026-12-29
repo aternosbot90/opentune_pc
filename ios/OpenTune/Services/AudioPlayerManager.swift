@@ -32,11 +32,13 @@ final class AudioPlayerManager: ObservableObject {
     @Published var aiExplanation: String?
     @Published var showAiOverlay: Bool = false
     @Published var dynamicAccentColor: Color?
+    @Published var sleepTimerMinutesRemaining: Int = 0
 
     let player = AVPlayer()
     private var timeObserver: Any?
     private var endObserver: Any?
     private var aiDismissTask: Task<Void, Never>?
+    private var sleepTimerTask: Task<Void, Never>?
 
     private let likesKey = "opentune_liked_v1"
     private let historyKey = "opentune_history_v1"
@@ -357,6 +359,25 @@ final class AudioPlayerManager: ObservableObject {
             try? await Task.sleep(nanoseconds: 10_000_000_000)
             if !Task.isCancelled {
                 self.showAiOverlay = false
+            }
+        }
+    }
+
+    func setSleepTimer(minutes: Int) {
+        sleepTimerTask?.cancel()
+        sleepTimerMinutesRemaining = minutes
+        guard minutes > 0 else { return }
+        sleepTimerTask = Task {
+            var remaining = minutes
+            while remaining > 0 && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                if Task.isCancelled { return }
+                remaining -= 1
+                self.sleepTimerMinutesRemaining = remaining
+            }
+            if !Task.isCancelled {
+                self.pause()
+                self.sleepTimerMinutesRemaining = 0
             }
         }
     }

@@ -236,8 +236,20 @@ struct NowPlayingView: View {
                     }
                 }
                 Button("Download Offline") { Task { await player.downloadSong(song) } }
+                ShareLink(item: URL(string: "https://music.youtube.com/watch?v=\(song.id)")!) {
+                    Label("Share Song", systemImage: "square.and.arrow.up")
+                }
                 Button("Car Mode") { showCarMode = true }
                 Button("Always-On Display") { showAOD = true }
+                Menu(player.sleepTimerMinutesRemaining > 0 ? "Sleep Timer (\(player.sleepTimerMinutesRemaining)m)" : "Sleep Timer") {
+                    Button("15 minutes") { player.setSleepTimer(minutes: 15) }
+                    Button("30 minutes") { player.setSleepTimer(minutes: 30) }
+                    Button("45 minutes") { player.setSleepTimer(minutes: 45) }
+                    Button("60 minutes") { player.setSleepTimer(minutes: 60) }
+                    if player.sleepTimerMinutesRemaining > 0 {
+                        Button("Turn Off", role: .destructive) { player.setSleepTimer(minutes: 0) }
+                    }
+                }
                 Menu("Speed (\(String(format: "%.2fx", settings.playbackSpeed)))") {
                     ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { sp in
                         Button(String(format: "%.2fx", sp)) {
