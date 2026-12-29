@@ -4,7 +4,7 @@ final class OpenTuneAPI {
     static let shared = OpenTuneAPI()
     private let fallbackBaseURL = "https://opentunepc-web.vercel.app"
     private let session: URLSession
-    private var streamCache: [String: (url: URL, contentLength: Int64, expireAt: Date)] = [:]
+    private var streamCache: [String: (url: URL, contentLength: Int64, viewCount: String?, expireAt: Date)] = [:]
 
     private init() {
         let cfg = URLSessionConfiguration.default
@@ -152,16 +152,16 @@ final class OpenTuneAPI {
 
     // MARK: - Direct On-Device YouTube Audio & Video Stream Resolution
 
-    func resolveAudioStream(for song: SongItem, quality: AudioQualityOption) async -> (url: URL, contentLength: Int64)? {
+    func resolveAudioStream(for song: SongItem, quality: AudioQualityOption) async -> (url: URL, contentLength: Int64, viewCount: String?)? {
         let key = "a:\(song.id):\(quality.rawValue)"
         if let cached = streamCache[key], cached.expireAt > Date() {
-            return (cached.url, cached.contentLength)
+            return (cached.url, cached.contentLength, cached.viewCount)
         }
 
         // Try direct InnerTube player clients on-device (IOS 20.10.4 first, then VISIONOS & ANDROID_VR)
         for client in ["IOS", "VISIONOS", "ANDROID_VR"] {
             if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: quality, wantVideo: false, clientType: client) {
-                streamCache[key] = (direct.url, direct.contentLength, Date().addingTimeInterval(20 * 60))
+                streamCache[key] = (direct.url, direct.contentLength, direct.viewCount, Date().addingTimeInterval(20 * 60))
                 return direct
             }
         }
@@ -176,7 +176,7 @@ final class OpenTuneAPI {
             URLQueryItem(name: "proxy", value: "1")
         ]
         if let u = comps.url {
-            return (u, 0)
+            return (u, 0, nil)
         }
         return nil
     }
@@ -190,16 +190,40 @@ final class OpenTuneAPI {
         if let cached = streamCache[key], cached.expireAt > Date() {
             return cached.url
         }
-        for client in ["IOS", "VISIONOS", "ANDROID_VR"] {
+        for client in ["IOS", "ANDROID_VR", "ANDROID", "VISIONOS"] {
             if let direct = await resolveFromInnerTubePlayer(videoId: song.id, quality: .high, wantVideo: true, clientType: client) {
-                streamCache[key] = (direct.url, direct.contentLength, Date().addingTimeInterval(20 * 60))
+                streamCache[key] = (direct.url, direct.contentLength, direct.viewCount, Date().addingTimeInterval(20 * 60))
                 return direct.url
             }
         }
         return nil
     }
 
-    private func resolveFromInnerTubePlayer(videoId: String, quality: AudioQualityOption, wantVideo: Bool, clientType: String) async -> (url: URL, contentLength: Int64)? {
+    func fetchAnimatedCoverURL(title: String, artist: String) async -> URL? {
+        var comps = URLComponents(string: "\(fallbackBaseURL)/api/animated-cover")!
+        comps.queryItems = [
+            URLQueryItem(name: "title", value: title),
+            URLQueryItem(name: "artist", value: artist)
+        ]
+        guard let url = comps.url,
+              let (data, _) = try? await session.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let videoStr = (json["videoUrl"] as? String) ?? (json["url"] as? String),
+              !videoStr.isEmpty else {
+            return nil
+        }
+        return URL(string: videoStr)
+    }
+
+    private func formatViewCount(_ raw: String?) -> String? {
+        guard let raw, let n = Double(raw), n > 0 else { return nil }
+        if n >= 1_000_000_000 { return String(format: "%.1fB views", n / 1_000_000_000) }
+        if n >= 1_000_000 { return String(format: "%.1fM views", n / 1_000_000) }
+        if n >= 1_000 { return String(format: "%.1fK views", n / 1_000) }
+        return "\(Int(n)) views"
+    }
+
+    private func resolveFromInnerTubePlayer(videoId: String, quality: AudioQualityOption, wantVideo: Bool, clientType: String) async -> (url: URL, contentLength: Int64, viewCount: String?)? {
         guard let url = URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false") else { return nil }
 
         let clientObj: [String: Any]
@@ -229,6 +253,17 @@ final class OpenTuneAPI {
                 "gl": "US"
             ]
             userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+        case "ANDROID":
+            clientObj = [
+                "clientName": "ANDROID",
+                "clientVersion": "20.10.38",
+                "androidSdkVersion": 35,
+                "osName": "Android",
+                "osVersion": "15",
+                "hl": "en",
+                "gl": "IN"
+            ]
+            userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 15; en_US; Pixel 9; Build/AP3A.241105.008) gzip"
         default:
             clientObj = [
                 "clientName": "ANDROID_VR",
@@ -264,10 +299,11 @@ final class OpenTuneAPI {
 
         let adaptive = (streaming["adaptiveFormats"] as? [[String: Any]]) ?? []
         let muxed = (streaming["formats"] as? [[String: Any]]) ?? []
+        let viewText = formatViewCount((json["videoDetails"] as? [String: Any])?["viewCount"] as? String)
 
         if wantVideo {
             if let hls = streaming["hlsManifestUrl"] as? String, let hlsURL = URL(string: hls) {
-                return (hlsURL, 0)
+                return (hlsURL, 0, viewText)
             }
             let videos = muxed.filter {
                 guard let u = $0["url"] as? String, !u.isEmpty else { return false }
@@ -276,7 +312,17 @@ final class OpenTuneAPI {
             if let best = videos.sorted(by: { ($0["bitrate"] as? Int ?? 0) > ($1["bitrate"] as? Int ?? 0) }).first,
                let u = best["url"] as? String, let parsed = URL(string: u) {
                 let len = Int64(best["contentLength"] as? String ?? "") ?? Int64(best["contentLength"] as? Int ?? 0)
-                return (parsed, len)
+                return (parsed, len, viewText)
+            }
+            let adaptiveVids = adaptive.filter {
+                guard let u = $0["url"] as? String, !u.isEmpty else { return false }
+                let m = ($0["mimeType"] as? String ?? "")
+                return m.contains("video/mp4") && m.contains("avc1")
+            }
+            if let best = adaptiveVids.sorted(by: { ($0["bitrate"] as? Int ?? 0) > ($1["bitrate"] as? Int ?? 0) }).first,
+               let u = best["url"] as? String, let parsed = URL(string: u) {
+                let len = Int64(best["contentLength"] as? String ?? "") ?? Int64(best["contentLength"] as? Int ?? 0)
+                return (parsed, len, viewText)
             }
             return nil
         }
@@ -299,7 +345,7 @@ final class OpenTuneAPI {
 
         if let best = sorted.first, let bestUrlStr = best["url"] as? String, let parsed = URL(string: bestUrlStr) {
             let len = Int64(best["contentLength"] as? String ?? "") ?? Int64(best["contentLength"] as? Int ?? 0)
-            return (parsed, len)
+            return (parsed, len, viewText)
         }
         return nil
     }

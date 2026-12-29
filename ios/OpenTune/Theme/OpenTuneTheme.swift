@@ -12,6 +12,7 @@ struct OpenTunePalette {
     let glassAlpha: Double
     let cornerRadius: CGFloat
     let isDark: Bool
+    let isLiquidGlass: Bool
 }
 
 extension Color {
@@ -112,7 +113,8 @@ enum ThemeResolver {
                 border: Color.black.opacity(style == .hairline ? 0.14 : 0.08),
                 glassAlpha: disableBlur ? 1.0 : 0.85,
                 cornerRadius: radius,
-                isDark: false
+                isDark: false,
+                isLiquidGlass: style == .liquidGlass
             )
         }
 
@@ -125,9 +127,10 @@ enum ThemeResolver {
             textPrimary: Color.white,
             textSecondary: Color.white.opacity(0.65),
             border: Color.white.opacity(style == .hairline ? 0.16 : 0.09),
-            glassAlpha: disableBlur ? 0.96 : (style == .liquidGlass ? 0.72 : 0.82),
+            glassAlpha: disableBlur ? 0.96 : (style == .liquidGlass ? 0.38 : 0.82),
             cornerRadius: radius,
-            isDark: true
+            isDark: true,
+            isLiquidGlass: style == .liquidGlass
         )
     }
 }
@@ -139,24 +142,47 @@ struct FrostedCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let r = cornerRadius ?? palette.cornerRadius
         content
-            .background(
-                RoundedRectangle(cornerRadius: r, style: .continuous)
-                    .fill(palette.surface.opacity(palette.glassAlpha))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: r, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [
-                                        palette.isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.08),
-                                        palette.isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.03)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 1
-                            )
-                    )
-            )
+            .background {
+                if palette.isLiquidGlass {
+                    RoundedRectangle(cornerRadius: r, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: r, style: .continuous)
+                                .fill(palette.surface.opacity(0.28))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: r, style: .continuous)
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(palette.isDark ? 0.42 : 0.65),
+                                            Color.white.opacity(0.08)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1.1
+                                )
+                        )
+                } else {
+                    RoundedRectangle(cornerRadius: r, style: .continuous)
+                        .fill(palette.surface.opacity(palette.glassAlpha))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: r, style: .continuous)
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [
+                                            palette.isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.08),
+                                            palette.isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.03)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    lineWidth: 1
+                                )
+                        )
+                }
+            }
     }
 }
 

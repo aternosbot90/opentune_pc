@@ -181,12 +181,19 @@ struct NowPlayingView: View {
         let sec = Int(settings.seekSeconds)
         let artSize = min(285, UIScreen.main.bounds.width - 72, UIScreen.main.bounds.height * 0.34)
         return ZStack {
-            SongArtworkView(url: song.highResThumbnailURL, cornerRadius: palette.cornerRadius)
-                .aspectRatio(1, contentMode: .fit)
-                .frame(width: artSize, height: artSize)
-                .scaleEffect(settings.coverAnim && player.isPlaying ? 1.0 : 0.94)
-                .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
-                .shadow(color: Color.black.opacity(0.45), radius: 22, y: 10)
+            if settings.coverAnim, let animURL = player.animatedCoverURL {
+                LoopingCoverVideoView(url: animURL)
+                    .frame(width: artSize, height: artSize)
+                    .clipShape(RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.45), radius: 22, y: 10)
+            } else {
+                SongArtworkView(url: song.highResThumbnailURL, cornerRadius: palette.cornerRadius)
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(width: artSize, height: artSize)
+                    .scaleEffect(settings.coverAnim && player.isPlaying ? 1.0 : 0.94)
+                    .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
+                    .shadow(color: Color.black.opacity(0.45), radius: 22, y: 10)
+            }
 
             HStack(spacing: 0) {
                 Color.clear
@@ -289,43 +296,24 @@ struct NowPlayingView: View {
         let displayed = isDraggingSlider ? dragValue : player.currentTime
 
         return VStack(spacing: 6) {
-            if settings.sliderStyle == .wavy {
-                WavySeekBar(
-                    value: Binding(
-                        get: { displayed },
-                        set: { newVal in
-                            isDraggingSlider = true
-                            dragValue = newVal
-                        }
-                    ),
-                    total: total,
-                    isPlaying: player.isPlaying,
-                    accentColor: palette.primaryAccent,
-                    trackColor: palette.border
-                ) {
-                    player.seek(to: dragValue)
-                    isDraggingSlider = false
-                }
-                .frame(height: 28)
-            } else {
-                Slider(
-                    value: Binding(
-                        get: { displayed },
-                        set: { newVal in
-                            isDraggingSlider = true
-                            dragValue = newVal
-                        }
-                    ),
-                    in: 0...total,
-                    onEditingChanged: { editing in
-                        if !editing {
-                            player.seek(to: dragValue)
-                            isDraggingSlider = false
-                        }
+            WavySeekBar(
+                value: Binding(
+                    get: { displayed },
+                    set: { newVal in
+                        isDraggingSlider = true
+                        dragValue = newVal
                     }
-                )
-                .tint(palette.primaryAccent)
+                ),
+                total: total,
+                isPlaying: player.isPlaying,
+                isWavy: settings.sliderStyle == .wavy,
+                accentColor: palette.primaryAccent,
+                trackColor: palette.border
+            ) {
+                player.seek(to: dragValue)
+                isDraggingSlider = false
             }
+            .frame(height: 28)
 
             HStack {
                 Text(formatTime(displayed))
@@ -333,12 +321,17 @@ struct NowPlayingView: View {
                     .foregroundColor(palette.textSecondary)
                 Spacer()
                 if settings.showCodecBadge {
-                    Text(settings.audioQuality == .low ? "AAC LOW" : "OPUS HQ")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(palette.textPrimary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(palette.surfaceElevated))
+                    HStack(spacing: 6) {
+                        Text(settings.audioQuality == .low ? "AAC LOW" : "OPUS HQ")
+                        if let views = player.currentViewCountText, !views.isEmpty {
+                            Text("• \(views)")
+                        }
+                    }
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(palette.textPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(palette.surfaceElevated))
                 }
                 Spacer()
                 Text(formatTime(total))
@@ -493,6 +486,7 @@ struct WavySeekBar: View {
     @Binding var value: Double
     let total: Double
     let isPlaying: Bool
+    let isWavy: Bool
     let accentColor: Color
     let trackColor: Color
     let onCommit: () -> Void
@@ -503,8 +497,8 @@ struct WavySeekBar: View {
             let progress = CGFloat(min(1, max(0, value / max(total, 1))))
             let activeX = width * progress
 
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { timeline in
-                let phase = isPlaying ? timeline.date.timeIntervalSinceReferenceDate * 4.2 : 0
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying || !isWavy)) { timeline in
+                let phase = (isPlaying && isWavy) ? timeline.date.timeIntervalSinceReferenceDate * 4.2 : 0
                 Canvas { ctx, size in
                     let midY = size.height / 2
                     var bgPath = Path()
@@ -513,14 +507,18 @@ struct WavySeekBar: View {
                     ctx.stroke(bgPath, with: .color(trackColor), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
 
                     var wavePath = Path()
-                    let step: CGFloat = 2
-                    var x: CGFloat = 0
-                    while x <= activeX {
-                        let amp: CGFloat = isPlaying ? 3.2 : 1.0
-                        let y = midY + sin((x * 0.14) - CGFloat(phase)) * amp
-                        if x == 0 { wavePath.move(to: CGPoint(x: x, y: y)) }
-                        else { wavePath.addLine(to: CGPoint(x: x, y: y)) }
-                        x += step
+                    if isWavy {
+                        var x: CGFloat = 0
+                        while x <= activeX {
+                            let amp: CGFloat = isPlaying ? 3.2 : 1.0
+                            let y = midY + sin((x * 0.14) - CGFloat(phase)) * amp
+                            if x == 0 { wavePath.move(to: CGPoint(x: x, y: y)) }
+                            else { wavePath.addLine(to: CGPoint(x: x, y: y)) }
+                            x += 2
+                        }
+                    } else {
+                        wavePath.move(to: CGPoint(x: 0, y: midY))
+                        wavePath.addLine(to: CGPoint(x: activeX, y: midY))
                     }
                     ctx.stroke(wavePath, with: .color(accentColor), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
 
@@ -536,10 +534,43 @@ struct WavySeekBar: View {
                         let pct = min(1, max(0, drag.location.x / width))
                         value = Double(pct) * total
                     }
-                    .onEnded { _ in
+                    .onEnded { drag in
+                        let pct = min(1, max(0, drag.location.x / width))
+                        value = Double(pct) * total
                         onCommit()
                     }
             )
+        }
+    }
+}
+
+struct LoopingCoverVideoView: View {
+    let url: URL
+    @State private var looper: AVPlayerLooper?
+    @State private var queuePlayer: AVQueuePlayer?
+
+    var body: some View {
+        Group {
+            if let queuePlayer {
+                VideoPlayer(player: queuePlayer)
+                    .disabled(true)
+            } else {
+                Color.black.opacity(0.2)
+            }
+        }
+        .onAppear {
+            let item = AVPlayerItem(url: url)
+            let qp = AVQueuePlayer(playerItem: item)
+            qp.isMuted = true
+            let lp = AVPlayerLooper(player: qp, templateItem: item)
+            self.queuePlayer = qp
+            self.looper = lp
+            qp.play()
+        }
+        .onDisappear {
+            queuePlayer?.pause()
+            queuePlayer = nil
+            looper = nil
         }
     }
 }

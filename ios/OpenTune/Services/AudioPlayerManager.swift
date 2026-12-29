@@ -170,6 +170,8 @@ final class AudioPlayerManager: ObservableObject {
     @Published var dynamicAccentColor: Color?
     @Published var sleepTimerMinutesRemaining: Int = 0
     @Published var playbackError: String?
+    @Published var currentViewCountText: String?
+    @Published var animatedCoverURL: URL?
 
     let player = AVPlayer()
     private var timeObserver: Any?
@@ -305,6 +307,8 @@ final class AudioPlayerManager: ObservableObject {
 
         let localURL = downloadedFileURL(for: song.id)
         playbackError = nil
+        currentViewCountText = song.viewCount
+        animatedCoverURL = nil
         if !isVideoMode && FileManager.default.fileExists(atPath: localURL.path) {
             playAsset(url: localURL, contentLength: 0, isLocalOrHLS: true, speed: settings.playbackSpeed, song: song)
         } else if isVideoMode {
@@ -315,11 +319,23 @@ final class AudioPlayerManager: ObservableObject {
                 playbackError = "Video stream unavailable"
             }
         } else if let stream = await OpenTuneAPI.shared.resolveAudioStream(for: song, quality: audioQuality) {
+            if let vc = stream.viewCount, !vc.isEmpty {
+                currentViewCountText = vc
+            }
             playAsset(url: stream.url, contentLength: stream.contentLength, isLocalOrHLS: false, speed: settings.playbackSpeed, song: song)
         } else {
             playbackError = "Could not resolve audio stream"
         }
         isLoading = false
+
+        if settings.coverAnim {
+            Task {
+                if let animURL = await OpenTuneAPI.shared.fetchAnimatedCoverURL(title: song.title, artist: song.artist),
+                   self.currentSong?.id == song.id {
+                    self.animatedCoverURL = animURL
+                }
+            }
+        }
 
         isLoadingLyrics = true
         lyrics = await OpenTuneAPI.shared.fetchLyrics(for: song, provider: settings.lyricsProvider)
