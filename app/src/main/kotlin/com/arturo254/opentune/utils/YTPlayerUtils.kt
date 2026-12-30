@@ -212,7 +212,7 @@ object YTPlayerUtils {
                 lastError = err
                 // Only keep trying alternate clients for reload/source/remote/format errors
                 val msg = err?.message.orEmpty()
-                if (err is LoginRequiredForPlaybackException && clientAttempt == clientAttempts.last()) {
+                if (err is LoginRequiredForPlaybackException && clientAttempt == clientAttempts.last() && YouTube.cookie == null) {
                     throw err
                 }
                 if (!msg.contains("reloaded", ignoreCase = true) &&
@@ -223,6 +223,23 @@ object YTPlayerUtils {
                 ) {
                     // Continue anyway for transient client failures
                 }
+            }
+        }
+        if (YouTube.cookie != null) {
+            for (noAuthClient in listOf(PlayerStreamClient.ANDROID_VR, PlayerStreamClient.IOS)) {
+                val noAuthResult = runCatching {
+                    playerResponseForPlaybackOnce(
+                        videoId = videoId,
+                        playlistId = playlistId,
+                        audioQuality = attempts.first(),
+                        connectivityManager = connectivityManager,
+                        preferredStreamClient = noAuthClient,
+                        networkMetered = networkMetered,
+                        avoidCodecs = avoidCodecs,
+                        forceNoAuth = true,
+                    )
+                }
+                if (noAuthResult.isSuccess) return@runCatching noAuthResult.getOrThrow()
             }
         }
         throw lastError ?: IllegalStateException("Failed to resolve stream")
@@ -236,13 +253,14 @@ object YTPlayerUtils {
         preferredStreamClient: PlayerStreamClient,
         networkMetered: Boolean?,
         avoidCodecs: Set<String>,
+        forceNoAuth: Boolean = false,
     ): PlaybackData {
         Timber.tag(logTag).i("Fetching player response for videoId: $videoId, playlistId: $playlistId")
         val preferredNeedsSig = preferredStreamClient != PlayerStreamClient.ANDROID_VR && preferredStreamClient != PlayerStreamClient.IOS
         val signatureTimestamp = if (preferredNeedsSig) getSignatureTimestampOrNull(videoId) else null
         Timber.tag(logTag).v("Signature timestamp: $signatureTimestamp")
 
-        val isLoggedIn = YouTube.cookie != null
+        val isLoggedIn = !forceNoAuth && YouTube.cookie != null
         val sessionId = if (isLoggedIn) YouTube.dataSyncId else YouTube.visitorData
         Timber.tag(logTag).v("Session authentication status: ${if (isLoggedIn) "Logged in" else "Not logged in"} (sessionId=${sessionId.orEmpty()})")
 
@@ -270,16 +288,33 @@ object YTPlayerUtils {
             preferredYouTubeClient.takeIf { preferredStreamClient == PlayerStreamClient.ANDROID_VR } ?: MAIN_CLIENT
 
         Timber.tag(logTag).i("Fetching metadata & primary streams in parallel: ${metadataClient.clientName} + IOS")
+        val noAuthState = com.arturo254.opentune.innertube.PlaybackAuthState()
         val (primaryResp, iosResp) = kotlinx.coroutines.coroutineScope {
-            val d1 = this.async { YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp).getOrNull() }
+            val d1 = this.async {
+                if (forceNoAuth) {
+                    YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
+                } else {
+                    YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp).getOrNull()
+                }
+            }
             val d2 = this.async {
-                if (metadataClient != IOS) YouTube.player(videoId, playlistId, IOS, null).getOrNull() else null
+                if (metadataClient != IOS) {
+                    if (forceNoAuth) {
+                        YouTube.player(videoId, playlistId, IOS, null, setLogin = false, authState = noAuthState).getOrNull()
+                    } else {
+                        YouTube.player(videoId, playlistId, IOS, null).getOrNull()
+                    }
+                } else null
             }
             d1.await() to d2.await()
         }
         val metadataPlayerResponse = primaryResp
             ?: iosResp
-            ?: YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp).getOrNull()
+            ?: if (forceNoAuth) {
+                YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
+            } else {
+                YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp).getOrNull()
+            }
         val audioConfig = metadataPlayerResponse?.playerConfig?.audioConfig
         val videoDetails = metadataPlayerResponse?.videoDetails
         val playbackTracking = metadataPlayerResponse?.playbackTracking
@@ -322,7 +357,11 @@ object YTPlayerUtils {
                     client == IOS && iosResp != null -> iosResp
                     else -> {
                         Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
-                        YouTube.player(videoId, playlistId, client, signatureTimestamp).getOrNull()
+                        if (forceNoAuth) {
+                            YouTube.player(videoId, playlistId, client, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
+                        } else {
+                            YouTube.player(videoId, playlistId, client, signatureTimestamp).getOrNull()
+                        }
                     }
                 }
 
