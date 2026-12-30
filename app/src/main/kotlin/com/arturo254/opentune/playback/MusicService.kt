@@ -4429,13 +4429,15 @@ class MusicService :
             // Intentar obtener playback data de YouTube (fuente primaria)
             try {
                 val playbackData = runBlocking(Dispatchers.IO) {
-                    YTPlayerUtils.playerResponseForPlayback(
-                        mediaId,
-                        audioQuality = audioQuality,
-                        connectivityManager = connectivityManager,
-                        preferredStreamClient = preferredStreamClient,
-                        avoidCodecs = avoidStreamCodecs,
-                    )
+                    kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                        YTPlayerUtils.playerResponseForPlayback(
+                            mediaId,
+                            audioQuality = audioQuality,
+                            connectivityManager = connectivityManager,
+                            preferredStreamClient = preferredStreamClient,
+                            avoidCodecs = avoidStreamCodecs,
+                        )
+                    } ?: Result.failure(java.net.SocketTimeoutException("Stream resolution timed out"))
                 }.getOrElse { throwable ->
                     when (throwable) {
                         is YTPlayerUtils.LoginRequiredForPlaybackException -> {

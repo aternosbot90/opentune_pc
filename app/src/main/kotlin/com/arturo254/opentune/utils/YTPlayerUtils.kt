@@ -66,6 +66,9 @@ object YTPlayerUtils {
         }
         val client = OkHttpClient.Builder()
             .proxy(current)
+            .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
             .build()
         streamClientPair = current to client
         return client
@@ -84,23 +87,23 @@ object YTPlayerUtils {
      * Clients used for fallback streams in case the streams of the main client do not work.
      */
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
+        ANDROID_VR_NO_AUTH,
         IOS,
-        MOBILE,
+        ANDROID_VR_1_61_48,
+        VISIONOS,
         ANDROID_MUSIC,
         IOS_MUSIC,
-        ANDROID_VR_NO_AUTH,
-        ANDROID_VR_1_61_48,
         ANDROID_VR_1_43_32,
+        TVHTML5,
+        TVHTML5_SIMPLY_EMBEDDED_PLAYER,
+        WEB_REMIX,
+        WEB,
+        MOBILE,
         ANDROID_CREATOR,
         ANDROID_TESTSUITE,
         ANDROID_UNPLUGGED,
         IPADOS,
-        VISIONOS,
-        TVHTML5,
-        TVHTML5_SIMPLY_EMBEDDED_PLAYER,
-        WEB,
-        WEB_CREATOR,
-        WEB_REMIX
+        WEB_CREATOR
     )
     private data class CachedStreamUrl(
         val url: String,
@@ -192,7 +195,10 @@ object YTPlayerUtils {
         ).distinct()
 
         var lastError: Throwable? = null
-        for (clientAttempt in clientAttempts) {
+        val triedClients = mutableSetOf<String>()
+        var triedImmediateNoAuth = false
+
+        for ((clientIdx, clientAttempt) in clientAttempts.withIndex()) {
             val useAvoidCodecs = if (clientAttempt == preferredStreamClient) avoidCodecs else emptySet()
             for (attempt in attempts) {
                 val attemptResult =
@@ -205,41 +211,38 @@ object YTPlayerUtils {
                             preferredStreamClient = clientAttempt,
                             networkMetered = networkMetered,
                             avoidCodecs = useAvoidCodecs,
+                            triedClients = triedClients,
                         )
                     }
                 if (attemptResult.isSuccess) return@runCatching attemptResult.getOrThrow()
                 val err = attemptResult.exceptionOrNull()
                 lastError = err
-                // Only keep trying alternate clients for reload/source/remote/format errors
-                val msg = err?.message.orEmpty()
+
+                // If logged-in playback failed on the first attempt, immediately try cookie-free
+                // playback before spending time on secondary auth-bound clients.
+                if (!triedImmediateNoAuth && YouTube.cookie != null) {
+                    triedImmediateNoAuth = true
+                    for (noAuthClient in listOf(PlayerStreamClient.ANDROID_VR, PlayerStreamClient.IOS)) {
+                        val noAuthResult = runCatching {
+                            playerResponseForPlaybackOnce(
+                                videoId = videoId,
+                                playlistId = playlistId,
+                                audioQuality = attempts.first(),
+                                connectivityManager = connectivityManager,
+                                preferredStreamClient = noAuthClient,
+                                networkMetered = networkMetered,
+                                avoidCodecs = avoidCodecs,
+                                forceNoAuth = true,
+                                triedClients = triedClients,
+                            )
+                        }
+                        if (noAuthResult.isSuccess) return@runCatching noAuthResult.getOrThrow()
+                    }
+                }
+
                 if (err is LoginRequiredForPlaybackException && clientAttempt == clientAttempts.last() && YouTube.cookie == null) {
                     throw err
                 }
-                if (!msg.contains("reloaded", ignoreCase = true) &&
-                    !msg.contains("bot", ignoreCase = true) &&
-                    !msg.contains("Bad stream", ignoreCase = true) &&
-                    !msg.contains("Could not find", ignoreCase = true) &&
-                    err !is PlaybackException
-                ) {
-                    // Continue anyway for transient client failures
-                }
-            }
-        }
-        if (YouTube.cookie != null) {
-            for (noAuthClient in listOf(PlayerStreamClient.ANDROID_VR, PlayerStreamClient.IOS)) {
-                val noAuthResult = runCatching {
-                    playerResponseForPlaybackOnce(
-                        videoId = videoId,
-                        playlistId = playlistId,
-                        audioQuality = attempts.first(),
-                        connectivityManager = connectivityManager,
-                        preferredStreamClient = noAuthClient,
-                        networkMetered = networkMetered,
-                        avoidCodecs = avoidCodecs,
-                        forceNoAuth = true,
-                    )
-                }
-                if (noAuthResult.isSuccess) return@runCatching noAuthResult.getOrThrow()
             }
         }
         throw lastError ?: IllegalStateException("Failed to resolve stream")
@@ -254,6 +257,7 @@ object YTPlayerUtils {
         networkMetered: Boolean?,
         avoidCodecs: Set<String>,
         forceNoAuth: Boolean = false,
+        triedClients: MutableSet<String> = mutableSetOf(),
     ): PlaybackData {
         Timber.tag(logTag).i("Fetching player response for videoId: $videoId, playlistId: $playlistId")
         val preferredNeedsSig = preferredStreamClient != PlayerStreamClient.ANDROID_VR && preferredStreamClient != PlayerStreamClient.IOS
@@ -288,8 +292,8 @@ object YTPlayerUtils {
             preferredYouTubeClient.takeIf { preferredStreamClient == PlayerStreamClient.ANDROID_VR } ?: MAIN_CLIENT
 
         Timber.tag(logTag).i("Fetching metadata & primary streams in parallel: ${metadataClient.clientName} + IOS")
-        val noAuthState = com.arturo254.opentune.innertube.PlaybackAuthState()
-        val (primaryResp, iosResp) = kotlinx.coroutines.coroutineScope {
+        val noAuthState = com.arturo254.opentune.innertube.PlaybackAuthState.EMPTY
+        val (primaryResp, iosResp, noAuthVrResp) = kotlinx.coroutines.coroutineScope {
             val d1 = this.async {
                 if (forceNoAuth) {
                     YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
@@ -306,10 +310,16 @@ object YTPlayerUtils {
                     }
                 } else null
             }
-            d1.await() to d2.await()
+            val d3 = this.async {
+                if (!forceNoAuth && YouTube.cookie != null) {
+                    YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, null, setLogin = false, authState = noAuthState).getOrNull()
+                } else null
+            }
+            Triple(d1.await(), d2.await(), d3.await())
         }
         val metadataPlayerResponse = primaryResp
             ?: iosResp
+            ?: noAuthVrResp
             ?: if (forceNoAuth) {
                 YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
             } else {
@@ -337,6 +347,9 @@ object YTPlayerUtils {
         var gateFailure: PlaybackGateFailure? = null
 
         for ((index, client) in streamClients.withIndex()) {
+            val clientTryKey = "${client.clientName}:${client.clientVersion}:$forceNoAuth:${audioQuality.name}"
+            if (!triedClients.add(clientTryKey)) continue
+
             format = null
             streamUrl = null
             streamExpiresInSeconds = null
@@ -355,6 +368,7 @@ object YTPlayerUtils {
                 when {
                     client == metadataClient && primaryResp != null -> primaryResp
                     client == IOS && iosResp != null -> iosResp
+                    client == ANDROID_VR_NO_AUTH && noAuthVrResp != null -> noAuthVrResp
                     else -> {
                         Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
                         if (forceNoAuth) {
