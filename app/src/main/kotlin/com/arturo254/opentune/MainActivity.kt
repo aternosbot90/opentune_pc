@@ -313,6 +313,7 @@ class MainActivity : ComponentActivity() {
     private var pendingIntent: Intent? = null
     private var pendingDeepLinkSong: PendingDeepLinkSong? = null
     private var pendingTogetherJoinLink: String? = null
+    private val sharedPlaylistUriState = mutableStateOf<Uri?>(null)
     private var latestVersionName by mutableStateOf(BuildConfig.VERSION_NAME)
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
@@ -558,6 +559,19 @@ class MainActivity : ComponentActivity() {
             val menuState = remember { MenuState() }
             val uriHandler = LocalUriHandler.current
             val releaseNotesState = remember { mutableStateOf<String?>(null) }
+            val sharedPlaylistUri by remember { sharedPlaylistUriState }
+            if (sharedPlaylistUri != null) {
+                com.arturo254.opentune.ui.component.ImportSharedPlaylistDialog(
+                    uri = sharedPlaylistUri!!,
+                    onDismiss = { sharedPlaylistUriState.value = null },
+                    onImported = { newPlaylistId ->
+                        sharedPlaylistUriState.value = null
+                        if (::navController.isInitialized) {
+                            navController.navigate("local_playlist/$newPlaylistId")
+                        }
+                    }
+                )
+            }
             var latestUpdateInfo by remember { mutableStateOf<com.arturo254.opentune.utils.UpdateInfo?>(null) }
             val updateScope = rememberCoroutineScope()
             var isDownloadingUpdate by remember { mutableStateOf(false) }
@@ -2136,6 +2150,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val uri = intent.data
+            ?: com.arturo254.opentune.utils.PlaylistShareUtils.extractUriFromNfcIntent(intent)
             ?: (intent.extras?.get(Intent.EXTRA_STREAM) as? Uri)
             ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri()
             ?: return
@@ -2148,6 +2163,10 @@ class MainActivity : ComponentActivity() {
         }
 
         val authority = uri.authority?.lowercase()
+        if (uri.scheme.equals("OpenTune", ignoreCase = true) && authority == "share-playlist") {
+            sharedPlaylistUriState.value = uri
+            return
+        }
         if (uri.scheme.equals("OpenTune", ignoreCase = true) && authority == "together") {
             pendingTogetherJoinLink = uri.toString()
             startMusicServiceSafely()

@@ -72,6 +72,7 @@ import com.arturo254.opentune.ui.component.MenuSurfaceSection
 import com.arturo254.opentune.ui.component.NewAction
 import com.arturo254.opentune.ui.component.NewActionGrid
 import com.arturo254.opentune.ui.component.PlaylistListItem
+import com.arturo254.opentune.ui.component.SharePlaylistNfcDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -110,6 +111,18 @@ fun PlaylistMenu(
 
     var downloadState by remember {
         mutableIntStateOf(Download.STATE_STOPPED)
+    }
+
+    var showShareNfcDialog by remember {
+        mutableStateOf(false)
+    }
+
+    if (showShareNfcDialog) {
+        SharePlaylistNfcDialog(
+            playlist = dbPlaylist ?: playlist,
+            songs = songs,
+            onDismiss = { showShareNfcDialog = false },
+        )
     }
 
     val editable: Boolean = playlist.playlist.isEditable == true
@@ -372,14 +385,7 @@ fun PlaylistMenu(
                 },
                 text = shareText,
                 onClick = {
-                    onDismiss()
-                    val intent =
-                        Intent().apply {
-                            action = Intent.ACTION_SEND
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/playlist?list=${dbPlaylist?.playlist?.browseId}")
-                        }
-                    context.startActivity(Intent.createChooser(intent, null))
+                    showShareNfcDialog = true
                 },
             ),
         )
