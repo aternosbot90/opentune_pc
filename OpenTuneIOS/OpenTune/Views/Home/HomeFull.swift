@@ -1554,7 +1554,9 @@ struct MoodAndGenresFullButton: View {
                 topLeadingRadius: 10, bottomLeadingRadius: 10,
                 bottomTrailingRadius: 32, topTrailingRadius: 32)
         case .single:
-            return UnevenRoundedRectangle(cornerRadius: 32)
+            return UnevenRoundedRectangle(
+                topLeadingRadius: 32, bottomLeadingRadius: 32,
+                bottomTrailingRadius: 32, topTrailingRadius: 32)
         }
     }
 
