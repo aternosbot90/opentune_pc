@@ -1,0 +1,38 @@
+name: Build IPA (unsigned)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'OpenTuneIOS/**'
+      - '.github/workflows/build-ipa.yml'
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: OpenTuneIOS
+        run: xcodegen generate
+      - name: Build (unsigned)
+        working-directory: OpenTuneIOS
+        run: |
+          xcodebuild -project OpenTune.xcodeproj -scheme OpenTune \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package IPA
+        working-directory: OpenTuneIOS
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/OpenTune.app Payload/
+          zip -qry OpenTune-unsigned.ipa Payload
+          ls -lh OpenTune-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenTune-unsigned-ipa
+          path: OpenTuneIOS/OpenTune-unsigned.ipa

@@ -1,0 +1,109 @@
+import SwiftUI
+import SwiftData
+
+// Mirrors ui/screens/OnlineSearchScreen.kt + OnlineSearchResult.kt + LocalSearchScreen.kt.
+
+struct SearchView: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \SearchHistoryEntity.timestamp, order: .reverse)
+    private var history: [SearchHistoryEntity]
+    @State private var query = ""
+    @State private var suggestions: [String] = []
+    @State private var sections: [HomeSection] = []
+    @State private var filter: SearchFilter = .all
+    @State private var searching = false
+    @State private var error: String?
+    @State private var suggestionTask: Task<Void, Never>?
+
+    var body: some View {
+        List {
+            if query.isEmpty {
+                if !history.isEmpty {
+                    Section("Recent searches") {
+                        ForEach(history.prefix(15)) { entry in
+                            Button {
+                                query = entry.query
+                                Task { await search() }
+                            } label: {
+                                Label(entry.query, systemImage: "clock.arrow.circlepath")
+                            }
+                        }
+                        .onDelete { offsets in
+                            for i in offsets { context.delete(Array(history.prefix(15))[i]) }
+                            try? context.save()
+                        }
+                    }
+                }
+                Section {
+                    NavigationLink { ExploreView() } label: { Label("Explore", systemImage: "safari") }
+                    NavigationLink { ChartsView() } label: { Label("Charts", systemImage: "chart.bar") }
+                    NavigationLink { NewReleasesView() } label: { Label("New releases", systemImage: "sparkles") }
+                    NavigationLink { MoodAndGenresView() } label: { Label("Moods & genres", systemImage: "theatermasks") }
+                }
+            } else if !suggestions.isEmpty && sections.isEmpty {
+                ForEach(suggestions, id: \.self) { suggestion in
+                    Button {
+                        query = suggestion
+                        Task { await search() }
+                    } label: {
+                        Label(suggestion, systemImage: "magnifyingglass")
+                    }
+                }
+            }
+            if searching {
+                HStack { Spacer(); ProgressView(); Spacer() }
+            }
+            if let error {
+                EmptyPlaceholder(icon: "wifi.slash", title: "Search failed", message: error)
+            }
+            ForEach(sections) { section in
+                Section(section.title) {
+                    ForEach(section.items) { ItemDestination(item: $0) }
+                }
+            }
+        }
+        .navigationTitle("Search")
+        .searchable(text: $query, prompt: "Songs, albums, artists…")
+        .onSubmit(of: .search) { Task { await search() } }
+        .onChange(of: query) { _, newValue in
+            suggestionTask?.cancel()
+            if newValue.isEmpty { suggestions = []; sections = []; return }
+            suggestionTask = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                suggestions = (try? await InnerTube.shared.searchSuggestions(query: newValue)) ?? []
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ForEach(SearchFilter.allCases) { f in
+                        Button {
+                            filter = f
+                            if !query.isEmpty { Task { await search() } }
+                        } label: {
+                            Label(f.rawValue, systemImage: filter == f ? "checkmark" : "")
+                        }
+                    }
+                } label: {
+                    Label(filter.rawValue, systemImage: "line.3.horizontal.decrease.circle")
+                }
+            }
+        }
+    }
+
+    private func search() async {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return }
+        searching = true; error = nil; suggestions = []
+        if !Prefs.bool(PrefKey.pauseSearchHistory) {
+            let existing = history.first { $0.query == q }
+            if let existing { existing.timestamp = .now }
+            else { context.insert(SearchHistoryEntity(query: q)) }
+            try? context.save()
+        }
+        do { sections = try await InnerTube.shared.search(query: q, filter: filter) }
+        catch { self.error = error.localizedDescription }
+        searching = false
+    }
+}
