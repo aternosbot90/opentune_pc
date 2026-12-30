@@ -648,9 +648,9 @@ private fun UpdateDetailsBottomSheet(
                 }
             } else {
                 Column {
-                    if (!info.releaseNotes.isNullOrBlank()) {
+                    if (!info.releaseNotes.isNullOrBlank() && !info.releaseNotes.equals("null", ignoreCase = true)) {
                         Text(
-                            text = "Novedades",
+                            text = "What's New",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -682,7 +682,7 @@ private fun UpdateDetailsBottomSheet(
                     ) {
                         Icon(painterResource(R.drawable.download), null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Actualizar ahora", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.action_download), fontWeight = FontWeight.Bold)
                     }
                 }
             }

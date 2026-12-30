@@ -604,7 +604,7 @@ class MainActivity : ComponentActivity() {
                     .verticalScroll(rememberScrollState())
                 ) {
                     val notes = releaseNotesState.value
-                    if (!notes.isNullOrBlank()) {
+                    if (!notes.isNullOrBlank() && !notes.equals("null", ignoreCase = true)) {
                         Markdown(
                             content = notes,
                             modifier = Modifier
@@ -665,7 +665,7 @@ class MainActivity : ComponentActivity() {
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(text = stringResource(R.string.update_text))
+                        Text(text = stringResource(R.string.action_download))
                     }
                 }
             }

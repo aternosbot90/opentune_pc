@@ -451,6 +451,7 @@ fun Lyrics(
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
     val romanizeKoreanLyrics by rememberPreference(LyricsRomanizeKoreanKey, true)
+    var showInlineTranslation by rememberSaveable { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -2142,11 +2143,58 @@ fun Lyrics(
                                             }
                                         }
                                     }
+
+                                    if (showInlineTranslation) {
+                                        val translatedText by item.translatedTextFlow.collectAsState()
+                                        translatedText?.let { translated ->
+                                            Text(
+                                                text = translated,
+                                                fontSize = 15.sp,
+                                                color = lyricsBaseColor.copy(alpha = if (isActiveLine) 0.78f else 0.42f),
+                                                textAlign = when (lyricsTextPosition) {
+                                                    LyricsPosition.LEFT -> TextAlign.Start
+                                                    LyricsPosition.CENTER -> TextAlign.Center
+                                                    LyricsPosition.RIGHT -> TextAlign.End
+                                                },
+                                                fontWeight = FontWeight.Normal,
+                                                lineHeight = 20.sp,
+                                                modifier = Modifier.padding(top = 3.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            LaunchedEffect(lines, showInlineTranslation) {
+                if (showInlineTranslation && lines.isNotEmpty()) {
+                    com.arturo254.opentune.lyrics.LyricsTranslator.translateLines(lines)
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 16.dp)
+                    .background(
+                        color = if (showInlineTranslation)
+                            Color.White.copy(alpha = 0.22f)
+                        else
+                            Color.Black.copy(alpha = 0.28f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .clickable { showInlineTranslation = !showInlineTranslation }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (showInlineTranslation) "Translate: On" else "Translate: Off",
+                    color = Color.White.copy(alpha = if (showInlineTranslation) 0.95f else 0.7f),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
 
             AnimatedVisibility(

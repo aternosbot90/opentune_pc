@@ -251,7 +251,7 @@ object Updater {
                 ReleaseInfo(
                     tagName = item.optString("tag_name", ""),
                     name = item.optString("name", ""),
-                    body = if (item.has("body")) item.optString("body") else null,
+                    body = if (item.isNull("body")) null else item.optString("body").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },
                     publishedAt = item.optString("published_at", ""),
                     htmlUrl = item.optString("html_url", "")
                 )

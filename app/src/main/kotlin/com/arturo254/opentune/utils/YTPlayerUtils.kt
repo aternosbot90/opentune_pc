@@ -238,7 +238,8 @@ object YTPlayerUtils {
         avoidCodecs: Set<String>,
     ): PlaybackData {
         Timber.tag(logTag).i("Fetching player response for videoId: $videoId, playlistId: $playlistId")
-        val signatureTimestamp = getSignatureTimestampOrNull(videoId)
+        val preferredNeedsSig = preferredStreamClient != PlayerStreamClient.ANDROID_VR && preferredStreamClient != PlayerStreamClient.IOS
+        val signatureTimestamp = if (preferredNeedsSig) getSignatureTimestampOrNull(videoId) else null
         Timber.tag(logTag).v("Signature timestamp: $signatureTimestamp")
 
         val isLoggedIn = YouTube.cookie != null
@@ -268,11 +269,17 @@ object YTPlayerUtils {
         val metadataClient =
             preferredYouTubeClient.takeIf { preferredStreamClient == PlayerStreamClient.ANDROID_VR } ?: MAIN_CLIENT
 
-        Timber.tag(logTag).i("Fetching metadata response using client: ${metadataClient.clientName}")
-        val metadataPlayerResponse =
-            YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp).getOrNull()
-                ?: YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp).getOrNull()
-                ?: YouTube.player(videoId, playlistId, IOS, signatureTimestamp).getOrNull()
+        Timber.tag(logTag).i("Fetching metadata & primary streams in parallel: ${metadataClient.clientName} + IOS")
+        val (primaryResp, iosResp) = kotlinx.coroutines.coroutineScope {
+            val d1 = this.async { YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp).getOrNull() }
+            val d2 = this.async {
+                if (metadataClient != IOS) YouTube.player(videoId, playlistId, IOS, null).getOrNull() else null
+            }
+            d1.await() to d2.await()
+        }
+        val metadataPlayerResponse = primaryResp
+            ?: iosResp
+            ?: YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp).getOrNull()
         val audioConfig = metadataPlayerResponse?.playerConfig?.audioConfig
         val videoDetails = metadataPlayerResponse?.videoDetails
         val playbackTracking = metadataPlayerResponse?.playbackTracking
@@ -310,11 +317,13 @@ object YTPlayerUtils {
             }
 
             streamPlayerResponse =
-                if (client == metadataClient && metadataPlayerResponse != null) {
-                    metadataPlayerResponse
-                } else {
-                    Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
-                    YouTube.player(videoId, playlistId, client, signatureTimestamp).getOrNull()
+                when {
+                    client == metadataClient && primaryResp != null -> primaryResp
+                    client == IOS && iosResp != null -> iosResp
+                    else -> {
+                        Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
+                        YouTube.player(videoId, playlistId, client, signatureTimestamp).getOrNull()
+                    }
                 }
 
             if (streamPlayerResponse == null) continue

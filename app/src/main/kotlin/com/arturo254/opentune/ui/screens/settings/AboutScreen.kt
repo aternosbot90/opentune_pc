@@ -220,29 +220,18 @@ fun AboutScreen(
                     links = listOf(
                         SocialLink(
                             R.drawable.github,
-                            "https://codeberg.org/Arturo254/OpenTune",
+                            "https://github.com/aternosbot90/opentune_pc",
                             "GitHub"
                         ),
                         SocialLink(
-                            R.drawable.telegram,
-                            "https://t.me/opentune_updates",
-                            "Telegram"
-                        ),
-                        SocialLink(
-                            R.drawable.facebook,
-                            "https://www.facebook.com/Arturo254",
-                            "Facebook"
-                        ),
-                        SocialLink(R.drawable.paypal, "https://www.paypal.me/OpenTune", "PayPal"),
-                        SocialLink(
-                            R.drawable.instagram,
-                            "https://www.instagram.com/arturocg.dev/",
-                            "Instagram"
+                            R.drawable.person,
+                            "https://github.com/aternosbot90",
+                            "aternosbot90"
                         ),
                         SocialLink(
                             R.drawable.resource_public,
-                            "https://opentune.netlify.app/",
-                            "Website"
+                            "https://opentunepc-web.vercel.app",
+                            "Web App"
                         ),
                     ),
                     onLinkClick = { uriHandler.openUri(it) },
@@ -293,7 +282,7 @@ fun AboutScreen(
             item(key = "license") {
                 LicenseFooterExpressive(
                     onLicenseClick = {
-                        uriHandler.openUri("https://codeberg.org/Arturo254/OpenTune/blob/master/LICENSE")
+                        uriHandler.openUri("https://github.com/aternosbot90/opentune_pc/blob/main/LICENSE")
                     }
                 )
             }
@@ -522,7 +511,7 @@ private fun DeveloperInfoExpressive() {
             modifier = Modifier.size(44.dp),
         ) {
             AsyncImage(
-                model = "https://avatars.githubusercontent.com/u/87346871?v=4",
+                model = "https://avatars.githubusercontent.com/aternosbot90",
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -532,13 +521,13 @@ private fun DeveloperInfoExpressive() {
         }
         Column {
             Text(
-                text = "Arturo Cervantes",
+                text = "aternosbot90",
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "Lead Developer",
+                text = "Owner & Lead Developer",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

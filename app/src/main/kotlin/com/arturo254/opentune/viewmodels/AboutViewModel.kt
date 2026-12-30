@@ -47,7 +47,7 @@ class AboutViewModel : ViewModel() {
 
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val url = URL("https://api.github.com/repos/Arturo254/OpenTune/contributors")
+                    val url = URL("https://api.github.com/repos/aternosbot90/opentune_pc/contributors")
                     val connection = url.openConnection() as HttpURLConnection
                     connection.requestMethod = "GET"
                     connection.setRequestProperty("User-Agent", "OpenTune-Android")
@@ -101,9 +101,15 @@ class AboutViewModel : ViewModel() {
     private fun getFallbackContributors(): List<Contributor> {
         return listOf(
             Contributor(
+                avatarUrl = "https://avatars.githubusercontent.com/aternosbot90",
+                name = "aternosbot90",
+                role = "OpenTune PC Owner & Developer",
+                profileUrl = "https://github.com/aternosbot90",
+            ),
+            Contributor(
                 avatarUrl = "https://avatars.githubusercontent.com/u/87346871?v=4",
                 name = "Arturo254",
-                role = "Original Creator & App Owner",
+                role = "Original OpenTune Creator",
                 profileUrl = "https://github.com/Arturo254",
             ),
             Contributor(
