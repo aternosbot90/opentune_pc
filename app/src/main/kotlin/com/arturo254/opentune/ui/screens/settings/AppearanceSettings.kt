@@ -274,6 +274,11 @@ fun AppearanceSettings(
         defaultValue = true
     )
 
+    val (openTuneCanvas, onOpenTuneCanvasChange) = rememberPreference(
+        OpenTuneCanvasKey,
+        defaultValue = true
+    )
+
 
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val useDarkTheme =
@@ -543,6 +548,14 @@ fun AppearanceSettings(
             icon = { Icon(painterResource(R.drawable.hide_image), null) },
             checked = hidePlayerThumbnail,
             onCheckedChange = onHidePlayerThumbnailChange
+        )
+
+        SwitchPreference(
+            title = { Text("Animated Album Video Cover") },
+            description = "Show Apple Music / Canvas animated album cover in player",
+            icon = { Icon(painterResource(R.drawable.motion_photos_on), null) },
+            checked = openTuneCanvas,
+            onCheckedChange = onOpenTuneCanvasChange
         )
 
         ListPreference(

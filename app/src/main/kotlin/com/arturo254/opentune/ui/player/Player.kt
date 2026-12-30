@@ -1701,6 +1701,10 @@ fun BottomSheetPlayer(
                                             val aSrc = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
                                                 .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.audioUrl))
                                             videoPlayer.setMediaSource(androidx.media3.exoplayer.source.MergingMediaSource(vSrc, aSrc))
+                                        } else if (stream.videoUrl.contains(".m3u8")) {
+                                            val hlsSrc = androidx.media3.exoplayer.hls.HlsMediaSource.Factory(dsFactory)
+                                                .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
+                                            videoPlayer.setMediaSource(hlsSrc)
                                         } else {
                                             val src = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
                                                 .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
@@ -1710,7 +1714,7 @@ fun BottomSheetPlayer(
                                         videoPlayer.seekTo(videoStartSec * 1000L)
                                         videoPlayer.playWhenReady = true
                                     } else {
-                                        videoError = "web_fallback"
+                                        videoError = "Video stream unavailable for this track"
                                     }
                                 }
 
@@ -1731,22 +1735,6 @@ fun BottomSheetPlayer(
                                                     player = videoPlayer
                                                     useController = true
                                                     setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                                                }
-                                            },
-                                        )
-                                    } else if (videoError == "web_fallback") {
-                                        val watchUrl = "https://m.youtube.com/watch?v=$vidId"
-                                        androidx.compose.ui.viewinterop.AndroidView(
-                                            modifier = Modifier.fillMaxSize(),
-                                            factory = { viewCtx ->
-                                                android.webkit.WebView(viewCtx).apply {
-                                                    setBackgroundColor(android.graphics.Color.BLACK)
-                                                    setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-                                                    settings.javaScriptEnabled = true
-                                                    settings.domStorageEnabled = true
-                                                    settings.mediaPlaybackRequiresUserGesture = false
-                                                    webViewClient = android.webkit.WebViewClient()
-                                                    loadUrl(watchUrl)
                                                 }
                                             },
                                         )

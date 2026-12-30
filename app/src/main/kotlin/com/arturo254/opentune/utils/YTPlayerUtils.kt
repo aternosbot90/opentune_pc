@@ -793,30 +793,55 @@ object YTPlayerUtils {
         val searchDeferred = async {
             val ids = mutableListOf<String>()
             if (title.isNotBlank()) {
-                val q = "$title $artist official music video".trim()
+                val cleanTitle = title.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "").trim()
+                val q = "$cleanTitle $artist official music video".trim()
                 val hits = YouTube.search(q, YouTube.SearchFilter.FILTER_VIDEO)
                     .getOrNull()?.items?.filterIsInstance<com.arturo254.opentune.innertube.models.SongItem>().orEmpty()
-                hits.take(2).forEach { if (it.id.isNotBlank() && it.id !in ids) ids.add(it.id) }
+                val ranked = hits.sortedByDescending { item ->
+                    val t = item.title.lowercase(Locale.US)
+                    var score = 0
+                    if ("official music video" in t || "official video" in t) score += 50
+                    else if ("music video" in t || "video" in t) score += 20
+                    if (cleanTitle.isNotBlank() && cleanTitle.lowercase(Locale.US) in t) score += 30
+                    if ("lyrics" in t || "slowed" in t || "reverb" in t || "cover" in t || "reaction" in t || "#shorts" in t) score -= 40
+                    score
+                }
+                ranked.take(3).forEach { if (it.id.isNotBlank() && it.id !in ids) ids.add(it.id) }
             }
             ids
         }
+        val noAuthState = com.arturo254.opentune.innertube.PlaybackAuthState()
         val fallbackRespDeferred = async {
-            if (fallbackVideoId.isNotBlank()) YouTube.player(fallbackVideoId, client = VISIONOS).getOrNull() else null
+            if (fallbackVideoId.isNotBlank()) {
+                YouTube.player(fallbackVideoId, client = ANDROID_VR_NO_AUTH, setLogin = false, authState = noAuthState).getOrNull()
+            } else null
         }
 
         val searchedIds = searchDeferred.await()
         val candidateIds = (searchedIds + listOf(fallbackVideoId)).filter { it.isNotBlank() }.distinct()
-        val clients = listOf(VISIONOS, ANDROID_VR_NO_AUTH, ANDROID_VR_1_61_48, IOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER, WEB_REMIX)
+        val clients = listOf(ANDROID_VR_NO_AUTH, ANDROID_VR_1_61_48, VISIONOS, IOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER)
 
         for (targetId in candidateIds) {
             for (client in clients) {
-                val resp = if (targetId == fallbackVideoId && client == VISIONOS) {
+                val resp = if (targetId == fallbackVideoId && client == ANDROID_VR_NO_AUTH) {
                     fallbackRespDeferred.await()
                 } else {
-                    YouTube.player(targetId, client = client).getOrNull()
+                    YouTube.player(targetId, client = client, setLogin = false, authState = noAuthState).getOrNull()
                 } ?: continue
                 if (resp.playabilityStatus.status != "OK") continue
                 val sd = resp.streamingData ?: continue
+
+                val muxed = sd.formats.orEmpty()
+                    .filter { it.mimeType.startsWith("video/") }
+                    .sortedByDescending { it.height ?: 0 }
+                for (fmt in muxed) {
+                    val url = findUrlOrNull(fmt, targetId, client)
+                    if (!url.isNullOrBlank() && validateStatus(url, client.userAgent)) {
+                        val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = url, userAgent = client.userAgent)
+                        videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
+                        return@coroutineScope resolved
+                    }
+                }
 
                 val adaptiveVideos = sd.adaptiveFormats
                     .filter { it.mimeType.startsWith("video/mp4") && (it.height ?: 0) in 1..720 }
@@ -840,19 +865,14 @@ object YTPlayerUtils {
                         }
                     }
                 }
-
-                val muxed = sd.formats.orEmpty()
-                    .filter { it.mimeType.startsWith("video/") }
-                    .sortedByDescending { it.height ?: 0 }
-                for (fmt in muxed) {
-                    val url = findUrlOrNull(fmt, targetId, client)
-                    if (!url.isNullOrBlank() && validateStatus(url, client.userAgent)) {
-                        val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = url, userAgent = client.userAgent)
-                        videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
-                        return@coroutineScope resolved
-                    }
-                }
             }
+        }
+
+        val primaryTarget = candidateIds.firstOrNull() ?: return@coroutineScope null
+        val webExtracted = YouTubeVideoWebExtractor.extractVideoStream(primaryTarget)
+        if (webExtracted != null) {
+            videoStreamCache[cacheKey] = CachedVideoStreamEntry(webExtracted, System.currentTimeMillis() + 45L * 60L * 1000L)
+            return@coroutineScope webExtracted
         }
         null
     }

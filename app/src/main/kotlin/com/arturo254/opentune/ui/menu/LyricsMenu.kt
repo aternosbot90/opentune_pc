@@ -521,7 +521,7 @@ fun LyricsMenu(
             }
         }
         var expanded by remember { mutableStateOf(false) }
-        var selectedLanguageCode by rememberSaveable { mutableStateOf("en") }
+        var selectedLanguageCode by rememberSaveable { mutableStateOf("ENGLISH") }
         var isTranslating by remember { mutableStateOf(false) }
         val selectedLanguageName =
             languages.firstOrNull { it.code == selectedLanguageCode }?.name ?: selectedLanguageCode

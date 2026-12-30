@@ -12,6 +12,37 @@ import java.util.concurrent.ConcurrentHashMap
 object LyricsTranslator {
     private val cache = ConcurrentHashMap<String, List<String?>>()
 
+    private val LANGUAGE_TO_ISO: Map<String, String> = mapOf(
+        "AFRIKAANS" to "af", "ALBANIAN" to "sq", "AMHARIC" to "am", "ARABIC" to "ar",
+        "ARMENIAN" to "hy", "ASSAMESE" to "as", "AZERBAIJANI" to "az", "BASQUE" to "eu",
+        "BELARUSIAN" to "be", "BENGALI" to "bn", "BHOJPURI" to "bho", "BOSNIAN" to "bs",
+        "BULGARIAN" to "bg", "BURMESE" to "my", "CATALAN" to "ca", "CEBUANO" to "ceb",
+        "CHINESE_SIMPLIFIED" to "zh-CN", "CHINESE_TRADITIONAL" to "zh-TW", "CORSICAN" to "co",
+        "CROATIAN" to "hr", "CZECH" to "cs", "DANISH" to "da", "DUTCH" to "nl",
+        "ENGLISH" to "en", "ESPERANTO" to "eo", "ESTONIAN" to "et", "FILIPINO" to "tl",
+        "FINNISH" to "fi", "FRENCH" to "fr", "FRISIAN" to "fy", "GALICIAN" to "gl",
+        "GEORGIAN" to "ka", "GERMAN" to "de", "GREEK" to "el", "GUJARATI" to "gu",
+        "HAITIAN_CREOLE" to "ht", "HAUSA" to "ha", "HAWAIIAN" to "haw", "HEBREW" to "iw",
+        "HINDI" to "hi", "HINGLISH" to "hinglish", "HMONG" to "hmn", "HUNGARIAN" to "hu",
+        "ICELANDIC" to "is", "IGBO" to "ig", "INDONESIAN" to "id", "IRISH" to "ga",
+        "ITALIAN" to "it", "JAPANESE" to "ja", "JAVANESE" to "jw", "KANNADA" to "kn",
+        "KAZAKH" to "kk", "KHMER" to "km", "KINYARWANDA" to "rw", "KOREAN" to "ko",
+        "KURDISH_KURMANJI" to "ku", "KYRGYZ" to "ky", "LAO" to "lo", "LATIN" to "la",
+        "LATVIAN" to "lv", "LITHUANIAN" to "lt", "LUXEMBOURGISH" to "lb", "MACEDONIAN" to "mk",
+        "MALAGASY" to "mg", "MALAY" to "ms", "MALAYALAM" to "ml", "MALTESE" to "mt",
+        "MAORI" to "mi", "MARATHI" to "mr", "MONGOLIAN" to "mn", "NEPALI" to "ne",
+        "NORWEGIAN" to "no", "NYANJA_CHICHEWA" to "ny", "ODIA_ORIYA" to "or", "PASHTO" to "ps",
+        "PERSIAN" to "fa", "POLISH" to "pl", "PORTUGUESE" to "pt", "PUNJABI" to "pa",
+        "ROMANIAN" to "ro", "RUSSIAN" to "ru", "SAMOAN" to "sm", "SCOTS_GAELIC" to "gd",
+        "SERBIAN" to "sr", "SESOTHO" to "st", "SHONA" to "sn", "SINDHI" to "sd",
+        "SINHALA" to "si", "SLOVAK" to "sk", "SLOVENIAN" to "sl", "SOMALI" to "so",
+        "SPANISH" to "es", "SUNDANESE" to "su", "SWAHILI" to "sw", "SWEDISH" to "sv",
+        "TAJIK" to "tg", "TAMIL" to "ta", "TATAR" to "tt", "TELUGU" to "te",
+        "THAI" to "th", "TURKISH" to "tr", "TURKMEN" to "tk", "UKRAINIAN" to "uk",
+        "URDU" to "ur", "UIGHUR" to "ug", "UZBEK" to "uz", "VIETNAMESE" to "vi",
+        "WELSH" to "cy", "XHOSA" to "xh", "YIDDISH" to "yi", "YORUBA" to "yo", "ZULU" to "zu"
+    )
+
     suspend fun translateLines(
         lines: List<LyricsEntry>,
         targetLang: String = Locale.getDefault().language.ifBlank { "en" },
@@ -19,7 +50,8 @@ object LyricsTranslator {
         val nonBlank = lines.withIndex().filter { it.value.text.isNotBlank() }
         if (nonBlank.isEmpty()) return@withContext
 
-        val cacheKey = "$targetLang:${nonBlank.joinToString("\n") { it.value.text }.hashCode()}"
+        val lang = normalizeLangCode(targetLang)
+        val cacheKey = "$lang:${nonBlank.joinToString("\n") { it.value.text }.hashCode()}"
         cache[cacheKey]?.let { cached ->
             nonBlank.forEachIndexed { i, indexed ->
                 indexed.value.translatedTextFlow.value = cached.getOrNull(i)
@@ -33,7 +65,7 @@ object LyricsTranslator {
             val end = minOf(start + chunkSize, nonBlank.size)
             val chunk = nonBlank.subList(start, end)
             val joined = chunk.joinToString("\n") { it.value.text.replace("\n", " ") }
-            val translatedChunk = fetchBatchTranslation(joined, targetLang) ?: continue
+            val translatedChunk = translateText(joined, lang) ?: continue
             val split = translatedChunk.split("\n")
             for (i in chunk.indices) {
                 val orig = chunk[i].value.text.trim()
@@ -46,20 +78,22 @@ object LyricsTranslator {
         cache[cacheKey] = translatedResults
     }
 
-    fun translateText(text: String, targetLang: String): String? {
+    suspend fun translateText(text: String, targetLang: String): String? {
         if (text.isBlank()) return text
         val lang = normalizeLangCode(targetLang)
+        if (lang == "hinglish") {
+            val hindi = fetchBatchTranslation(text, "hi") ?: return null
+            return HinglishTransliterator.transliterate(hindi)
+        }
         return fetchBatchTranslation(text, lang)
     }
 
     private fun normalizeLangCode(raw: String): String {
         val trimmed = raw.trim()
-        if (trimmed.equals("ENGLISH", ignoreCase = true)) return "en"
-        if (trimmed.equals("HINDI", ignoreCase = true)) return "hi"
-        if (trimmed.equals("SPANISH", ignoreCase = true)) return "es"
-        if (trimmed.equals("PORTUGUESE", ignoreCase = true)) return "pt"
-        if (trimmed.length <= 5 && trimmed.all { it.isLetter() || it == '-' || it == '_' }) {
-            return trimmed.lowercase()
+        val upper = trimmed.uppercase(Locale.US).replace(' ', '_')
+        LANGUAGE_TO_ISO[upper]?.let { return it }
+        if (trimmed.length <= 6 && trimmed.all { it.isLetter() || it == '-' || it == '_' }) {
+            return trimmed
         }
         return "en"
     }

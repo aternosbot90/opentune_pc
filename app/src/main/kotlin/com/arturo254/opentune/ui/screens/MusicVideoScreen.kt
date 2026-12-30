@@ -167,7 +167,7 @@ fun MusicVideoScreen(navController: NavController) {
         }
     }
 
-    // Resolve direct video stream for ExoPlayer (avoids YouTube embed Error 152-4!)
+    // Resolve direct video stream for ExoPlayer (pure video only — zero YouTube UI/logo/nav)
     LaunchedEffect(activeVideo?.id) {
         val vid = activeVideo?.id ?: return@LaunchedEffect
         isResolvingVideo = true
@@ -177,54 +177,30 @@ fun MusicVideoScreen(navController: NavController) {
         exoPlayer.clearMediaItems()
 
         val resolved = withContext(Dispatchers.IO) {
-            val clients = listOf(
-                YouTubeClient.ANDROID_VR_NO_AUTH,
-                YouTubeClient.ANDROID_VR_1_61_48,
-                YouTubeClient.IOS,
-                YouTubeClient.VISIONOS,
+            com.arturo254.opentune.utils.YTPlayerUtils.resolveVideoStream(
+                title = activeVideo?.title.orEmpty(),
+                artist = activeVideo?.artists?.firstOrNull()?.name.orEmpty(),
+                fallbackVideoId = vid,
             )
-            var found: ResolvedVideoStream? = null
-            for (client in clients) {
-                val resp = YouTube.player(vid, null, client, null).getOrNull() ?: continue
-                if (resp.playabilityStatus.status != "OK") continue
-                val sd = resp.streamingData ?: continue
-                val muxed = sd.formats.orEmpty()
-                    .filter { !it.url.isNullOrBlank() && it.mimeType.contains("video/mp4") }
-                    .maxByOrNull { it.bitrate }
-                if (muxed?.url != null) {
-                    found = ResolvedVideoStream(muxedUrl = muxed.url, userAgent = client.userAgent)
-                    break
-                }
-                val adaptiveVid = sd.adaptiveFormats
-                    .filter { !it.url.isNullOrBlank() && it.mimeType.contains("video/mp4") }
-                    .sortedByDescending { it.bitrate }
-                    .firstOrNull { (it.height ?: 720) <= 1080 }
-                val adaptiveAud = sd.adaptiveFormats
-                    .filter { !it.url.isNullOrBlank() && it.isAudio }
-                    .maxByOrNull { it.bitrate }
-                if (adaptiveVid?.url != null && adaptiveAud?.url != null) {
-                    found = ResolvedVideoStream(
-                        videoUrl = adaptiveVid.url,
-                        audioUrl = adaptiveAud.url,
-                        userAgent = client.userAgent,
-                    )
-                    break
-                }
-            }
-            found
         }
 
         if (resolved != null) {
-            resolvedStream = resolved
-            val dsFactory = DefaultHttpDataSource.Factory().setUserAgent(resolved.userAgent)
+            resolvedStream = ResolvedVideoStream(
+                hlsUrl = resolved.videoUrl.takeIf { it.contains(".m3u8") },
+                muxedUrl = resolved.videoUrl.takeIf { !it.contains(".m3u8") && resolved.audioUrl == null },
+                videoUrl = resolved.videoUrl.takeIf { resolved.audioUrl != null },
+                audioUrl = resolved.audioUrl,
+                userAgent = resolved.userAgent.ifBlank { YouTubeClient.ANDROID_VR_NO_AUTH.userAgent },
+            )
+            val dsFactory = DefaultHttpDataSource.Factory().setUserAgent(resolvedStream!!.userAgent)
             val source = when {
-                resolved.hlsUrl != null -> HlsMediaSource.Factory(dsFactory)
-                    .createMediaSource(MediaItem.fromUri(resolved.hlsUrl))
-                resolved.muxedUrl != null -> ProgressiveMediaSource.Factory(dsFactory)
-                    .createMediaSource(MediaItem.fromUri(resolved.muxedUrl))
-                resolved.videoUrl != null && resolved.audioUrl != null -> MergingMediaSource(
-                    ProgressiveMediaSource.Factory(dsFactory).createMediaSource(MediaItem.fromUri(resolved.videoUrl)),
-                    ProgressiveMediaSource.Factory(dsFactory).createMediaSource(MediaItem.fromUri(resolved.audioUrl)),
+                resolvedStream!!.hlsUrl != null -> HlsMediaSource.Factory(dsFactory)
+                    .createMediaSource(MediaItem.fromUri(resolvedStream!!.hlsUrl!!))
+                resolvedStream!!.muxedUrl != null -> ProgressiveMediaSource.Factory(dsFactory)
+                    .createMediaSource(MediaItem.fromUri(resolvedStream!!.muxedUrl!!))
+                resolvedStream!!.videoUrl != null && resolvedStream!!.audioUrl != null -> MergingMediaSource(
+                    ProgressiveMediaSource.Factory(dsFactory).createMediaSource(MediaItem.fromUri(resolvedStream!!.videoUrl!!)),
+                    ProgressiveMediaSource.Factory(dsFactory).createMediaSource(MediaItem.fromUri(resolvedStream!!.audioUrl!!)),
                 )
                 else -> null
             }
@@ -323,55 +299,9 @@ fun MusicVideoScreen(navController: NavController) {
                         },
                     )
                 } else if (!vidId.isNullOrBlank() && useWebFallback) {
-                    val watchUrl = "https://m.youtube.com/watch?v=$vidId"
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                setBackgroundColor(android.graphics.Color.BLACK)
-                                setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                )
-                                settings.apply {
-                                    javaScriptEnabled = true
-                                    domStorageEnabled = true
-                                    databaseEnabled = true
-                                    loadWithOverviewMode = true
-                                    useWideViewPort = true
-                                    mediaPlaybackRequiresUserGesture = false
-                                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                }
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun getDefaultVideoPoster(): Bitmap {
-                                        return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-                                    }
-
-                                    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                                        if (view == null) return
-                                        customFullscreenView = view
-                                        customViewCallback = callback
-                                    }
-
-                                    override fun onHideCustomView() {
-                                        customFullscreenView = null
-                                        customViewCallback?.onCustomViewHidden()
-                                        customViewCallback = null
-                                    }
-                                }
-                                webViewClient = WebViewClient()
-                                tag = vidId
-                                loadUrl(watchUrl)
-                                webViewRef = this
-                            }
-                        },
-                        update = { webView ->
-                            if (webView.tag != vidId) {
-                                webView.tag = vidId
-                                webView.loadUrl(watchUrl)
-                            }
-                        },
+                    Text(
+                        text = "Video stream unavailable for this track",
+                        color = Color.White.copy(alpha = 0.7f),
                     )
                 } else if (isLoading || isResolvingVideo) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
