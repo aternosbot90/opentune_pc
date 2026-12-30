@@ -93,8 +93,8 @@ android {
         applicationId = "com.throttlekillz.opentune.pc"
         minSdk = 26
         targetSdk = 36
-        versionCode = 141
-        versionName = "3.1.61"
+        versionCode = 142
+        versionName = "3.1.62"
         base.archivesName.set("OpenTune-PC-$versionName")
 //        versionName = "3.0.2-$gitCommit"
 

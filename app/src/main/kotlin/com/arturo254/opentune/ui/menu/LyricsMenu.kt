@@ -521,7 +521,7 @@ fun LyricsMenu(
             }
         }
         var expanded by remember { mutableStateOf(false) }
-        var selectedLanguageCode by rememberSaveable { mutableStateOf("ENGLISH") }
+        var selectedLanguageCode by rememberSaveable { mutableStateOf("en") }
         var isTranslating by remember { mutableStateOf(false) }
         val selectedLanguageName =
             languages.firstOrNull { it.code == selectedLanguageCode }?.name ?: selectedLanguageCode
@@ -576,8 +576,6 @@ fun LyricsMenu(
                                 }
 
                                 val translatedLyrics = withContext(Dispatchers.IO) {
-                                    val translator = Translator()
-
                                     val lines = inputText.split("\n")
                                     val tsRegex =
                                         Regex("^((?:\\[[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?\\])+)")
@@ -604,52 +602,19 @@ fun LyricsMenu(
                                     val translatedMap = mutableMapOf<Int, String>()
 
                                     if (translatableIndices.isNotEmpty()) {
-                                        var sep = "<<<SEP-${UUID.randomUUID()}>>>"
-                                        while (contents.any { it?.contains(sep) == true }) {
-                                            sep = "<<<SEP-${UUID.randomUUID()}>>>"
-                                        }
-
-                                        val maxCharsPerRequest = 4000
-                                        val maxItemsPerBatch = 50
-
-                                        var cursor = 0
-                                        while (cursor < translatableIndices.size) {
-                                            var currentChars = 0
-                                            val batchIndices = mutableListOf<Int>()
-                                            while (cursor < translatableIndices.size && batchIndices.size < maxItemsPerBatch) {
-                                                val idx = translatableIndices[cursor]
-                                                val pieceLen = contents[idx]!!.length
-                                                if (batchIndices.isEmpty() || currentChars + pieceLen + sep.length <= maxCharsPerRequest) {
-                                                    batchIndices.add(idx)
-                                                    currentChars += pieceLen + sep.length
-                                                    cursor++
-                                                } else break
-                                            }
-
-                                            val batchTexts = batchIndices.map { contents[it]!! }
-                                            val joined = batchTexts.joinToString(separator = sep)
-                                            val translatedJoined =
-                                                translator.translateBlocking(
-                                                    joined,
-                                                    lang
-                                                ).translatedText
-
-                                            val parts = translatedJoined.split(sep)
-                                            if (parts.size == batchTexts.size) {
-                                                for (i in batchIndices.indices) {
-                                                    translatedMap[batchIndices[i]] = parts[i]
-                                                }
-                                            } else {
-                                                for (idx in batchIndices) {
-                                                    val original = contents[idx]!!
-                                                    val singleTranslated = runCatching {
-                                                        translator.translateBlocking(
-                                                            original,
-                                                            lang
-                                                        ).translatedText
-                                                    }.getOrNull() ?: original
-                                                    translatedMap[idx] = singleTranslated
-                                                }
+                                        val targetLang = languageCode.ifBlank { "en" }
+                                        val chunkSize = 25
+                                        for (start in translatableIndices.indices step chunkSize) {
+                                            val end = minOf(start + chunkSize, translatableIndices.size)
+                                            val batchIndices = translatableIndices.subList(start, end)
+                                            val joined = batchIndices.joinToString("\n") { contents[it]!!.replace("\n", " ") }
+                                            val translated = com.arturo254.opentune.lyrics.LyricsTranslator
+                                                .translateText(joined, targetLang)
+                                                ?: error("Translation service unavailable")
+                                            val parts = translated.split("\n")
+                                            for (i in batchIndices.indices) {
+                                                translatedMap[batchIndices[i]] = parts.getOrNull(i)?.trim().orEmpty()
+                                                    .ifBlank { contents[batchIndices[i]]!! }
                                             }
                                         }
                                     }

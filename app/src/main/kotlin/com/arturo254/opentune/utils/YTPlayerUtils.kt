@@ -362,7 +362,7 @@ object YTPlayerUtils {
             var selectedFormat: PlayerResponse.StreamingData.Format? = null
             var selectedUrl: String? = null
 
-            for (candidate in candidates.asSequence().take(6)) {
+            for (candidate in candidates.asSequence().take(10)) {
                 if (isLoggedIn && expectedDurationMs != null && isLikelyPreview(candidate, expectedDurationMs)) continue
                 if (shouldSkipCipheredWebCandidate(client, candidate)) continue
                 val cacheKey = buildCacheKey(videoId, candidate.itag)
@@ -729,6 +729,7 @@ object YTPlayerUtils {
         val videoId: String,
         val videoUrl: String,
         val audioUrl: String? = null,
+        val userAgent: String = "",
     )
 
     private data class CachedVideoStreamEntry(
@@ -789,11 +790,11 @@ object YTPlayerUtils {
                     .maxByOrNull { it.bitrate }
                 if (adaptiveVideos.isNotEmpty() && aFmt != null) {
                     val aUrl = findUrlOrNull(aFmt, targetId, client)
-                    if (!aUrl.isNullOrBlank()) {
+                    if (!aUrl.isNullOrBlank() && validateStatus(aUrl, client.userAgent)) {
                         for (vFmt in adaptiveVideos) {
                             val vUrl = findUrlOrNull(vFmt, targetId, client)
-                            if (!vUrl.isNullOrBlank()) {
-                                val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl)
+                            if (!vUrl.isNullOrBlank() && validateStatus(vUrl, client.userAgent)) {
+                                val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl, userAgent = client.userAgent)
                                 videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
                                 return@coroutineScope resolved
                             }
@@ -806,8 +807,8 @@ object YTPlayerUtils {
                     .sortedByDescending { it.height ?: 0 }
                 for (fmt in muxed) {
                     val url = findUrlOrNull(fmt, targetId, client)
-                    if (!url.isNullOrBlank()) {
-                        val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = url)
+                    if (!url.isNullOrBlank() && validateStatus(url, client.userAgent)) {
+                        val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = url, userAgent = client.userAgent)
                         videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
                         return@coroutineScope resolved
                     }

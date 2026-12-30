@@ -46,6 +46,24 @@ object LyricsTranslator {
         cache[cacheKey] = translatedResults
     }
 
+    fun translateText(text: String, targetLang: String): String? {
+        if (text.isBlank()) return text
+        val lang = normalizeLangCode(targetLang)
+        return fetchBatchTranslation(text, lang)
+    }
+
+    private fun normalizeLangCode(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.equals("ENGLISH", ignoreCase = true)) return "en"
+        if (trimmed.equals("HINDI", ignoreCase = true)) return "hi"
+        if (trimmed.equals("SPANISH", ignoreCase = true)) return "es"
+        if (trimmed.equals("PORTUGUESE", ignoreCase = true)) return "pt"
+        if (trimmed.length <= 5 && trimmed.all { it.isLetter() || it == '-' || it == '_' }) {
+            return trimmed.lowercase()
+        }
+        return "en"
+    }
+
     private fun fetchBatchTranslation(text: String, targetLang: String): String? {
         return runCatching {
             val encoded = URLEncoder.encode(text, "UTF-8")

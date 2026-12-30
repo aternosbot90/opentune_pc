@@ -1692,21 +1692,25 @@ fun BottomSheetPlayer(
                                     }
                                     if (stream != null) {
                                         resolvedStream = stream
+                                        val dsFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory().apply {
+                                            if (stream.userAgent.isNotBlank()) setUserAgent(stream.userAgent)
+                                        }
                                         if (stream.audioUrl != null) {
-                                            val dsFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
                                             val vSrc = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
                                                 .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
                                             val aSrc = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
                                                 .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.audioUrl))
                                             videoPlayer.setMediaSource(androidx.media3.exoplayer.source.MergingMediaSource(vSrc, aSrc))
                                         } else {
-                                            videoPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
+                                            val src = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
+                                                .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
+                                            videoPlayer.setMediaSource(src)
                                         }
                                         videoPlayer.prepare()
                                         videoPlayer.seekTo(videoStartSec * 1000L)
                                         videoPlayer.playWhenReady = true
                                     } else {
-                                        videoError = "Video stream unavailable for this track"
+                                        videoError = "web_fallback"
                                     }
                                 }
 
@@ -1727,6 +1731,22 @@ fun BottomSheetPlayer(
                                                     player = videoPlayer
                                                     useController = true
                                                     setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                                                }
+                                            },
+                                        )
+                                    } else if (videoError == "web_fallback") {
+                                        val watchUrl = "https://m.youtube.com/watch?v=$vidId"
+                                        androidx.compose.ui.viewinterop.AndroidView(
+                                            modifier = Modifier.fillMaxSize(),
+                                            factory = { viewCtx ->
+                                                android.webkit.WebView(viewCtx).apply {
+                                                    setBackgroundColor(android.graphics.Color.BLACK)
+                                                    setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+                                                    settings.javaScriptEnabled = true
+                                                    settings.domStorageEnabled = true
+                                                    settings.mediaPlaybackRequiresUserGesture = false
+                                                    webViewClient = android.webkit.WebViewClient()
+                                                    loadUrl(watchUrl)
                                                 }
                                             },
                                         )
