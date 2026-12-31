@@ -4073,8 +4073,8 @@ final class OTUtilSyncManager {
                             // Timber.w("syncAutoSyncPlaylists: browseId is null ...")
                             return
                         }
-                        await syncPlaylist(browseId: browseId,
-                                           playlistId: playlist.playlist.id)
+                        await self.syncPlaylist(browseId: browseId,
+                                                playlistId: playlist.playlist.id)
                     }
                 }
             }

@@ -3263,8 +3263,9 @@ struct OTSBTourStage: View {
             .padding(.horizontal, 8)
 
             GeometryReader { geo in
+                let pageIndices: [Int] = Array(0..<config.pages.count)
                 HStack(spacing: 0) {
-                    ForEach(0..<config.pages.count, id: \.self) { pageIndex in
+                    ForEach(pageIndices, id: \.self) { (pageIndex: Int) in
                         let page = config.pages[pageIndex]
                         // offset = (currentPage - pageIndex) + currentPageOffsetFraction
                         let offset = Double(currentPage - pageIndex)
