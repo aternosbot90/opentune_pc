@@ -467,12 +467,33 @@ struct InnerTube {
     }
 
     /// Clients tried in order — exact presets/order from Android
+    private func freshVisitorData(videoId: String) async -> String? {
+        if let url = URL(string: "https://www.youtube.com/watch?v=\(videoId)") {
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 6
+            req.setValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
+            if let (data, _) = try? await session.data(for: req),
+               let html = String(data: data, encoding: .utf8),
+               let r = html.range(of: #""VISITOR_DATA":"([^"]+)""#, options: .regularExpression) {
+                let match = String(html[r])
+                let vd = match.replacingOccurrences(of: "\"VISITOR_DATA\":\"", with: "")
+                    .replacingOccurrences(of: "\"", with: "")
+                if !vd.isEmpty { return vd }
+            }
+        }
+        return nil
+    }
+
     /// YouTubeClient.kt + YTPlayerUtils STREAM_FALLBACK_CLIENTS, no-auth
     /// clients first (they return plain, non-ciphered URLs). Formats with
     /// only signatureCipher are skipped (no JS decipherer on iOS).
     func playerStream(videoId: String) async throws -> StreamFormat {
         struct Client { let name, version, id, ua: String; let login: Bool; let extra: JSON }
         let clients: [Client] = [
+            .init(name: "VISIONOS", version: "0.1", id: "101",
+                  ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+                  login: false,
+                  extra: ["osName": "visionOS", "osVersion": "1.3.21O771", "deviceMake": "Apple", "deviceModel": "RealityDevice14,1"]),
             .init(name: "IOS", version: "20.10.4", id: "5",
                   ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
                   login: false,
@@ -485,10 +506,6 @@ struct InnerTube {
                   ua: "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
                   login: false,
                   extra: ["osName": "Android", "osVersion": "12", "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": "32"]),
-            .init(name: "VISIONOS", version: "0.1", id: "101",
-                  ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
-                  login: false,
-                  extra: ["osName": "visionOS", "osVersion": "1.3.21O771", "deviceMake": "Apple", "deviceModel": "RealityDevice14,1"]),
             .init(name: "IOS_MUSIC", version: "7.27.0", id: "26",
                   ua: "com.google.ios.youtubemusic/7.27.0 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
                   login: false,
@@ -508,6 +525,7 @@ struct InnerTube {
                   ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
                   login: true, extra: [:]),
         ]
+        let freshVD = await freshVisitorData(videoId: videoId)
         let quality = Prefs.string(PrefKey.audioQuality, "AUTO")
         for client in clients {
             var clientDict: JSON = [
@@ -515,7 +533,13 @@ struct InnerTube {
                 "hl": "en", "gl": Prefs.string(PrefKey.contentCountry, "IN"),
             ]
             for (k, v) in client.extra { clientDict[k] = v }
-            if client.login {
+            var headers = ["User-Agent": client.ua,
+                           "X-YouTube-Client-Name": client.id,
+                           "X-YouTube-Client-Version": client.version]
+            if client.name == "VISIONOS", let freshVD {
+                clientDict["visitorData"] = freshVD
+                headers["X-Goog-Visitor-Id"] = freshVD
+            } else if client.login {
                 let vd = Prefs.string(PrefKey.visitorData)
                 if !vd.isEmpty { clientDict["visitorData"] = vd }
             }
@@ -526,9 +550,6 @@ struct InnerTube {
             if client.name == "TVHTML5_SIMPLY_EMBEDDED_PLAYER" {
                 ctx["thirdParty"] = ["embedUrl": "https://www.youtube.com/watch?v=\(videoId)"] as JSON
             }
-            var headers = ["User-Agent": client.ua,
-                           "X-YouTube-Client-Name": client.id,
-                           "X-YouTube-Client-Version": client.version]
             if client.name.hasPrefix("TVHTML5") {
                 headers["Origin"] = "https://www.youtube.com"
                 headers["Referer"] = "https://www.youtube.com/tv"
@@ -675,6 +696,33 @@ struct InnerTube {
     }
 
     func resolveVideoStream(videoId: String) async -> (url: URL, userAgent: String?)? {
+        if let freshVD = await freshVisitorData(videoId: videoId) {
+            let visUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+            let visCtx: JSON = [
+                "client": [
+                    "clientName": "VISIONOS", "clientVersion": "0.1",
+                    "hl": "en", "gl": Prefs.string(PrefKey.contentCountry, "IN"),
+                    "visitorData": freshVD,
+                    "osName": "visionOS", "osVersion": "1.3.21O771",
+                    "deviceMake": "Apple", "deviceModel": "RealityDevice14,1"
+                ],
+                "user": ["lockedSafetyMode": false]
+            ]
+            let visHeaders = [
+                "User-Agent": visUA,
+                "X-YouTube-Client-Name": "101",
+                "X-YouTube-Client-Version": "0.1",
+                "X-Goog-Visitor-Id": freshVD
+            ]
+            if let json = try? await post("player", body: ["videoId": videoId],
+                                          clientContext: visCtx, extraHeaders: visHeaders, sendLogin: false),
+               JSONWalk.str(JSONWalk.dict(json["playabilityStatus"])?["status"]) == "OK",
+               let hlsStr = JSONWalk.str(JSONWalk.dict(json["streamingData"])?["hlsManifestUrl"]),
+               let hlsUrl = URL(string: hlsStr),
+               await validateStreamURL(hlsUrl, userAgent: visUA, range: nil) {
+                return (hlsUrl, visUA)
+            }
+        }
         let iosUA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
         let ctx: JSON = [
             "client": [
