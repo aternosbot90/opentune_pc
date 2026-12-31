@@ -814,11 +814,19 @@ object YTPlayerUtils {
             "allow" in lower && "youtube music" in lower
     }
 
+    data class VideoQualityOption(
+        val label: String,
+        val height: Int,
+        val videoUrl: String,
+    )
+
     data class ResolvedVideoStream(
         val videoId: String,
         val videoUrl: String,
         val audioUrl: String? = null,
         val userAgent: String = "",
+        val qualityLabel: String = "",
+        val availableQualities: List<VideoQualityOption> = emptyList(),
     )
 
     private data class CachedVideoStreamEntry(
@@ -827,6 +835,76 @@ object YTPlayerUtils {
     )
 
     private val videoStreamCache = java.util.concurrent.ConcurrentHashMap<String, CachedVideoStreamEntry>()
+
+    fun createVideoDataSourceFactory(): androidx.media3.datasource.DataSource.Factory {
+        val baseClient = currentStreamClient().newBuilder()
+            .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val profile = StreamClientUtils.resolveRequestProfile(request.url)
+                val builder = StreamClientUtils.applyRequestProfile(request.newBuilder(), profile)
+                chain.proceed(builder.build())
+            }
+            .build()
+        return androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(baseClient)
+    }
+
+    fun searchYouTubeVideos(query: String): List<com.arturo254.opentune.innertube.models.SongItem> {
+        val clean = query.trim().ifEmpty { "official music video" }
+        val results = mutableListOf<com.arturo254.opentune.innertube.models.SongItem>()
+        val seenIds = mutableSetOf<String>()
+
+        runCatching {
+            val encoded = java.net.URLEncoder.encode(clean, "UTF-8")
+            val req = okhttp3.Request.Builder()
+                .url("https://www.youtube.com/results?search_query=$encoded")
+                .header("User-Agent", YouTubeClient.USER_AGENT_WEB)
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .get()
+                .build()
+            val html = currentStreamClient().newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
+            }
+            if (html.isNotEmpty()) {
+                val pattern = Regex(""""videoId":"([a-zA-Z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)+)"""")
+                val ownerPattern = Regex(""""ownerText":\{"runs":\[\{"text":"((?:[^"\\]|\\.)+)"""")
+                for (match in pattern.findAll(html)) {
+                    val vid = match.groupValues[1]
+                    if (!seenIds.add(vid)) continue
+                    val titleText = match.groupValues[2]
+                        .replace("\\u0026", "&")
+                        .replace("\\\"", "\"")
+                        .replace("\\/", "/")
+                    val sliceEnd = (match.range.last + 1800).coerceAtMost(html.length)
+                    val chunk = html.substring(match.range.first, sliceEnd)
+                    val artistName = ownerPattern.find(chunk)?.groupValues?.get(1)
+                        ?.replace("\\u0026", "&")
+                        ?.replace("\\\"", "\"")
+                        .orEmpty()
+                    results.add(
+                        com.arturo254.opentune.innertube.models.SongItem(
+                            id = vid,
+                            title = titleText,
+                            artists = if (artistName.isNotBlank()) listOf(com.arturo254.opentune.innertube.models.Artist(name = artistName, id = null)) else emptyList(),
+                            thumbnail = "https://i.ytimg.com/vi/$vid/hqdefault.jpg",
+                            explicit = false,
+                        )
+                    )
+                    if (results.size >= 15) break
+                }
+            }
+        }
+
+        if (results.isEmpty()) {
+            val ytmHits = kotlinx.coroutines.runBlocking {
+                YouTube.search(clean, YouTube.SearchFilter.FILTER_VIDEO)
+                    .getOrNull()?.items?.filterIsInstance<com.arturo254.opentune.innertube.models.SongItem>().orEmpty()
+            }
+            ytmHits.forEach { if (seenIds.add(it.id)) results.add(it) }
+        }
+        return results
+    }
 
     suspend fun resolveVideoStream(
         title: String,
@@ -848,8 +926,7 @@ object YTPlayerUtils {
             val ids = mutableListOf<String>()
             if (!skipSearch && cleanTitle.isNotBlank()) {
                 val q = "$cleanTitle $primaryArtist".trim()
-                val hits = YouTube.search(q, YouTube.SearchFilter.FILTER_VIDEO)
-                    .getOrNull()?.items?.filterIsInstance<com.arturo254.opentune.innertube.models.SongItem>().orEmpty()
+                val hits = searchYouTubeVideos(q)
                 val ranked = hits.sortedByDescending { item ->
                     val t = item.title.lowercase(Locale.US)
                     var score = 0
@@ -895,14 +972,21 @@ object YTPlayerUtils {
                 for (fmt in muxed) {
                     val url = findUrlOrNull(fmt, targetId, client, noAuthState)
                     if (!url.isNullOrBlank() && validateStatus(url, client.userAgent)) {
-                        val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = url, userAgent = client.userAgent)
+                        val qLabel = "${fmt.height ?: 360}p"
+                        val resolved = ResolvedVideoStream(
+                            videoId = targetId,
+                            videoUrl = url,
+                            userAgent = client.userAgent,
+                            qualityLabel = qLabel,
+                            availableQualities = listOf(VideoQualityOption(qLabel, fmt.height ?: 360, url)),
+                        )
                         videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
                         return@coroutineScope resolved
                     }
                 }
 
                 val adaptiveVideos = sd.adaptiveFormats
-                    .filter { it.mimeType.startsWith("video/mp4") && (it.height ?: 0) in 1..720 }
+                    .filter { it.mimeType.startsWith("video/mp4") && (it.height ?: 0) in 144..1080 }
                     .sortedWith(
                         compareByDescending<PlayerResponse.StreamingData.Format> { it.mimeType.contains("avc1", ignoreCase = true) }
                             .thenByDescending { it.height ?: 0 }
@@ -913,13 +997,26 @@ object YTPlayerUtils {
                 if (adaptiveVideos.isNotEmpty() && aFmt != null) {
                     val aUrl = findUrlOrNull(aFmt, targetId, client, noAuthState)
                     if (!aUrl.isNullOrBlank() && validateStatus(aUrl, client.userAgent)) {
+                        val qualities = mutableListOf<VideoQualityOption>()
+                        val seenHeights = mutableSetOf<Int>()
                         for (vFmt in adaptiveVideos) {
-                            val vUrl = findUrlOrNull(vFmt, targetId, client, noAuthState)
-                            if (!vUrl.isNullOrBlank() && validateStatus(vUrl, client.userAgent)) {
-                                val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl, userAgent = client.userAgent)
-                                videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
-                                return@coroutineScope resolved
-                            }
+                            val h = vFmt.height ?: continue
+                            if (!seenHeights.add(h)) continue
+                            val vUrl = findUrlOrNull(vFmt, targetId, client, noAuthState) ?: continue
+                            qualities.add(VideoQualityOption("${h}p", h, vUrl))
+                        }
+                        val validDefault = qualities.firstOrNull { validateStatus(it.videoUrl, client.userAgent) }
+                        if (validDefault != null) {
+                            val resolved = ResolvedVideoStream(
+                                videoId = targetId,
+                                videoUrl = validDefault.videoUrl,
+                                audioUrl = aUrl,
+                                userAgent = client.userAgent,
+                                qualityLabel = validDefault.label,
+                                availableQualities = qualities.sortedByDescending { it.height },
+                            )
+                            videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
+                            return@coroutineScope resolved
                         }
                     }
                 }

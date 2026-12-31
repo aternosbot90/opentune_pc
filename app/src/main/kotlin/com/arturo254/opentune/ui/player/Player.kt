@@ -1667,6 +1667,7 @@ fun BottomSheetPlayer(
                                 val ctx = LocalContext.current
                                 var resolvedStream by remember(vidId) { mutableStateOf<com.arturo254.opentune.utils.YTPlayerUtils.ResolvedVideoStream?>(null) }
                                 var videoError by remember(vidId) { mutableStateOf<String?>(null) }
+                                var isLoadingVideo by remember(vidId) { mutableStateOf(true) }
                                 val videoPlayer = remember(vidId) {
                                     androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build()
                                 }
@@ -1683,6 +1684,8 @@ fun BottomSheetPlayer(
                                 LaunchedEffect(vidId) {
                                     videoError = null
                                     resolvedStream = null
+                                    isLoadingVideo = true
+                                    playerConnection.player.pause()
                                     val stream = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                         com.arturo254.opentune.utils.YTPlayerUtils.resolveVideoStream(
                                             title = mediaMetadata?.title.orEmpty(),
@@ -1692,65 +1695,38 @@ fun BottomSheetPlayer(
                                     }
                                     if (stream != null) {
                                         resolvedStream = stream
-                                        val dsFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory().apply {
-                                            if (stream.userAgent.isNotBlank()) setUserAgent(stream.userAgent)
-                                        }
-                                        if (stream.audioUrl != null) {
-                                            val vSrc = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
-                                                .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
-                                            val aSrc = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
-                                                .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.audioUrl))
-                                            videoPlayer.setMediaSource(androidx.media3.exoplayer.source.MergingMediaSource(vSrc, aSrc))
-                                        } else if (stream.videoUrl.contains(".m3u8")) {
-                                            val hlsSrc = androidx.media3.exoplayer.hls.HlsMediaSource.Factory(dsFactory)
-                                                .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
-                                            videoPlayer.setMediaSource(hlsSrc)
-                                        } else {
-                                            val src = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsFactory)
-                                                .createMediaSource(androidx.media3.common.MediaItem.fromUri(stream.videoUrl))
-                                            videoPlayer.setMediaSource(src)
-                                        }
-                                        videoPlayer.prepare()
-                                        videoPlayer.seekTo(videoStartSec * 1000L)
-                                        videoPlayer.playWhenReady = true
+                                        com.arturo254.opentune.ui.component.prepareVideoExoPlayer(
+                                            exoPlayer = videoPlayer,
+                                            videoUrl = stream.videoUrl,
+                                            audioUrl = stream.audioUrl,
+                                            seekPositionMs = videoStartSec * 1000L,
+                                        )
                                     } else {
                                         videoError = "Video stream unavailable for this track"
                                     }
+                                    isLoadingVideo = false
                                 }
 
-                                Box(
+                                com.arturo254.opentune.ui.component.OpenTuneVideoPlayerBox(
+                                    exoPlayer = videoPlayer,
+                                    stream = resolvedStream,
+                                    isLoading = isLoadingVideo,
+                                    errorMessage = videoError,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 24.dp)
                                         .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(Color.Black),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (resolvedStream != null) {
-                                        androidx.compose.ui.viewinterop.AndroidView(
-                                            modifier = Modifier.fillMaxSize(),
-                                            factory = { viewCtx ->
-                                                androidx.media3.ui.PlayerView(viewCtx).apply {
-                                                    player = videoPlayer
-                                                    useController = true
-                                                    setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                                                }
-                                            },
+                                        .clip(RoundedCornerShape(20.dp)),
+                                    onQualitySelected = { option, posMs ->
+                                        val s = resolvedStream ?: return@OpenTuneVideoPlayerBox
+                                        com.arturo254.opentune.ui.component.prepareVideoExoPlayer(
+                                            exoPlayer = videoPlayer,
+                                            videoUrl = option.videoUrl,
+                                            audioUrl = s.audioUrl,
+                                            seekPositionMs = posMs,
                                         )
-                                    } else if (videoError != null) {
-                                        Text(
-                                            text = videoError!!,
-                                            color = Color.White.copy(alpha = 0.8f),
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    } else {
-                                        androidx.compose.material3.CircularProgressIndicator(
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(32.dp),
-                                        )
-                                    }
-                                }
+                                    },
+                                )
                             } else {
                                 Thumbnail(
                                     sliderPositionProvider = { sliderPosition },

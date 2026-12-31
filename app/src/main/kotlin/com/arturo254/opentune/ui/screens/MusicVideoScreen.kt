@@ -118,8 +118,8 @@ fun MusicVideoScreen(navController: NavController) {
     var searchQuery by remember { mutableStateOf(initialQuery) }
     var videoMatches by remember { mutableStateOf<List<SongItem>>(emptyList()) }
     var activeVideo by remember { mutableStateOf<SongItem?>(null) }
-    var resolvedStream by remember { mutableStateOf<ResolvedVideoStream?>(null) }
-    var useWebFallback by remember { mutableStateOf(false) }
+    var resolvedStream by remember { mutableStateOf<com.arturo254.opentune.utils.YTPlayerUtils.ResolvedVideoStream?>(null) }
+    var videoError by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var isResolvingVideo by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -153,12 +153,7 @@ fun MusicVideoScreen(navController: NavController) {
         isLoading = true
         scope.launch {
             val hits = withContext(Dispatchers.IO) {
-                val videoHits = YouTube.search(clean, YouTube.SearchFilter.FILTER_VIDEO)
-                    .getOrNull()?.items?.filterIsInstance<SongItem>().orEmpty()
-                val raw = videoHits.ifEmpty {
-                    YouTube.search(clean, YouTube.SearchFilter.FILTER_SONG)
-                        .getOrNull()?.items?.filterIsInstance<SongItem>().orEmpty()
-                }
+                val raw = com.arturo254.opentune.utils.YTPlayerUtils.searchYouTubeVideos(clean)
                 val qWords = clean.lowercase().split(Regex("\\s+")).filter { it.length >= 3 }
                 raw.sortedByDescending { item ->
                     val t = item.title.lowercase()
@@ -181,7 +176,7 @@ fun MusicVideoScreen(navController: NavController) {
     LaunchedEffect(activeVideo?.id) {
         val vid = activeVideo?.id ?: return@LaunchedEffect
         isResolvingVideo = true
-        useWebFallback = false
+        videoError = null
         resolvedStream = null
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
@@ -196,34 +191,14 @@ fun MusicVideoScreen(navController: NavController) {
         }
 
         if (resolved != null) {
-            resolvedStream = ResolvedVideoStream(
-                hlsUrl = resolved.videoUrl.takeIf { it.contains(".m3u8") },
-                muxedUrl = resolved.videoUrl.takeIf { !it.contains(".m3u8") && resolved.audioUrl == null },
-                videoUrl = resolved.videoUrl.takeIf { resolved.audioUrl != null },
+            resolvedStream = resolved
+            com.arturo254.opentune.ui.component.prepareVideoExoPlayer(
+                exoPlayer = exoPlayer,
+                videoUrl = resolved.videoUrl,
                 audioUrl = resolved.audioUrl,
-                userAgent = resolved.userAgent.ifBlank { YouTubeClient.IOS.userAgent },
             )
-            val dsFactory = DefaultHttpDataSource.Factory().setUserAgent(resolvedStream!!.userAgent)
-            val source = when {
-                resolvedStream!!.hlsUrl != null -> HlsMediaSource.Factory(dsFactory)
-                    .createMediaSource(MediaItem.fromUri(resolvedStream!!.hlsUrl!!))
-                resolvedStream!!.muxedUrl != null -> ProgressiveMediaSource.Factory(dsFactory)
-                    .createMediaSource(MediaItem.fromUri(resolvedStream!!.muxedUrl!!))
-                resolvedStream!!.videoUrl != null && resolvedStream!!.audioUrl != null -> MergingMediaSource(
-                    ProgressiveMediaSource.Factory(dsFactory).createMediaSource(MediaItem.fromUri(resolvedStream!!.videoUrl!!)),
-                    ProgressiveMediaSource.Factory(dsFactory).createMediaSource(MediaItem.fromUri(resolvedStream!!.audioUrl!!)),
-                )
-                else -> null
-            }
-            if (source != null) {
-                exoPlayer.setMediaSource(source)
-                exoPlayer.prepare()
-                exoPlayer.playWhenReady = true
-            } else {
-                useWebFallback = true
-            }
         } else {
-            useWebFallback = true
+            videoError = "Video stream unavailable for this track"
         }
         isResolvingVideo = false
     }
@@ -281,45 +256,24 @@ fun MusicVideoScreen(navController: NavController) {
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            Box(
+            com.arturo254.opentune.ui.component.OpenTuneVideoPlayerBox(
+                exoPlayer = exoPlayer,
+                stream = resolvedStream,
+                isLoading = isLoading || isResolvingVideo,
+                errorMessage = videoError ?: if (!isLoading && !isResolvingVideo && activeVideo == null) "No matching video found" else null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
-                val vidId = activeVideo?.id
-                if (!vidId.isNullOrBlank() && resolvedStream != null && !useWebFallback) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            PlayerView(ctx).apply {
-                                player = exoPlayer
-                                useController = true
-                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                )
-                            }
-                        },
-                        update = { view ->
-                            if (view.player !== exoPlayer) {
-                                view.player = exoPlayer
-                            }
-                        },
+                    .aspectRatio(16f / 9f),
+                onQualitySelected = { option, posMs ->
+                    val s = resolvedStream ?: return@OpenTuneVideoPlayerBox
+                    com.arturo254.opentune.ui.component.prepareVideoExoPlayer(
+                        exoPlayer = exoPlayer,
+                        videoUrl = option.videoUrl,
+                        audioUrl = s.audioUrl,
+                        seekPositionMs = posMs,
                     )
-                } else if (!vidId.isNullOrBlank() && useWebFallback) {
-                    Text(
-                        text = "Video stream unavailable for this track",
-                        color = Color.White.copy(alpha = 0.7f),
-                    )
-                } else if (isLoading || isResolvingVideo) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                } else {
-                    Text("No matching video found", color = Color.White.copy(alpha = 0.7f))
-                }
-            }
+                },
+            )
 
             customFullscreenView?.let { fsView ->
                 AndroidView(
