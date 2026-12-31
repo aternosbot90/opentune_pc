@@ -3039,14 +3039,14 @@ struct OTSBOnboardingConfig {
     // Tour pages in Kotlin order: Discover, Lyrics, Canvas, Audio, Recognition,
     // Offline, Stats, Setup (R.string.onboarding_page_<name>_title/_body).
     var pages: [OTSBOnboardingPage] = [
-        .init(title: "Discover new music", body: "Fresh releases and picks tailored to what you love.", hero: .discover),
-        .init(title: "Lyrics that follow you", body: "Word-by-word synced lyrics, always in time with the song.", hero: .lyrics),
-        .init(title: "Living artwork", body: "Animated canvases bring every track cover to life.", hero: .canvas),
-        .init(title: "Seamless audio", body: "Crossfade, equalizer and gapless playback, tuned by you.", hero: .audio),
-        .init(title: "Name that song", body: "Recognize music playing around you in seconds.", hero: .recognition),
-        .init(title: "Listen offline", body: "Download your favorites and take them anywhere.", hero: .offline),
-        .init(title: "Your year in music", body: "Stats and highlights of everything you played.", hero: .stats),
-        .init(title: "Make it yours", body: "Pick an appearance and an accent color to get started.", hero: .setup),
+        .init(title: "Discover new music", bodyText: "Fresh releases and picks tailored to what you love.", hero: .discover),
+        .init(title: "Lyrics that follow you", bodyText: "Word-by-word synced lyrics, always in time with the song.", hero: .lyrics),
+        .init(title: "Living artwork", bodyText: "Animated canvases bring every track cover to life.", hero: .canvas),
+        .init(title: "Seamless audio", bodyText: "Crossfade, equalizer and gapless playback, tuned by you.", hero: .audio),
+        .init(title: "Name that song", bodyText: "Recognize music playing around you in seconds.", hero: .recognition),
+        .init(title: "Listen offline", bodyText: "Download your favorites and take them anywhere.", hero: .offline),
+        .init(title: "Your year in music", bodyText: "Stats and highlights of everything you played.", hero: .stats),
+        .init(title: "Make it yours", bodyText: "Pick an appearance and an accent color to get started.", hero: .setup),
     ]
     // OnboardingAccents (ARGB values accepted by the theme)
     var accents = ["#ED5564", "#4C8DF6", "#2FBF71", "#8B5CF6", "#F5A524"]
