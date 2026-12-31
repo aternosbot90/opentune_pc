@@ -3264,7 +3264,8 @@ struct OTSBTourStage: View {
 
             GeometryReader { geo in
                 HStack(spacing: 0) {
-                    ForEach(Array(config.pages.enumerated()), id: \.offset) { pageIndex, page in
+                    ForEach(config.pages.indices, id: \.self) { pageIndex in
+                        let page = config.pages[pageIndex]
                         // offset = (currentPage - pageIndex) + currentPageOffsetFraction
                         let offset = Double(currentPage - pageIndex)
                             + Double(-dragX / max(geo.size.width, 1))
@@ -7029,8 +7030,9 @@ struct OTSBPlaylistShortcutGrid: View {
                         .contentShape(Rectangle())
                         .otsbCombinedClickable(onClick: { onClick(hero.route) },
                                                onLongClick: { onLongClick(hero.route) })
-                    ForEach(Array(entries.dropFirst().otsbChunked(columns).enumerated()),
-                            id: \.offset) { _, rowEntries in
+                    let rows = entries.dropFirst().otsbChunked(columns)
+                    ForEach(rows.indices, id: \.self) { rowIdx in
+                        let rowEntries = rows[rowIdx]
                         HStack(spacing: 4) {
                             ForEach(Array(rowEntries.enumerated()), id: \.element.id) { index, entry in
                                 let position: OTSB4GridPosition =
@@ -7642,7 +7644,7 @@ struct OTSBLibraryMixScreen<FilterContent: View>: View {
                 if config.showSpotifyPlaylists && !config.spotifyPlaylists.isEmpty {
                     sectionHeader(title: "Spotify Playlist") { onTabSelected(.spotify) }
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 16, alignment: .center) {
+                        LazyHStack(alignment: .center, spacing: 16) {
                             ForEach(config.spotifyPlaylists.prefix(8)) { playlist in
                                 OTSBSpotifyPlaylistCompactCard(playlist: playlist) {
                                     config.navigate("spotify_playlist/\(playlist.id)")
@@ -7655,7 +7657,7 @@ struct OTSBLibraryMixScreen<FilterContent: View>: View {
                 if !sortedAlbums.isEmpty {
                     sectionHeader(title: "Your albums") { onTabSelected(.albums) }
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 16, alignment: .center) {
+                        LazyHStack(alignment: .center, spacing: 16) {
                             ForEach(sortedAlbums) { album in
                                 OTSBLibraryAlbumSpotlightCard(
                                     album: album,
@@ -7677,7 +7679,7 @@ struct OTSBLibraryMixScreen<FilterContent: View>: View {
                 if !sortedArtists.isEmpty {
                     sectionHeader(title: "Your artists") { onTabSelected(.artists) }
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 16, alignment: .center) {
+                        LazyHStack(alignment: .center, spacing: 16) {
                             ForEach(sortedArtists.prefix(10)) { artist in
                                 VStack(spacing: 0) {
                                     OTSB4Thumbnail(url: artist.thumbnailURL, size: 72,
@@ -7910,8 +7912,9 @@ struct OTSBLibraryShortcutGrid: View {
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { onClick(hero.route) }
-                ForEach(Array(entries.dropFirst().otsbChunked(2).enumerated()),
-                        id: \.offset) { _, rowEntries in
+                let rows = entries.dropFirst().otsbChunked(2)
+                ForEach(rows.indices, id: \.self) { rowIdx in
+                    let rowEntries = rows[rowIdx]
                     HStack(spacing: 4) {
                         ForEach(Array(rowEntries.enumerated()), id: \.element.id) { index, entry in
                             let position: OTSB4GridPosition =

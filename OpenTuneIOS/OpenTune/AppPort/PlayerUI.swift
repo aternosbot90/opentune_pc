@@ -3037,7 +3037,7 @@ struct OTPBottomSheetPlayer: View {
                         Text("End of song").font(.poppins(14, weight: .medium))
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(OTPPlayerSheetColors.surfaceContainerHigh)
+                    .background(OTPPlayerSheetColors.onSurface.opacity(0.08))
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -5218,9 +5218,13 @@ struct OTQQueueScreen: View {
         let isActive = window.uid == currentPlayingUid
         let isDragging = draggingUid == window.uid
         // Finger-follow offset: translation minus slots already moved live.
-        let dragOffsetY = isDragging
+        let dragOffsetY: CGFloat = isDragging
             ? dragTranslationY - CGFloat(index - dragStartIndex) * OTTheme.listItemHeight
             : 0
+        let swipeX: CGFloat = swipeUid == window.uid ? swipeOffsetX : 0
+        let rowGesture: AnyGesture<Void>? = effectiveLocked
+            ? nil
+            : AnyGesture(dragGesture(index: index, window: window, proxy: proxy).map { _ in () })
         OTQQueueRow(song: window,
                     isSelected: selection && selectedSongs.contains(where: { $0.id == window.id }),
                     isActive: isActive,
@@ -5229,10 +5233,9 @@ struct OTQQueueScreen: View {
                     backgroundColor: config.backgroundColor,
                     showDragHandle: !effectiveLocked,
                     onMenuClick: { config.onRowMenu(window) },
-                    dragHandleGesture: effectiveLocked ? nil
-                        : AnyGesture(dragGesture(index: index, window: window, proxy: proxy)))
+                    dragHandleGesture: rowGesture)
             .id(window.uid)
-            .offset(x: swipeUid == window.uid ? swipeOffsetX : 0, y: dragOffsetY)
+            .offset(x: swipeX, y: dragOffsetY)
             .zIndex(isDragging ? 1 : 0)
             .shadow(color: isDragging ? .black.opacity(0.4) : .clear,
                     radius: isDragging ? 8 : 0, y: isDragging ? 4 : 0)
@@ -7668,11 +7671,11 @@ struct OTMPThumbnailPageView: View {
             canvasFetchInFlight = false
             return
         }
-        guard let songTitleRaw = page.metadata?.title.flatMap({
-                  $0.isBlankOTMP ? nil : $0 }) ?? page.fallbackTitle
+        let rawTitle = page.metadata?.title
+        guard let songTitleRaw = (rawTitle?.isBlankOTMP == false ? rawTitle : nil) ?? page.fallbackTitle
         else { return }
-        let artistNameRaw = page.metadata?.artists.first?.name.flatMap({
-            $0.isBlankOTMP ? nil : $0 }) ?? page.fallbackArtist ?? ""
+        let rawArtist = page.metadata?.artists.first?.name
+        let artistNameRaw = (rawArtist?.isBlankOTMP == false ? rawArtist : nil) ?? page.fallbackArtist ?? ""
         // ✅ CORREGIDO: álbum desde metadata, luego mediaMetadata.albumTitle.
         let albumName = page.metadata?.albumTitle ?? page.fallbackAlbum
         // storefront computed in Kotlin (Locale country, lowercase, else
