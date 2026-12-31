@@ -76,7 +76,8 @@ enum OTSmallHTTP {
             value.map { URLQueryItem(name: name, value: $0) }
         }
         if !items.isEmpty {
-            components?.queryItems = (components?.queryItems ?? []) + items
+            let existing = components?.queryItems ?? []
+            components?.queryItems = existing + items
         }
         guard let url = components?.url else {
             throw OTSmallModuleError.illegalArgument("Invalid URL: \(urlString)")
