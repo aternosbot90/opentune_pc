@@ -206,9 +206,9 @@ final class OTRotatingProxyClient {
                 kCFNetworkProxiesHTTPEnable as String: true,
                 kCFNetworkProxiesHTTPProxy as String: proxy.host,
                 kCFNetworkProxiesHTTPPort as String: proxy.port,
-                kCFNetworkProxiesHTTPSEnable as String: true,
-                kCFNetworkProxiesHTTPSProxy as String: proxy.host,
-                kCFNetworkProxiesHTTPSPort as String: proxy.port,
+                "HTTPSEnable": true,
+                "HTTPSProxy": proxy.host,
+                "HTTPSPort": proxy.port,
             ]
             do {
                 let (data, _) = try await URLSession(configuration: config).data(from: target)
@@ -590,9 +590,9 @@ final class OTInnerTubeCore {
                 kCFNetworkProxiesHTTPEnable as String: true,
                 kCFNetworkProxiesHTTPProxy as String: effectiveProxy.host,
                 kCFNetworkProxiesHTTPPort as String: effectiveProxy.port,
-                kCFNetworkProxiesHTTPSEnable as String: true,
-                kCFNetworkProxiesHTTPSProxy as String: effectiveProxy.host,
-                kCFNetworkProxiesHTTPSPort as String: effectiveProxy.port,
+                "HTTPSEnable": true,
+                "HTTPSProxy": effectiveProxy.host,
+                "HTTPSPort": effectiveProxy.port,
             ]
             if let username, !username.isEmpty,
                let password, !password.isEmpty {

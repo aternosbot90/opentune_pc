@@ -467,9 +467,9 @@ enum OTSBMoodAndGenres {
             return UnevenRoundedRectangle(cornerRadii: RectangleCornerRadii(
                 topLeading: 10, bottomLeading: 10, bottomTrailing: 32, topTrailing: 32))
         case .middle:
-            return UnevenRoundedRectangle(cornerRadius: 10)
+            return UnevenRoundedRectangle(cornerRadii: .init(topLeading: 10, bottomLeading: 10, bottomTrailing: 10, topTrailing: 10))
         case .single:
-            return UnevenRoundedRectangle(cornerRadius: 32)
+            return UnevenRoundedRectangle(cornerRadii: .init(topLeading: 32, bottomLeading: 32, bottomTrailing: 32, topTrailing: 32))
         }
     }
 
