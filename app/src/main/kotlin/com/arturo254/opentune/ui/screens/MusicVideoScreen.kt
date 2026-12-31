@@ -110,7 +110,9 @@ fun MusicVideoScreen(navController: NavController) {
     val currentTitle = currentMedia?.mediaMetadata?.title?.toString().orEmpty()
     val currentArtist = currentMedia?.mediaMetadata?.artist?.toString().orEmpty()
     val initialQuery = remember(currentTitle, currentArtist) {
-        if (currentTitle.isNotBlank()) "$currentTitle $currentArtist official music video".trim() else "trending official music videos"
+        val cleanTitle = currentTitle.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "").trim()
+        val firstArtist = currentArtist.split(",", "&", "feat.", "ft.", "|").firstOrNull()?.trim().orEmpty()
+        if (cleanTitle.isNotBlank()) "$cleanTitle $firstArtist".trim() else "trending official music videos"
     }
 
     var searchQuery by remember { mutableStateOf(initialQuery) }
@@ -153,9 +155,17 @@ fun MusicVideoScreen(navController: NavController) {
             val hits = withContext(Dispatchers.IO) {
                 val videoHits = YouTube.search(clean, YouTube.SearchFilter.FILTER_VIDEO)
                     .getOrNull()?.items?.filterIsInstance<SongItem>().orEmpty()
-                videoHits.ifEmpty {
+                val raw = videoHits.ifEmpty {
                     YouTube.search(clean, YouTube.SearchFilter.FILTER_SONG)
                         .getOrNull()?.items?.filterIsInstance<SongItem>().orEmpty()
+                }
+                val qWords = clean.lowercase().split(Regex("\\s+")).filter { it.length >= 3 }
+                raw.sortedByDescending { item ->
+                    val t = item.title.lowercase()
+                    var score = qWords.count { it in t } * 25
+                    if ("official music video" in t || "official video" in t) score += 30
+                    if ("remix" in t || "bass boosted" in t || "#shorts" in t) score -= 40
+                    score
                 }
             }
             videoMatches = hits
@@ -181,6 +191,7 @@ fun MusicVideoScreen(navController: NavController) {
                 title = activeVideo?.title.orEmpty(),
                 artist = activeVideo?.artists?.firstOrNull()?.name.orEmpty(),
                 fallbackVideoId = vid,
+                skipSearch = true,
             )
         }
 
@@ -190,7 +201,7 @@ fun MusicVideoScreen(navController: NavController) {
                 muxedUrl = resolved.videoUrl.takeIf { !it.contains(".m3u8") && resolved.audioUrl == null },
                 videoUrl = resolved.videoUrl.takeIf { resolved.audioUrl != null },
                 audioUrl = resolved.audioUrl,
-                userAgent = resolved.userAgent.ifBlank { YouTubeClient.ANDROID_VR_NO_AUTH.userAgent },
+                userAgent = resolved.userAgent.ifBlank { YouTubeClient.IOS.userAgent },
             )
             val dsFactory = DefaultHttpDataSource.Factory().setUserAgent(resolvedStream!!.userAgent)
             val source = when {

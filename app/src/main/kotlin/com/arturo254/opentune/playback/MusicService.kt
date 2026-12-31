@@ -323,14 +323,8 @@ class MusicService :
 
                 if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
 
-                val clientParam = request.url.queryParameter("c")?.trim().orEmpty()
-
-                val userAgent = StreamClientUtils.resolveUserAgent(clientParam)
-                val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
-
-                val builder = request.newBuilder().header("User-Agent", userAgent)
-                originReferer.origin?.let { builder.header("Origin", it) }
-                originReferer.referer?.let { builder.header("Referer", it) }
+                val profile = StreamClientUtils.resolveRequestProfile(request.url)
+                val builder = StreamClientUtils.applyRequestProfile(request.newBuilder(), profile)
 
                 chain.proceed(builder.build())
             }.build()
@@ -1120,7 +1114,7 @@ class MusicService :
         // Save queue periodically to prevent queue loss from crash or force kill
         scope.launch {
             while (isActive) {
-                val interval = if (player.isPlaying) 10.seconds else 30.seconds
+                val interval = if (player.isPlaying) 3.seconds else 15.seconds
                 delay(interval)
                 val shouldSave = withContext(Dispatchers.IO) { dataStore.get(PersistentQueueKey, true) }
                 if (shouldSave) {
@@ -5151,6 +5145,12 @@ class MusicService :
         lastPresenceToken = null
 
         val stopMusicOnTaskClearEnabled = dataStore.get(StopMusicOnTaskClearKey, false)
+
+        try {
+            if (dataStore.get(PersistentQueueKey, true) && player.mediaItemCount > 0) {
+                runBlocking { saveQueueToDisk() }
+            }
+        } catch (_: Exception) {}
 
         try {
             val state = togetherSessionState.value

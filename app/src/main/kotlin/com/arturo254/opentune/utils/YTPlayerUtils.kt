@@ -90,9 +90,11 @@ object YTPlayerUtils {
         ANDROID_VR_1_61_48,
         IOS,
         VISIONOS,
+        ANDROID_VR_1_43_32,
         ANDROID_VR_NO_AUTH,
         ANDROID_MUSIC,
         IOS_MUSIC,
+        TVHTML5,
         TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         WEB_REMIX
     )
@@ -207,11 +209,10 @@ object YTPlayerUtils {
                 val err = attemptResult.exceptionOrNull()
                 lastError = err
 
-                // If logged-in playback failed on the first attempt, immediately try cookie-free
-                // playback before spending time on secondary auth-bound clients.
-                if (!triedImmediateNoAuth && YouTube.cookie != null) {
+                // If the primary attempt failed, immediately try cookie-free/visitorData-free playback
+                if (!triedImmediateNoAuth) {
                     triedImmediateNoAuth = true
-                    for (noAuthClient in listOf(PlayerStreamClient.ANDROID_VR, PlayerStreamClient.IOS)) {
+                    for (noAuthClient in listOf(PlayerStreamClient.IOS, PlayerStreamClient.ANDROID_VR)) {
                         val noAuthResult = runCatching {
                             playerResponseForPlaybackOnce(
                                 videoId = videoId,
@@ -280,9 +281,9 @@ object YTPlayerUtils {
         val metadataClient =
             preferredYouTubeClient.takeIf { preferredStreamClient == PlayerStreamClient.ANDROID_VR } ?: MAIN_CLIENT
 
-        Timber.tag(logTag).i("Fetching metadata & primary streams in parallel: ${metadataClient.clientName} + IOS")
+        Timber.tag(logTag).i("Fetching metadata & primary streams in parallel: ${metadataClient.clientName} + IOS + noAuth")
         val noAuthState = com.arturo254.opentune.innertube.PlaybackAuthState.EMPTY
-        val (primaryResp, iosResp, noAuthVrResp) = kotlinx.coroutines.coroutineScope {
+        val (primaryResp, iosResp, noAuthVrResp, noAuthIosResp) = kotlinx.coroutines.coroutineScope {
             val d1 = this.async {
                 if (forceNoAuth) {
                     YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
@@ -300,17 +301,23 @@ object YTPlayerUtils {
                 } else null
             }
             val d3 = this.async {
-                if (!forceNoAuth && YouTube.cookie != null) {
+                if (!forceNoAuth) {
                     YouTube.player(videoId, playlistId, ANDROID_VR_1_61_48, null, setLogin = false, authState = noAuthState).getOrNull()
                 } else null
             }
-            Triple(d1.await(), d2.await(), d3.await())
+            val d4 = this.async {
+                if (!forceNoAuth) {
+                    YouTube.player(videoId, playlistId, IOS, null, setLogin = false, authState = noAuthState).getOrNull()
+                } else null
+            }
+            listOf(d1.await(), d2.await(), d3.await(), d4.await())
         }
         val metadataPlayerResponse = primaryResp
             ?: iosResp
             ?: noAuthVrResp
+            ?: noAuthIosResp
             ?: if (forceNoAuth) {
-                YouTube.player(videoId, playlistId, ANDROID_VR_1_61_48, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
+                YouTube.player(videoId, playlistId, IOS, null, setLogin = false, authState = noAuthState).getOrNull()
             } else {
                 YouTube.player(videoId, playlistId, ANDROID_VR_1_61_48, signatureTimestamp).getOrNull()
             }
@@ -325,7 +332,7 @@ object YTPlayerUtils {
                 addAll(orderedFallbackClients)
                 if (preferredYouTubeClient != MAIN_CLIENT) add(MAIN_CLIENT)
             }.distinct().filterNot { client ->
-                if (forceNoAuth && (client == ANDROID_VR_1_61_48 || client == ANDROID_VR_NO_AUTH)) {
+                if (forceNoAuth && (client == ANDROID_VR_1_61_48 || client == ANDROID_VR_NO_AUTH || client == IOS)) {
                     false
                 } else {
                     val blocked = isStreamClientTemporarilyBlocked(videoId, client.clientName)
@@ -372,7 +379,18 @@ object YTPlayerUtils {
                         }
                     }
                     client == metadataClient && primaryResp != null -> listOf(primaryResp to forceNoAuth)
-                    client == IOS && iosResp != null -> listOf(iosResp to forceNoAuth)
+                    client == IOS -> buildList {
+                        if (iosResp != null) add(iosResp to forceNoAuth)
+                        if (noAuthIosResp != null) add(noAuthIosResp to true)
+                        if (isEmpty()) {
+                            val fetched = if (forceNoAuth) {
+                                YouTube.player(videoId, playlistId, IOS, null, setLogin = false, authState = noAuthState).getOrNull()
+                            } else {
+                                YouTube.player(videoId, playlistId, IOS, null).getOrNull()
+                            }
+                            if (fetched != null) add(fetched to forceNoAuth)
+                        }
+                    }
                     else -> {
                         Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
                         val fetched = if (forceNoAuth) {
@@ -701,10 +719,8 @@ object YTPlayerUtils {
         Timber.tag(logTag).v("Validating stream URL status")
         try {
             val httpUrl = url.toHttpUrlOrNull()
-            val clientParam = httpUrl?.queryParameter("c")?.trim().orEmpty()
-
-            val resolvedUserAgent = StreamClientUtils.resolveUserAgent(clientParam).ifEmpty { userAgent }
-            val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
+            val profile = StreamClientUtils.resolveRequestProfile(httpUrl)
+            val resolvedUserAgent = profile.userAgent.ifEmpty { userAgent }
 
             val probeRanges = listOf("bytes=0-0")
 
@@ -715,8 +731,8 @@ object YTPlayerUtils {
                         .header("User-Agent", resolvedUserAgent)
                         .header("Range", range)
                         .apply {
-                            originReferer.origin?.let { header("Origin", it) }
-                            originReferer.referer?.let { header("Referer", it) }
+                            profile.origin?.let { header("Origin", it) }
+                            profile.referer?.let { header("Referer", it) }
                         }.url(url)
                         .build()
 
@@ -816,48 +832,56 @@ object YTPlayerUtils {
         title: String,
         artist: String,
         fallbackVideoId: String,
+        skipSearch: Boolean = false,
     ): ResolvedVideoStream? = coroutineScope {
-        val cacheKey = "${fallbackVideoId.trim()}|${title.trim().lowercase()}|${artist.trim().lowercase()}"
+        val cacheKey = "${fallbackVideoId.trim()}|${title.trim().lowercase()}|${artist.trim().lowercase()}|$skipSearch"
         val now = System.currentTimeMillis()
         videoStreamCache[cacheKey]?.let { hit ->
             if (hit.expireAtMs > now) return@coroutineScope hit.stream
         }
 
-        // Run official video search and direct fallback VISIONOS fetch in parallel (matches Desktop main.js speed!)
+        val cleanTitle = title.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "").trim()
+        val primaryArtist = artist.split(",", "&", "feat.", "ft.", "|").firstOrNull()?.trim().orEmpty()
+        val titleWords = cleanTitle.lowercase(Locale.US).split(Regex("\\s+")).filter { it.length >= 3 }
+
         val searchDeferred = async {
             val ids = mutableListOf<String>()
-            if (title.isNotBlank()) {
-                val cleanTitle = title.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "").trim()
-                val q = "$cleanTitle $artist official music video".trim()
+            if (!skipSearch && cleanTitle.isNotBlank()) {
+                val q = "$cleanTitle $primaryArtist".trim()
                 val hits = YouTube.search(q, YouTube.SearchFilter.FILTER_VIDEO)
                     .getOrNull()?.items?.filterIsInstance<com.arturo254.opentune.innertube.models.SongItem>().orEmpty()
                 val ranked = hits.sortedByDescending { item ->
                     val t = item.title.lowercase(Locale.US)
                     var score = 0
-                    if ("official music video" in t || "official video" in t) score += 50
-                    else if ("music video" in t || "video" in t) score += 20
-                    if (cleanTitle.isNotBlank() && cleanTitle.lowercase(Locale.US) in t) score += 30
-                    if ("lyrics" in t || "slowed" in t || "reverb" in t || "cover" in t || "reaction" in t || "#shorts" in t) score -= 40
+                    val matchedWords = titleWords.count { it in t }
+                    if (cleanTitle.lowercase(Locale.US) in t) score += 80
+                    else if (matchedWords > 0) score += matchedWords * 25
+                    else score -= 100
+                    if ("official music video" in t || "official video" in t) score += 40
+                    else if ("music video" in t || "video" in t) score += 15
+                    if (primaryArtist.isNotBlank() && primaryArtist.lowercase(Locale.US) in t) score += 15
+                    if ("remix" in t || "bass boosted" in t || "lyrics" in t || "slowed" in t || "reverb" in t || "cover" in t || "reaction" in t || "#shorts" in t) score -= 50
                     score
                 }
                 ranked.take(3).forEach { if (it.id.isNotBlank() && it.id !in ids) ids.add(it.id) }
             }
             ids
         }
-        val noAuthState = com.arturo254.opentune.innertube.PlaybackAuthState()
+        val noAuthState = com.arturo254.opentune.innertube.PlaybackAuthState.EMPTY
         val fallbackRespDeferred = async {
             if (fallbackVideoId.isNotBlank()) {
-                YouTube.player(fallbackVideoId, client = ANDROID_VR_NO_AUTH, setLogin = false, authState = noAuthState).getOrNull()
+                YouTube.player(fallbackVideoId, client = IOS, setLogin = false, authState = noAuthState).getOrNull()
             } else null
         }
 
         val searchedIds = searchDeferred.await()
-        val candidateIds = (searchedIds + listOf(fallbackVideoId)).filter { it.isNotBlank() }.distinct()
-        val clients = listOf(ANDROID_VR_NO_AUTH, ANDROID_VR_1_61_48, VISIONOS, IOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER)
+        val candidateIds = (if (skipSearch) listOf(fallbackVideoId) else (searchedIds + listOf(fallbackVideoId)))
+            .filter { it.isNotBlank() }.distinct()
+        val clients = listOf(IOS, ANDROID_VR_1_61_48, ANDROID_VR_1_43_32, VISIONOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER)
 
         for (targetId in candidateIds) {
             for (client in clients) {
-                val resp = if (targetId == fallbackVideoId && client == ANDROID_VR_NO_AUTH) {
+                val resp = if (targetId == fallbackVideoId && client == IOS) {
                     fallbackRespDeferred.await()
                 } else {
                     YouTube.player(targetId, client = client, setLogin = false, authState = noAuthState).getOrNull()
@@ -869,7 +893,7 @@ object YTPlayerUtils {
                     .filter { it.mimeType.startsWith("video/") }
                     .sortedByDescending { it.height ?: 0 }
                 for (fmt in muxed) {
-                    val url = findUrlOrNull(fmt, targetId, client)
+                    val url = findUrlOrNull(fmt, targetId, client, noAuthState)
                     if (!url.isNullOrBlank() && validateStatus(url, client.userAgent)) {
                         val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = url, userAgent = client.userAgent)
                         videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
@@ -887,10 +911,10 @@ object YTPlayerUtils {
                     .filter { it.mimeType.startsWith("audio/mp4") || it.mimeType.startsWith("audio/") }
                     .maxByOrNull { it.bitrate }
                 if (adaptiveVideos.isNotEmpty() && aFmt != null) {
-                    val aUrl = findUrlOrNull(aFmt, targetId, client)
+                    val aUrl = findUrlOrNull(aFmt, targetId, client, noAuthState)
                     if (!aUrl.isNullOrBlank() && validateStatus(aUrl, client.userAgent)) {
                         for (vFmt in adaptiveVideos) {
-                            val vUrl = findUrlOrNull(vFmt, targetId, client)
+                            val vUrl = findUrlOrNull(vFmt, targetId, client, noAuthState)
                             if (!vUrl.isNullOrBlank() && validateStatus(vUrl, client.userAgent)) {
                                 val resolved = ResolvedVideoStream(videoId = targetId, videoUrl = vUrl, audioUrl = aUrl, userAgent = client.userAgent)
                                 videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)

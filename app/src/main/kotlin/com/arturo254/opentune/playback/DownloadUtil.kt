@@ -106,14 +106,8 @@ constructor(
 
                 if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
 
-                val clientParam = request.url.queryParameter("c")?.trim().orEmpty()
-
-                val userAgent = StreamClientUtils.resolveUserAgent(clientParam)
-                val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
-
-                val builder = request.newBuilder().header("User-Agent", userAgent)
-                originReferer.origin?.let { builder.header("Origin", it) }
-                originReferer.referer?.let { builder.header("Referer", it) }
+                val profile = StreamClientUtils.resolveRequestProfile(request.url)
+                val builder = StreamClientUtils.applyRequestProfile(request.newBuilder(), profile)
 
                 chain.proceed(builder.build())
             }.build()
