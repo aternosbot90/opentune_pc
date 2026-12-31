@@ -56,7 +56,6 @@ struct AlbumView: View {
             }
         }
         .listStyle(.plain)
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -149,7 +148,6 @@ struct ArtistView: View {
             }
             .padding(.vertical)
         }
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -216,7 +214,6 @@ struct PlaylistView: View {
             }
         }
         .listStyle(.plain)
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {

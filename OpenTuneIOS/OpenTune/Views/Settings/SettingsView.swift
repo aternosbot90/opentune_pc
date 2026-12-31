@@ -53,7 +53,6 @@ struct SettingsView: View {
             }
         }
         .otBackground()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Settings")
     }
 }

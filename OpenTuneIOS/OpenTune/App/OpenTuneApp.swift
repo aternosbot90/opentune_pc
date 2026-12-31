@@ -74,8 +74,10 @@ struct OpenTuneApp: App {
             .opacity(selectedTab == route ? 1 : 0)
             .allowsHitTesting(selectedTab == route)
             .accessibilityHidden(selectedTab != route)
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: player.currentSong == nil ? 96 : 168)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear
+                    .frame(height: player.currentSong == nil ? 96 : 176)
+                    .allowsHitTesting(false)
             }
     }
 

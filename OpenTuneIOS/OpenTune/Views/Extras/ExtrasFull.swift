@@ -322,7 +322,6 @@ struct DebugFullView: View {
             .frame(maxWidth: .infinity)
         }
         .otBackground()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Debug")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -378,7 +377,6 @@ struct PoTokenFullView: View {
         }
         .scrollContentBackground(.hidden)
         .background(OTTheme.background)
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("PO Token")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -446,7 +444,6 @@ struct OTChangelogView: View {
             .frame(maxWidth: .infinity)
         }
         .otBackground()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Changelog")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -532,7 +529,6 @@ struct OTAboutView: View {
             .frame(maxWidth: .infinity)
         }
         .otBackground()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -614,7 +610,6 @@ struct UpdateFullView: View {
             .frame(maxWidth: .infinity)
         }
         .otBackground()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
         .task { await check() }
@@ -736,7 +731,6 @@ struct MusicVideoView: View {
             .frame(maxWidth: .infinity)
         }
         .otBackground()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Official Music Video")
         .navigationBarTitleDisplayMode(.inline)
         .task {

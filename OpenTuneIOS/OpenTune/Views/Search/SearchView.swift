@@ -80,7 +80,6 @@ struct SearchView: View {
         }
         .otBackground()
         .scrollDismissesKeyboard(.immediately)
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(

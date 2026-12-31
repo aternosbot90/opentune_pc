@@ -241,7 +241,6 @@ struct LocalPlaylistView: View {
         }
         .listStyle(.plain)
         .otBackground()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(playlist.name)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

@@ -121,7 +121,6 @@ struct MusicTogetherView: View {
                 }
             }
         }
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Music Together")
     }
 }
