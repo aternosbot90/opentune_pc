@@ -839,19 +839,25 @@ object YTPlayerUtils {
     @Volatile private var videoDataSourceFactory: androidx.media3.datasource.DataSource.Factory? = null
 
     fun createVideoDataSourceFactory(): androidx.media3.datasource.DataSource.Factory {
-        videoDataSourceFactory?.let { return it }
-        val baseClient = currentStreamClient().newBuilder()
-            .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val request = chain.request()
-                val profile = StreamClientUtils.resolveRequestProfile(request.url)
-                val builder = StreamClientUtils.applyRequestProfile(request.newBuilder(), profile)
-                chain.proceed(builder.build())
+        val httpFactory = videoDataSourceFactory ?: run {
+            val baseClient = currentStreamClient().newBuilder()
+                .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    val profile = StreamClientUtils.resolveRequestProfile(request.url)
+                    val builder = StreamClientUtils.applyRequestProfile(request.newBuilder(), profile)
+                    chain.proceed(builder.build())
+                }
+                .build()
+            androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(baseClient).also {
+                videoDataSourceFactory = it
             }
-            .build()
-        return androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(baseClient).also {
-            videoDataSourceFactory = it
+        }
+        val maxChunk = 1024L * 1024L
+        return androidx.media3.datasource.ResolvingDataSource.Factory(httpFactory) { dataSpec ->
+            val len = if (dataSpec.length >= 0L) minOf(dataSpec.length, maxChunk) else maxChunk
+            dataSpec.subrange(dataSpec.uriPositionOffset, len)
         }
     }
 
@@ -942,7 +948,7 @@ object YTPlayerUtils {
                     if ("official music video" in t || "official video" in t) score += 40
                     else if ("music video" in t || "video" in t) score += 15
                     if (primaryArtist.isNotBlank() && primaryArtist.lowercase(Locale.US) in t) score += 15
-                    if ("remix" in t || "bass boosted" in t || "lyrics" in t || "slowed" in t || "reverb" in t || "cover" in t || "reaction" in t || "#shorts" in t) score -= 50
+                    if ("remix" in t || "bass boosted" in t || "lyrics" in t || "slowed" in t || "reverb" in t || "lofi" in t || "8d" in t || "cover" in t || "reaction" in t || "#shorts" in t) score -= 120
                     score
                 }
                 ranked.take(3).forEach { if (it.id.isNotBlank() && it.id !in ids) ids.add(it.id) }

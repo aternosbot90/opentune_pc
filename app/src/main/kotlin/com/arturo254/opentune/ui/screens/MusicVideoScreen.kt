@@ -159,7 +159,7 @@ fun MusicVideoScreen(navController: NavController) {
                     val t = item.title.lowercase()
                     var score = qWords.count { it in t } * 25
                     if ("official music video" in t || "official video" in t) score += 30
-                    if ("remix" in t || "bass boosted" in t || "#shorts" in t) score -= 40
+                    if ("remix" in t || "bass boosted" in t || "slowed" in t || "reverb" in t || "lofi" in t || "8d" in t || "#shorts" in t) score -= 120
                     score
                 }
             }
