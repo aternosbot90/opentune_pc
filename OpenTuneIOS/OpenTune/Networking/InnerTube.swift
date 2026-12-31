@@ -666,7 +666,7 @@ struct InnerTube {
                 }
             }
         }
-        if results.isEmpty, let sections = try? await search(query: q, filter: .videos) {
+        if results.isEmpty, let sections = try? await search(query: q, filter: .all) {
             for item in sections.flatMap(\.items) {
                 if case .song(let s) = item, seen.insert(s.id).inserted {
                     results.append(s)
