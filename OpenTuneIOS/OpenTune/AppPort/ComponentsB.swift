@@ -890,6 +890,7 @@ struct OTCBLyricsLineContent: View {
             let breatheValue = Double(timeElapsed % 3000) / 3000
             let breatheEffect = otcbClamp(sin(breatheValue * Double.pi * 2) * 0.03, 0, 0.03)
             let glowIntensity = otcbClamp(0.3 + fillProgress * 0.7 + breatheEffect, 0, 1.1)
+            _ = glowIntensity // unused in Kotlin, preserved
             Text(item.text)
                 .font(font(hasRomanization ? .bold : .heavy))
                 .foregroundStyle(otcbRtlAwareHorizontalGradient(isRtl: lineIsRtl, stops: [
@@ -3523,11 +3524,8 @@ struct OTCBLayoutStyleThumbnailView: View {
 
     var body: some View {
         let thumbnailSize: CGFloat = 96
-        let previewConfig: OTCBLyricsCardConfig = {
-            var copy = currentConfig
-            copy.layoutStyle = style
-            return copy
-        }()
+        var previewConfig = currentConfig
+        previewConfig.layoutStyle = style
 
         VStack(spacing: 0) {
             Button(action: onSelect) {

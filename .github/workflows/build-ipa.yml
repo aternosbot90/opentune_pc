@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: read
+  issues: write
 jobs:
   build:
     runs-on: macos-latest
@@ -43,3 +46,33 @@ jobs:
           name: build-log
           path: OpenTuneIOS/build.log
           if-no-files-found: ignore
+
+      # Build fail ho to errors khud ek GitHub Issue me post ho jayenge,
+      # taaki log manually download/upload na karna pade.
+      - name: Post build errors to issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep "error:" OpenTuneIOS/build.log | head -200 > errors.txt || true
+          {
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo '```'
+            cat errors.txt
+            echo '```'
+          } > issue-body.md
+          NUM=$(gh issue list --search "Build errors (auto) in:title" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$NUM" ]; then
+            gh issue comment "$NUM" --body-file issue-body.md
+          else
+            gh issue create --title "Build errors (auto)" --body-file issue-body.md
+          fi
+      - name: Post build success to issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NUM=$(gh issue list --search "Build errors (auto) in:title" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$NUM" ]; then
+            gh issue comment "$NUM" --body "BUILD SUCCESS ✅ Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} — IPA artifact ready hai."
+          fi
