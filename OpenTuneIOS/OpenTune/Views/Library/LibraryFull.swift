@@ -760,16 +760,8 @@ struct LibraryPlaylistsFullView: View {
             }
         }
         .otBackground()
-        .alert("New playlist", isPresented: $showCreate) {
-            TextField("Name", text: $newName)
-            Button("Create") {
-                let name = newName.trimmingCharacters(in: .whitespaces)
-                guard !name.isEmpty else { return }
-                context.insert(PlaylistEntity(name: name))
-                try? context.save()
-                newName = ""
-            }
-            Button("Cancel", role: .cancel) { newName = "" }
+        .sheet(isPresented: $showCreate) {
+            CreatePlaylistDialogView()
         }
     }
 

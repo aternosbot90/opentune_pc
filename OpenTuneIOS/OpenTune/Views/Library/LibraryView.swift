@@ -193,26 +193,29 @@ struct LibraryPlaylistsView: View {
 struct LocalPlaylistView: View {
     var playlist: PlaylistEntity
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
     @State private var songs: [SongItem] = []
 
     var body: some View {
         List {
             if !songs.isEmpty {
-                HStack {
+                HStack(spacing: 12) {
                     Button {
                         Task { await PlayerEngine.shared.play(songs: songs) }
                     } label: {
                         Label("Play", systemImage: "play.fill")
-                            .frame(minHeight: 44).contentShape(Rectangle())
+                            .frame(maxWidth: .infinity, minHeight: 40)
                     }
-                    Spacer(minLength: 8)
+                    .buttonStyle(.borderedProminent)
                     Button {
                         Task { await PlayerEngine.shared.play(songs: songs, shuffle: true) }
                     } label: {
                         Label("Shuffle", systemImage: "shuffle")
-                            .frame(minHeight: 44).contentShape(Rectangle())
+                            .frame(maxWidth: .infinity, minHeight: 40)
                     }
+                    .buttonStyle(.bordered)
                 }
+                .listRowSeparator(.hidden)
             }
             if songs.isEmpty {
                 EmptyPlaceholder(icon: "music.note.list", title: "Empty playlist",
@@ -220,6 +223,7 @@ struct LocalPlaylistView: View {
             }
             ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
                 SongRow(song: song, showAlbum: true)
+                    .contentShape(Rectangle())
                     .onTapGesture {
                         Task { await PlayerEngine.shared.play(songs: songs, startIndex: index) }
                     }
@@ -235,7 +239,38 @@ struct LocalPlaylistView: View {
                 reload()
             }
         }
+        .listStyle(.plain)
+        .otBackground()
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(playlist.name)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if !songs.isEmpty {
+                        Button {
+                            Task { await PlayerEngine.shared.play(songs: songs) }
+                        } label: { Label("Play all", systemImage: "play.fill") }
+                        Button {
+                            for s in songs { PlayerEngine.shared.addToQueue(s) }
+                        } label: { Label("Add to queue", systemImage: "text.append") }
+                        Button {
+                            Task { for s in songs { await DownloadManager.shared.download(s) } }
+                        } label: { Label("Download all", systemImage: "arrow.down.circle") }
+                    }
+                    Button(role: .destructive) {
+                        let pid = playlist.id
+                        let maps = (try? context.fetch(FetchDescriptor<PlaylistSongMap>(
+                            predicate: #Predicate { $0.playlistId == pid }))) ?? []
+                        maps.forEach { context.delete($0) }
+                        context.delete(playlist)
+                        try? context.save()
+                        dismiss()
+                    } label: { Label("Delete playlist", systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+        }
         .task { reload() }
     }
 

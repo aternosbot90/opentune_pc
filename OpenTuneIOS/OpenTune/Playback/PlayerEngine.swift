@@ -247,6 +247,11 @@ final class PlayerEngine: ObservableObject {
         guard let song = currentSong else { return }
         loadGeneration += 1
         let generation = loadGeneration
+        // Immediately stop the previous track so it never keeps playing while
+        // the next track's stream URL is resolving.
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        isPlaying = false
         isBuffering = true
         errorMessage = nil
         currentTime = 0

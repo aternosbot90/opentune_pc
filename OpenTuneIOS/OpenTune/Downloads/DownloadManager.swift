@@ -31,38 +31,84 @@ final class DownloadManager: ObservableObject {
 
     func localFileURL(for songId: String) -> URL? {
         let url = downloadsDirectory.appendingPathComponent("\(songId).m4a")
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        // Guard against corrupt/empty/HTML/M3U8 files from older downloaders
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if size < 16_384 {
+            try? FileManager.default.removeItem(at: url)
+            return nil
+        }
+        if let fh = try? FileHandle(forReadingFrom: url) {
+            let head = (try? fh.read(upToCount: 32)) ?? Data()
+            try? fh.close()
+            if let str = String(data: head, encoding: .utf8),
+               str.hasPrefix("#EXTM3U") || str.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") {
+                try? FileManager.default.removeItem(at: url)
+                return nil
+            }
+        }
+        return url
     }
 
     func download(_ song: SongItem) async {
         guard localFileURL(for: song.id) == nil, downloading[song.id] == nil else { return }
         downloading[song.id] = 0
         do {
-            let stream = try await InnerTube.shared.playerStream(videoId: song.id)
-            var req = URLRequest(url: stream.url)
-            if !stream.userAgent.isEmpty {
-                req.setValue(stream.userAgent, forHTTPHeaderField: "User-Agent")
+            let stream = try await InnerTube.shared.downloadableAudioStream(videoId: song.id)
+            guard stream.mimeType != "application/x-mpegURL", !stream.url.absoluteString.contains(".m3u8") else {
+                downloading[song.id] = nil
+                return
             }
-            let task = session.downloadTask(with: req)
-            task.taskDescription = song.id
-            tasks[song.id] = task
-            DownloadDelegate.shared.onFinish = { [weak self] id, location in
-                Task { @MainActor in
-                    guard let self else { return }
-                    if let location {
-                        let dest = self.downloadsDirectory.appendingPathComponent("\(id).m4a")
-                        try? FileManager.default.removeItem(at: dest)
-                        try? FileManager.default.moveItem(at: location, to: dest)
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(song.id)_\(UUID().uuidString).m4a")
+            FileManager.default.createFile(atPath: tmp.path, contents: nil)
+            let fh = try FileHandle(forWritingTo: tmp)
+            defer { try? fh.close() }
+
+            let total = stream.contentLength
+            let chunkSize: Int64 = 524_288
+            var offset: Int64 = 0
+
+            if total > 0 {
+                while offset < total {
+                    let end = min(total - 1, offset + chunkSize - 1)
+                    var req = URLRequest(url: stream.url)
+                    req.timeoutInterval = 20
+                    if !stream.userAgent.isEmpty {
+                        req.setValue(stream.userAgent, forHTTPHeaderField: "User-Agent")
                     }
-                    self.downloading[id] = nil
-                    self.tasks[id] = nil
-                    self.refresh()
+                    req.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
+                    let (data, resp) = try await URLSession.shared.data(for: req)
+                    guard let http = resp as? HTTPURLResponse,
+                          http.statusCode == 200 || http.statusCode == 206,
+                          !data.isEmpty else {
+                        throw URLError(.cannotOpenFile)
+                    }
+                    try fh.write(contentsOf: data)
+                    offset += Int64(data.count)
+                    downloading[song.id] = min(1.0, Double(offset) / Double(total))
                 }
+            } else {
+                var req = URLRequest(url: stream.url)
+                req.timeoutInterval = 30
+                if !stream.userAgent.isEmpty {
+                    req.setValue(stream.userAgent, forHTTPHeaderField: "User-Agent")
+                }
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                guard let http = resp as? HTTPURLResponse,
+                      http.statusCode == 200 || http.statusCode == 206,
+                      data.count > 16_384 else {
+                    throw URLError(.cannotOpenFile)
+                }
+                try fh.write(contentsOf: data)
+                downloading[song.id] = 1.0
             }
-            DownloadDelegate.shared.onProgress = { [weak self] id, fraction in
-                Task { @MainActor in self?.downloading[id] = fraction }
-            }
-            task.resume()
+
+            try fh.close()
+            let dest = downloadsDirectory.appendingPathComponent("\(song.id).m4a")
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: tmp, to: dest)
+            downloading[song.id] = nil
+            refresh()
         } catch {
             downloading[song.id] = nil
         }

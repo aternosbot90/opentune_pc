@@ -50,6 +50,27 @@ enum JSONWalk {
     }
 }
 
+private actor VisitorDataCache {
+    static let shared = VisitorDataCache()
+    private var value: String?
+    private var expiresAt: Date = .distantPast
+
+    func get() -> String? {
+        guard let v = value, Date() < expiresAt else { return nil }
+        return v
+    }
+
+    func set(_ vd: String) {
+        value = vd
+        expiresAt = Date().addingTimeInterval(15 * 60)
+    }
+
+    func invalidate() {
+        value = nil
+        expiresAt = .distantPast
+    }
+}
+
 struct InnerTube {
     static let shared = InnerTube()
     private let session: URLSession = {
@@ -468,6 +489,23 @@ struct InnerTube {
 
     /// Clients tried in order — exact presets/order from Android
     private func freshVisitorData(videoId: String) async -> String? {
+        if let cached = await VisitorDataCache.shared.get() { return cached }
+        // Fast 200-byte visitor_id endpoint (~5x faster than fetching 728KB watch HTML)
+        if let url = URL(string: "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false") {
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 4
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let body: JSON = ["context": ["client": ["clientName": "WEB", "clientVersion": "2.20260114.01.00"]]]
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            if let (data, _) = try? await session.data(for: req),
+               let json = try? JSONSerialization.jsonObject(with: data) as? JSON,
+               let vd = JSONWalk.str(JSONWalk.dict(json["responseContext"])?["visitorData"]),
+               !vd.isEmpty {
+                await VisitorDataCache.shared.set(vd)
+                return vd
+            }
+        }
         if let url = URL(string: "https://www.youtube.com/watch?v=\(videoId)") {
             var req = URLRequest(url: url)
             req.timeoutInterval = 6
@@ -478,7 +516,10 @@ struct InnerTube {
                 let match = String(html[r])
                 let vd = match.replacingOccurrences(of: "\"VISITOR_DATA\":\"", with: "")
                     .replacingOccurrences(of: "\"", with: "")
-                if !vd.isEmpty { return vd }
+                if !vd.isEmpty {
+                    await VisitorDataCache.shared.set(vd)
+                    return vd
+                }
             }
         }
         return nil
@@ -623,6 +664,52 @@ struct InnerTube {
                 userAgent: extracted.userAgent)
         }
         throw InnerTubeError.noStream
+    }
+
+    /// Direct audio/mp4 stream (never HLS .m3u8) for offline file downloads.
+    func downloadableAudioStream(videoId: String) async throws -> StreamFormat {
+        let visUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+        if let freshVD = await freshVisitorData(videoId: videoId) {
+            let ctx: JSON = [
+                "client": [
+                    "clientName": "VISIONOS", "clientVersion": "0.1",
+                    "hl": "en", "gl": Prefs.string(PrefKey.contentCountry, "IN"),
+                    "visitorData": freshVD,
+                    "osName": "visionOS", "osVersion": "1.3.21O771",
+                    "deviceMake": "Apple", "deviceModel": "RealityDevice14,1"
+                ],
+                "user": ["lockedSafetyMode": false]
+            ]
+            let headers = [
+                "User-Agent": visUA,
+                "X-YouTube-Client-Name": "101",
+                "X-YouTube-Client-Version": "0.1",
+                "X-Goog-Visitor-Id": freshVD
+            ]
+            if let json = try? await post("player", body: ["videoId": videoId],
+                                          clientContext: ctx, extraHeaders: headers, sendLogin: false),
+               JSONWalk.str(JSONWalk.dict(json["playabilityStatus"])?["status"]) == "OK" {
+                let sd = JSONWalk.dict(json["streamingData"])
+                let formats = JSONWalk.arr(sd?["adaptiveFormats"]).compactMap { JSONWalk.dict($0) }
+                let audio = formats.filter {
+                    (JSONWalk.str($0["mimeType"]) ?? "").hasPrefix("audio/mp4") && JSONWalk.str($0["url"]) != nil
+                }.sorted { (($0["bitrate"] as? Int) ?? 0) < (($1["bitrate"] as? Int) ?? 0) }
+                let quality = Prefs.string(PrefKey.audioQuality, "AUTO")
+                if let chosen = (quality == "LOW" ? audio.first : audio.last),
+                   let url = URL(string: JSONWalk.str(chosen["url"]) ?? "") {
+                    let cl = Int64(JSONWalk.str(chosen["contentLength"]) ?? "") ?? 0
+                    return StreamFormat(
+                        url: url,
+                        itag: (chosen["itag"] as? Int) ?? 140,
+                        bitrate: (chosen["bitrate"] as? Int) ?? 128_000,
+                        mimeType: JSONWalk.str(chosen["mimeType"]) ?? "audio/mp4",
+                        loudnessDb: nil,
+                        contentLength: cl,
+                        userAgent: visUA)
+                }
+            }
+        }
+        return try await playerStream(videoId: videoId)
     }
 
     private func validateStreamURL(_ url: URL, userAgent: String, range: String?) async -> Bool {
