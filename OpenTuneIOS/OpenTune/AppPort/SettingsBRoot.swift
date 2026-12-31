@@ -4460,14 +4460,14 @@ struct OTST2SettingsProfileHeader: View {
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
         .frame(maxWidth: .infinity)
-        .background(
+        .background {
             ZStack {
                 OTST2Colors.surfaceContainerLow
                 LinearGradient(colors: [OTST2Colors.primary.opacity(0.10),
                                         OTST2Colors.tertiary.opacity(0.06), Color.clear],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-            },
-            in: RoundedRectangle(cornerRadius: OTST2SettingsDimensions.heroCardCornerRadius))
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: OTST2SettingsDimensions.heroCardCornerRadius))
     }
 }
@@ -4511,13 +4511,13 @@ struct OTST2SettingsPermissionBanner: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(
+        .background {
             ZStack {
                 OTST2Colors.surfaceContainerLow
                 LinearGradient(colors: [OTST2Colors.primary.opacity(0.12), Color.clear],
                                startPoint: .leading, endPoint: .trailing)
-            },
-            in: RoundedRectangle(cornerRadius: OTST2SettingsDimensions.bannerCardCornerRadius))
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: OTST2SettingsDimensions.bannerCardCornerRadius))
     }
 }
@@ -4562,14 +4562,14 @@ struct OTST2SettingsUpdateBanner: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity)
-            .background(
+            .background {
                 ZStack {
                     OTST2Colors.surfaceContainerLow
                     LinearGradient(colors: [OTST2Colors.tertiary.opacity(0.14),
                                             OTST2Colors.primary.opacity(0.08), Color.clear],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                },
-                in: RoundedRectangle(cornerRadius: OTST2SettingsDimensions.bannerCardCornerRadius))
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: OTST2SettingsDimensions.bannerCardCornerRadius))
             .contentShape(Rectangle())
         }
@@ -5258,13 +5258,13 @@ struct OTST2QuickActionCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(
+            .background {
                 ZStack {
                     OTST2Colors.surfaceContainerLow
                     LinearGradient(colors: [action.accentColor.opacity(0.10), Color.clear],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                },
-                in: RoundedRectangle(cornerRadius: OTST2SettingsDimensions.quickActionCardCornerRadius))
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: OTST2SettingsDimensions.quickActionCardCornerRadius))
             .contentShape(Rectangle())
         }

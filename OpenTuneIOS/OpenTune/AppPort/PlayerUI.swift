@@ -2442,6 +2442,7 @@ enum OTPPlayerSheetColors {
     static let surface = OTTheme.background
     static let surfaceVariant = OTTheme.surfaceContainerHigh
     static let surfaceContainer = OTTheme.surfaceContainer
+    static let surfaceContainerHigh = OTTheme.surfaceContainerHigh
     static let onSurface = Color.white
     static let onBackground = Color.white
     static let primaryContainer = OTTheme.primaryContainer
@@ -3037,7 +3038,7 @@ struct OTPBottomSheetPlayer: View {
                         Text("End of song").font(.poppins(14, weight: .medium))
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(OTPPlayerSheetColors.onSurface.opacity(0.08))
+                    .background(OTPPlayerSheetColors.surfaceContainerHigh)
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -5218,24 +5219,22 @@ struct OTQQueueScreen: View {
         let isActive = window.uid == currentPlayingUid
         let isDragging = draggingUid == window.uid
         // Finger-follow offset: translation minus slots already moved live.
-        let dragOffsetY: CGFloat = isDragging
+        let dragOffsetY = isDragging
             ? dragTranslationY - CGFloat(index - dragStartIndex) * OTTheme.listItemHeight
             : 0
-        let swipeX: CGFloat = swipeUid == window.uid ? swipeOffsetX : 0
-        let rowGesture: AnyGesture<Void>? = effectiveLocked
-            ? nil
-            : AnyGesture(dragGesture(index: index, window: window, proxy: proxy).map { _ in () })
+        let isSelectedRow: Bool = selection && selectedSongs.contains(where: { $0.id == window.id })
         OTQQueueRow(song: window,
-                    isSelected: selection && selectedSongs.contains(where: { $0.id == window.id }),
+                    isSelected: isSelectedRow,
                     isActive: isActive,
                     isPlaying: config.isPlaying && isActive,
                     shouldLoadImage: config.shouldLoadImages,
                     backgroundColor: config.backgroundColor,
                     showDragHandle: !effectiveLocked,
                     onMenuClick: { config.onRowMenu(window) },
-                    dragHandleGesture: rowGesture)
+                    dragHandleGesture: effectiveLocked ? nil
+                        : AnyGesture(dragGesture(index: index, window: window, proxy: proxy)))
             .id(window.uid)
-            .offset(x: swipeX, y: dragOffsetY)
+            .offset(x: swipeUid == window.uid ? swipeOffsetX : 0, y: dragOffsetY)
             .zIndex(isDragging ? 1 : 0)
             .shadow(color: isDragging ? .black.opacity(0.4) : .clear,
                     radius: isDragging ? 8 : 0, y: isDragging ? 4 : 0)
@@ -7671,11 +7670,11 @@ struct OTMPThumbnailPageView: View {
             canvasFetchInFlight = false
             return
         }
-        let rawTitle = page.metadata?.title
-        guard let songTitleRaw = (rawTitle?.isBlankOTMP == false ? rawTitle : nil) ?? page.fallbackTitle
+        guard let songTitleRaw = page.metadata?.title.map({ String($0) }).flatMap({
+                  $0.isBlankOTMP ? nil : $0 }) ?? page.fallbackTitle
         else { return }
-        let rawArtist = page.metadata?.artists.first?.name
-        let artistNameRaw = (rawArtist?.isBlankOTMP == false ? rawArtist : nil) ?? page.fallbackArtist ?? ""
+        let artistNameRaw = page.metadata?.artists.first?.name.flatMap({
+            $0.isBlankOTMP ? nil : $0 }) ?? page.fallbackArtist ?? ""
         // ✅ CORREGIDO: álbum desde metadata, luego mediaMetadata.albumTitle.
         let albumName = page.metadata?.albumTitle ?? page.fallbackAlbum
         // storefront computed in Kotlin (Locale country, lowercase, else

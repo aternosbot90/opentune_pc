@@ -3264,7 +3264,7 @@ struct OTSBTourStage: View {
 
             GeometryReader { geo in
                 HStack(spacing: 0) {
-                    ForEach(config.pages.indices, id: \.self) { pageIndex in
+                    ForEach(Array(config.pages.indices), id: \.self) { pageIndex in
                         let page = config.pages[pageIndex]
                         // offset = (currentPage - pageIndex) + currentPageOffsetFraction
                         let offset = Double(currentPage - pageIndex)
@@ -7030,9 +7030,9 @@ struct OTSBPlaylistShortcutGrid: View {
                         .contentShape(Rectangle())
                         .otsbCombinedClickable(onClick: { onClick(hero.route) },
                                                onLongClick: { onLongClick(hero.route) })
-                    let rows = entries.dropFirst().otsbChunked(columns)
-                    ForEach(rows.indices, id: \.self) { rowIdx in
-                        let rowEntries = rows[rowIdx]
+                    ForEach(Array(entries.dropFirst().otsbChunked(columns).indices),
+                            id: \.self) { rowIndex in
+                        let rowEntries = entries.dropFirst().otsbChunked(columns)[rowIndex]
                         HStack(spacing: 4) {
                             ForEach(Array(rowEntries.enumerated()), id: \.element.id) { index, entry in
                                 let position: OTSB4GridPosition =
@@ -7912,9 +7912,9 @@ struct OTSBLibraryShortcutGrid: View {
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { onClick(hero.route) }
-                let rows = entries.dropFirst().otsbChunked(2)
-                ForEach(rows.indices, id: \.self) { rowIdx in
-                    let rowEntries = rows[rowIdx]
+                ForEach(Array(entries.dropFirst().otsbChunked(2).indices),
+                        id: \.self) { rowIndex in
+                    let rowEntries = entries.dropFirst().otsbChunked(2)[rowIndex]
                     HStack(spacing: 4) {
                         ForEach(Array(rowEntries.enumerated()), id: \.element.id) { index, entry in
                             let position: OTSB4GridPosition =
@@ -11392,14 +11392,16 @@ struct OTSB6SpotifyPlaylistScreen: View {
                         }
                     }
                 ) {
-                    if deps.isDownloading {
-                        AnyView(ProgressView().tint(Color.white)
-                            .frame(width: 22, height: 22))
-                    } else {
-                        AnyView(Image(systemName: "arrow.down.circle")
-                            .font(.system(size: 24 * 0.82))
-                            .foregroundStyle(OTSB6Style.onSurfaceVariant))
-                    }
+                    AnyView(Group {
+                        if deps.isDownloading {
+                            ProgressView().tint(Color.white)
+                                .frame(width: 22, height: 22)
+                        } else {
+                            Image(systemName: "arrow.down.circle")
+                                .font(.system(size: 24 * 0.82))
+                                .foregroundStyle(OTSB6Style.onSurfaceVariant)
+                        }
+                    })
                 }
             }
             .padding(.horizontal, 24)
