@@ -265,6 +265,7 @@ struct OTLChColorFull {
     var chroma: Double
     var tone: Double
 
+    init(hue: Double, chroma: Double, tone: Double) { self.hue = hue; self.chroma = chroma; self.tone = tone }
     init(color: Color) {
         let v = OTFullColorMath.components(color)
         func lin(_ x: Double) -> Double { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
@@ -660,7 +661,7 @@ struct OTFullShapes: Equatable {
         case .studio: return OTFullShapes(extraSmall: 10, small: 14, medium: 20, large: 22, extraLarge: 28)
         case .impeccable, .liquidGlass:
             return OTFullShapes(extraSmall: 10, small: 14, medium: 22, large: 28, extraLarge: 32)
-        case .`default`: return OTFullShapes(extraSmall: 4, small: 8, medium: 12, large: 16, extraLarge: 28)
+        case .`default`, .spectral: return OTFullShapes(extraSmall: 4, small: 8, medium: 12, large: 16, extraLarge: 28)
         }
     }
 }
@@ -1569,28 +1570,28 @@ struct OTFadingEdgeModifierFull: ViewModifier {
             ZStack {
                 Color.black
                 if let top {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                         .frame(height: top)
                         .frame(maxHeight: .infinity, alignment: .top)
-                        .blendMode(.destinationIn)
+                        .blendMode(.destinationOut)
                 }
                 if let bottom {
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                         .frame(height: bottom)
                         .frame(maxHeight: .infinity, alignment: .bottom)
-                        .blendMode(.destinationIn)
+                        .blendMode(.destinationOut)
                 }
                 if let left {
                     LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
                         .frame(width: left)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .blendMode(.destinationIn)
+                        .blendMode(.destinationOut)
                 }
                 if let right {
                     LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
                         .frame(width: right)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .blendMode(.destinationIn)
+                        .blendMode(.destinationOut)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -1613,29 +1614,29 @@ struct OTSmoothFadingEdgeModifierFull: ViewModifier {
                 Color.black
                 if let top {
                     LinearGradient(stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: .black.opacity(0.15), location: 0.3),
-                        .init(color: .black.opacity(0.4), location: 0.5),
-                        .init(color: .black.opacity(0.7), location: 0.7),
-                        .init(color: .black.opacity(0.9), location: 0.85),
-                        .init(color: .black, location: 1.0),
+                        .init(color: .black, location: 0.0),
+                        .init(color: .black.opacity(0.85), location: 0.3),
+                        .init(color: .black.opacity(0.6), location: 0.5),
+                        .init(color: .black.opacity(0.3), location: 0.7),
+                        .init(color: .black.opacity(0.1), location: 0.85),
+                        .init(color: .clear, location: 1.0),
                     ], startPoint: .top, endPoint: .bottom)
                     .frame(height: top)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .blendMode(.destinationIn)
+                    .blendMode(.destinationOut)
                 }
                 if let bottom {
                     LinearGradient(stops: [
-                        .init(color: .black, location: 0.0),
-                        .init(color: .black.opacity(0.9), location: 0.15),
-                        .init(color: .black.opacity(0.7), location: 0.3),
-                        .init(color: .black.opacity(0.4), location: 0.5),
-                        .init(color: .black.opacity(0.15), location: 0.7),
-                        .init(color: .clear, location: 1.0),
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .black.opacity(0.1), location: 0.15),
+                        .init(color: .black.opacity(0.3), location: 0.3),
+                        .init(color: .black.opacity(0.6), location: 0.5),
+                        .init(color: .black.opacity(0.85), location: 0.7),
+                        .init(color: .black, location: 1.0),
                     ], startPoint: .top, endPoint: .bottom)
                     .frame(height: bottom)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .blendMode(.destinationIn)
+                    .blendMode(.destinationOut)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)

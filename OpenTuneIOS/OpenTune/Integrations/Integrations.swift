@@ -25,7 +25,7 @@ struct KuGouProvider: LyricsProvider {
             .init(name: "hash", value: ""),
         ]
         let (data, _) = try await URLSession.shared.data(from: search.url!)
-        guard let json = try JSONSerialization.jsonObject(with: data) as? JSON,
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? JSON,
               let candidate = (json["candidates"] as? [Any])?.first as? JSON,
               let id = candidate["id"].map({ "\($0)" }),
               let accessKey = JSONWalk.str(candidate["accesskey"]) else { return nil }

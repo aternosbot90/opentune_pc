@@ -1811,8 +1811,8 @@ extension OTLyricsUtils {
                 romaja += hangulJungMap[jungChar] ?? jungChar
                 prevFinal = jongChar
             } else {
-                if let prevFinal {
-                    romaja += hangulJongMap[prevFinal] ?? prevFinal
+                if let pf = prevFinal {
+                    romaja += hangulJongMap[pf] ?? pf
                     prevFinal = nil
                 }
                 romaja.append(char)

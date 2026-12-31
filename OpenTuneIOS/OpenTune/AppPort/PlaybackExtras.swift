@@ -3531,7 +3531,7 @@ enum OTAudioDecoder {
 
         var outputChannels = 1
         var outputRate = 0
-        if let description = track.formatDescriptions.first as? CMAudioFormatDescription,
+        if let description = track.formatDescriptions.first,
            let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(
                description)?.pointee {
             if asbd.mChannelsPerFrame > 0 { outputChannels = Int(asbd.mChannelsPerFrame) }
@@ -3551,7 +3551,7 @@ enum OTAudioDecoder {
             AVLinearPCMBitDepthKey: 16,
             AVLinearPCMIsFloatKey: false,
             AVLinearPCMIsBigEndianKey: false,
-            AVLinearPCMIsNonInterleavedKey: false,
+            "AVLinearPCMIsNonInterleavedKey": false,
         ])
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else { return nil }
