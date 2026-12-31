@@ -1649,10 +1649,10 @@ struct OTYouTubeClient: Codable, Hashable {
         osVersion: "17.7.10.21H450",
         deviceMake: "Apple",
         deviceModel: "iPad7,6",
+        packageName: "com.google.ios.youtube",
         friendlyName: "iPadOS",
         loginSupported: false,
-        useSignatureTimestamp: false,
-        packageName: "com.google.ios.youtube"
+        useSignatureTimestamp: false
     )
 
     static let MWEB = OTYouTubeClient(

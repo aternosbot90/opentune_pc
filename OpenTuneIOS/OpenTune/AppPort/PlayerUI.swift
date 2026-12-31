@@ -1855,7 +1855,7 @@ struct OTPCSpotifyCollapsedHeader: View {
     var isLiked: Bool
     var onLike: () -> Void = {}
     var onOpenMenu: () -> Void = {}
-    var onOpenArtist: (String) -> Void = {}
+    var onOpenArtist: (String) -> Void = { _ in }
 
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
@@ -1944,7 +1944,7 @@ struct OTPCSpotifyPlayerContent: View {
     var onOpenLyrics: () -> Void = {}
     var onOpenQueue: () -> Void = {}
     var onCollapse: () -> Void = {}
-    var onOpenArtist: (String) -> Void = {}
+    var onOpenArtist: (String) -> Void = { _ in }
     var onOpenMenu: () -> Void = {}
     var isLiked: Bool
     var onLike: () -> Void = {}

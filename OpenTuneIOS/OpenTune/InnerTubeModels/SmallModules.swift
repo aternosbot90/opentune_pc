@@ -379,8 +379,8 @@ extension Array where Element == OTLrcLibTrack {
     /// `internal fun List<Track>.bestMatchingFor(duration, trackName, artistName)`
     func bestMatchingFor(
         duration: Int,
-        trackName: String? = null,
-        artistName: String? = null
+        trackName: String? = nil,
+        artistName: String? = nil
     ) -> OTLrcLibTrack? {
         if isEmpty { return nil }
 

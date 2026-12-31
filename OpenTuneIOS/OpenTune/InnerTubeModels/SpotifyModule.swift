@@ -510,7 +510,11 @@ struct OTSpotifyLibraryFolder: Codable, Hashable {
     }
 }
 
-enum OTSpotifyLibraryItem {
+enum OTSpotifyLibraryItem: Decodable {
+    init(from decoder: Decoder) throws {
+        if let playlist = try? OTSpotifyPlaylist(from: decoder) { self = .playlist(playlist) }
+        else { self = .folder(try OTSpotifyLibraryFolder(from: decoder)) }
+    }
     case playlist(OTSpotifyPlaylist)
     case folder(OTSpotifyLibraryFolder)
     var uri: String {

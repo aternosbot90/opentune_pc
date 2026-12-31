@@ -2295,7 +2295,7 @@ enum OTSBColor {
     }
 }
 
-func OTSBFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+func otsbPoppinsFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
     // Android Material typography (Poppins family in app theme): titleLarge 22,
     // titleMedium 16, labelLarge 14, labelMedium 12, labelSmall 11, bodyLarge 16,
     // bodySmall 12, headlineSmall 24, displaySmall overridden to 40 in greeting.
@@ -2472,7 +2472,7 @@ struct OTSBNewReleaseScreen: View {
                 .buttonStyle(.plain)
                 .simultaneousGesture(LongPressGesture().onEnded { _ in onBackToMain() })
                 Text(config.title)
-                    .font(OTSBFont(22)) // TopAppBar titleLarge
+                    .font(otsbPoppinsFont(22)) // TopAppBar titleLarge
                     .foregroundStyle(OTSBColor.onSurface)
                     .lineLimit(1)
                 Spacer()
@@ -2572,12 +2572,12 @@ struct OTSBHeroStat: View {
             // AnimatedContent(count, fadeIn 300 + slideInVertically {it/2}
             // togetherWith fadeOut 200, label "hero_count_$label")
             Text("\(count)")
-                .font(OTSBFont(22, .bold)) // titleLarge Bold
+                .font(otsbPoppinsFont(22, .bold)) // titleLarge Bold
                 .foregroundStyle(OTSBColor.onSurface)
                 .id(count)
                 .transition(.opacity.combined(with: .offset(y: 11)))
             Text(label)
-                .font(OTSBFont(12, .medium)) // labelMedium Medium
+                .font(otsbPoppinsFont(12, .medium)) // labelMedium Medium
                 .foregroundStyle(OTSBColor.onSurfaceVariant)
         }
         .animation(.easeInOut(duration: 0.3), value: count)
@@ -2609,12 +2609,12 @@ struct OTSBReleaseSectionHeader: View {
             }
             .frame(width: 36, height: 36)
             Text(title)
-                .font(OTSBFont(16, .semibold)) // titleMedium SemiBold
+                .font(otsbPoppinsFont(16, .semibold)) // titleMedium SemiBold
                 .foregroundStyle(OTSBColor.onSurface)
                 .frame(maxWidth: .infinity, alignment: .leading) // weight(1f)
             if let count, count > 0 { // AnimatedVisibility(count != null && count > 0)
                 Text("\(count)")
-                    .font(OTSBFont(11, .semibold)) // labelSmall SemiBold
+                    .font(otsbPoppinsFont(11, .semibold)) // labelSmall SemiBold
                     .foregroundStyle(contentColor)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(containerColor)
@@ -2651,7 +2651,7 @@ struct OTSBFeaturedCarousel: View {
                 }
                 .frame(width: 28, height: 28)
                 Text(config.highlights)
-                    .font(OTSBFont(16, .semibold))
+                    .font(otsbPoppinsFont(16, .semibold))
                     .foregroundStyle(OTSBColor.onSurface)
             }
             .padding(.horizontal, 16)
@@ -2702,18 +2702,18 @@ struct OTSBFeaturedCarouselCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Spacer()
                 Text(album.title)
-                    .font(OTSBFont(16, .bold)) // titleMedium Bold
+                    .font(otsbPoppinsFont(16, .bold)) // titleMedium Bold
                     .foregroundStyle(.white)
                     .lineLimit(1).truncationMode(.tail)
                 if let artist = album.artistName {
                     Text(artist)
-                        .font(OTSBFont(12)) // bodySmall
+                        .font(otsbPoppinsFont(12)) // bodySmall
                         .foregroundStyle(.white.opacity(0.8))
                         .lineLimit(1).truncationMode(.tail)
                 }
                 if let year = album.year {
                     Text("\(year)")
-                        .font(OTSBFont(11)) // labelSmall
+                        .font(otsbPoppinsFont(11)) // labelSmall
                         .foregroundStyle(.white.opacity(0.6))
                 }
             }
@@ -2725,7 +2725,7 @@ struct OTSBFeaturedCarouselCard: View {
                 HStack {
                     Spacer()
                     Text("★")
-                        .font(OTSBFont(11, .bold))
+                        .font(otsbPoppinsFont(11, .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(OTSBColor.accent)
@@ -2842,7 +2842,7 @@ struct OTSBExpressiveCarouselCard: View {
                     HStack {
                         Spacer()
                         Text(badge)
-                            .font(OTSBFont(11, .bold)) // labelSmall Bold
+                            .font(otsbPoppinsFont(11, .bold)) // labelSmall Bold
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8).padding(.vertical, 2)
                             .background(accentColor.opacity(0.9))
@@ -2882,7 +2882,7 @@ struct OTSBExpressiveCarouselCard: View {
             .animation(.spring(response: 0.45, dampingFraction: 0.65), value: isActive)
 
             Text(album.title)
-                .font(OTSBFont(12, isActive ? .bold : .regular)) // labelMedium
+                .font(otsbPoppinsFont(12, isActive ? .bold : .regular)) // labelMedium
                 .foregroundStyle(isActive ? accentColor : OTSBColor.onSurface)
                 .lineLimit(2).truncationMode(.tail)
                 .multilineTextAlignment(.center)
@@ -2890,7 +2890,7 @@ struct OTSBExpressiveCarouselCard: View {
                 .padding(.horizontal, 4)
             if let artist = album.artistName {
                 Text(artist)
-                    .font(OTSBFont(11)) // labelSmall
+                    .font(otsbPoppinsFont(11)) // labelSmall
                     .foregroundStyle(OTSBColor.onSurfaceVariant)
                     .lineLimit(1).truncationMode(.tail)
                     .multilineTextAlignment(.center)
@@ -2899,7 +2899,7 @@ struct OTSBExpressiveCarouselCard: View {
             }
             if let year = album.year {
                 Text("\(year)")
-                    .font(OTSBFont(11))
+                    .font(otsbPoppinsFont(11))
                     .foregroundStyle(OTSBColor.outline)
                     .lineLimit(1)
                     .multilineTextAlignment(.center)
@@ -2950,18 +2950,18 @@ struct OTSBErrorState: View {
             }
             .frame(width: 64, height: 64)
             Text(config.errorUnknown)
-                .font(OTSBFont(16, .semibold)) // titleMedium SemiBold
+                .font(otsbPoppinsFont(16, .semibold)) // titleMedium SemiBold
                 .foregroundStyle(OTSBColor.onSurface)
                 .multilineTextAlignment(.center)
             Text(message)
-                .font(OTSBFont(12)) // bodySmall
+                .font(otsbPoppinsFont(12)) // bodySmall
                 .foregroundStyle(OTSBColor.onSurfaceVariant)
                 .multilineTextAlignment(.center)
             Button(action: onRetry) {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.counterclockwise") // R.drawable.replay
                         .font(.system(size: 16))
-                    Text(config.retry).font(OTSBFont(14, .medium))
+                    Text(config.retry).font(otsbPoppinsFont(14, .medium))
                 }
                 .foregroundStyle(OTSBColor.accent) // onPrimaryContainer
                 .padding(.horizontal, 24).padding(.vertical, 10)
@@ -2986,14 +2986,14 @@ struct OTSBEmptyState: View {
             }
             .frame(width: 64, height: 64)
             Text(config.noResultsFound)
-                .font(OTSBFont(16, .semibold))
+                .font(otsbPoppinsFont(16, .semibold))
                 .foregroundStyle(OTSBColor.onSurface)
                 .multilineTextAlignment(.center)
             Button(action: onRefresh) {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 16))
-                    Text(config.refresh).font(OTSBFont(14, .medium))
+                    Text(config.refresh).font(otsbPoppinsFont(14, .medium))
                 }
                 .foregroundStyle(OTSBColor.secondary) // onSecondaryContainer
                 .padding(.horizontal, 24).padding(.vertical, 10)
@@ -3022,7 +3022,7 @@ enum OTSBOnboardingHero { case discover, lyrics, canvas, audio, recognition, off
 
 struct OTSBOnboardingPage {
     var title: String
-    var body: String
+    var bodyText: String
     var hero: OTSBOnboardingHero
 }
 
@@ -3177,7 +3177,7 @@ struct OTSBGreetingStage: View {
                 // AnimatedContent(index, fadeIn 200 + slideInVertically {it/8}
                 // + scaleIn 0.96 togetherWith fadeOut 150 + scaleOut 1.04)
                 Text(config.greetings[min(index, config.greetings.count - 1)])
-                    .font(OTSBFont(40, .semibold)) // displaySmall 40sp SemiBold
+                    .font(otsbPoppinsFont(40, .semibold)) // displaySmall 40sp SemiBold
                     .tracking(-0.5)
                     .foregroundStyle(OTSBColor.onSurface)
                     .multilineTextAlignment(.center)
@@ -3187,7 +3187,7 @@ struct OTSBGreetingStage: View {
                         .combined(with: .scale(scale: 0.96)))
                 Spacer().frame(height: 18)
                 Text(config.tagline)
-                    .font(OTSBFont(16)) // titleMedium
+                    .font(otsbPoppinsFont(16)) // titleMedium
                     .foregroundStyle(OTSBColor.onSurfaceVariant)
                     .multilineTextAlignment(.center)
             }
@@ -3270,14 +3270,14 @@ struct OTSBTourStage: View {
                             + Double(-dragX / max(geo.size.width, 1))
                         Group {
                             if page.hero == .setup {
-                                OTSBSetupPageContent(title: page.title, body: page.body,
+                                OTSBSetupPageContent(title: page.title, bodyText: page.body,
                                                      config: config, appearance: appearance,
                                                      selectedAccent: selectedAccent,
                                                      onAppearanceChange: onAppearanceChange,
                                                      onAccentSelected: onAccentSelected,
                                                      offset: offset)
                             } else {
-                                OTSBTourPageContent(title: page.title, body: page.body,
+                                OTSBTourPageContent(title: page.title, bodyText: page.body,
                                                     hero: page.hero, offset: offset)
                             }
                         }
@@ -3324,7 +3324,7 @@ struct OTSBTourStage: View {
 
 struct OTSBTourPageContent: View {
     var title: String
-    var body: String
+    var bodyText: String
     var hero: OTSBOnboardingHero
     var offset: Double
     var body: some View {
@@ -3344,12 +3344,12 @@ struct OTSBTourPageContent: View {
             .frame(width: 232, height: 232)
             Spacer().frame(height: 40)
             Text(title)
-                .font(OTSBFont(24, .semibold)) // headlineSmall SemiBold
+                .font(otsbPoppinsFont(24, .semibold)) // headlineSmall SemiBold
                 .foregroundStyle(OTSBColor.onSurface)
                 .multilineTextAlignment(.center)
             Spacer().frame(height: 12)
-            Text(body)
-                .font(OTSBFont(16)) // bodyLarge
+            Text(bodyText)
+                .font(otsbPoppinsFont(16)) // bodyLarge
                 .foregroundStyle(OTSBColor.onSurfaceVariant)
                 .multilineTextAlignment(.center)
         }
@@ -3362,7 +3362,7 @@ struct OTSBTourPageContent: View {
 
 struct OTSBSetupPageContent: View {
     var title: String
-    var body: String
+    var bodyText: String
     var config = OTSBOnboardingConfig()
     var appearance: OTSBDarkMode = .auto
     var selectedAccent: String = OTSBOnboardingDefaultAccent
@@ -3374,12 +3374,12 @@ struct OTSBSetupPageContent: View {
         ScrollView { // verticalScroll(rememberScrollState())
             VStack(spacing: 0) {
                 Text(title)
-                    .font(OTSBFont(24, .semibold))
+                    .font(otsbPoppinsFont(24, .semibold))
                     .foregroundStyle(OTSBColor.onSurface)
                     .multilineTextAlignment(.center)
                 Spacer().frame(height: 10)
-                Text(body)
-                    .font(OTSBFont(16))
+                Text(bodyText)
+                    .font(otsbPoppinsFont(16))
                     .foregroundStyle(OTSBColor.onSurfaceVariant)
                     .multilineTextAlignment(.center)
                 Spacer().frame(height: 32)
@@ -3434,7 +3434,7 @@ struct OTSBSectionLabel: View {
     var text: String
     var body: some View {
         Text(text.uppercased())
-            .font(OTSBFont(14)) // labelLarge, letterSpacing 1.2sp
+            .font(otsbPoppinsFont(14)) // labelLarge, letterSpacing 1.2sp
             .tracking(1.2)
             .foregroundStyle(OTSBColor.onSurfaceVariant)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -3448,7 +3448,7 @@ struct OTSBOnboardingChoicePill: View {
     var body: some View {
         Button(action: onClick) {
             Text(label)
-                .font(OTSBFont(14)) // labelLarge
+                .font(otsbPoppinsFont(14)) // labelLarge
                 .foregroundStyle(selected ? Color.white : OTSBColor.onSurfaceVariant) // onPrimary
                 .lineLimit(1)
                 .frame(maxWidth: .infinity) // weight(1f)
@@ -3488,7 +3488,7 @@ struct OTSBOnboardingSkipButton: View {
         if visible {
             Button(action: onClick) {
                 Text(label)
-                    .font(OTSBFont(14, .medium))
+                    .font(otsbPoppinsFont(14, .medium))
                     .foregroundStyle(OTSBColor.accent)
                     .padding(.horizontal, 12).padding(.vertical, 8)
             }
@@ -3521,7 +3521,7 @@ struct OTSBOnboardingPrimaryButton: View {
     var body: some View {
         Button(action: onClick) {
             Text(label)
-                .font(OTSBFont(16, .semibold)) // titleMedium SemiBold
+                .font(otsbPoppinsFont(16, .semibold)) // titleMedium SemiBold
                 .foregroundStyle(.white) // onPrimary
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
@@ -3846,7 +3846,7 @@ struct OTSBStatsHero: View {
 // Toast, hiltViewModel/NavController/MenuState/LocalPlayerConnection, Coil allowHardware(false).
 // All top-level types OTSB-prefixed; grep of project + /tmp fragments found no prior OTSB types.
 
-private func otsbFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+private func otsbFontSmall(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
     Font.custom("Poppins", size: size).weight(weight)
 }
 
@@ -4100,7 +4100,7 @@ struct OTSBChip: View {
                 Image(systemName: systemImage).font(.system(size: 14, weight: .semibold))
                     .foregroundStyle((icon ?? label).color)
             }
-            Text(text).font(otsbFont(fontSize, weight)).tracking(tracking)
+            Text(text).font(otsbFontSmall(fontSize, weight)).tracking(tracking)
                 .foregroundStyle(label.color).lineLimit(1)
         }
         .padding(.horizontal, 12).frame(height: height)
@@ -4116,7 +4116,7 @@ struct OTSBAnimatedLongText: View {
     var fontSize: CGFloat; var color: OTSBRGB; var shadow: OTSBRGB
     @State private var current: Int64 = 0
     var body: some View {
-        Text("\(current)").font(otsbFont(fontSize, .black)).tracking(-3.5)
+        Text("\(current)").font(otsbFontSmall(fontSize, .black)).tracking(-3.5)
             .foregroundStyle(color.color)
             .shadow(color: shadow.color, radius: 22 / 2, x: 0, y: 6) // Shadow blur 22, offset (0,6)
             .task(id: target) {
@@ -4205,7 +4205,7 @@ struct OTSBYearInMusicScreen: View {
             if !isShareCaptureMode && isLastPage && hasData { shareFab }
             if let toast {
                 VStack { Spacer()
-                    Text(toast).font(otsbFont(14, .medium)).foregroundStyle(Color.white)
+                    Text(toast).font(otsbFontSmall(14, .medium)).foregroundStyle(Color.white)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(Color.black.opacity(0.8), in: Capsule()).padding(.bottom, 110)
                 }.transition(.opacity).zIndex(5)
@@ -4226,10 +4226,10 @@ struct OTSBYearInMusicScreen: View {
         .sheet(isPresented: $shareTextPresented) {
             // Fallback when parent supplies no image renderer: text summary share (see onShare caption).
             VStack(spacing: 16) {
-                Text(OTSBStrings.shareSummary).font(otsbFont(20, .heavy))
+                Text(OTSBStrings.shareSummary).font(otsbFontSmall(20, .heavy))
                 ShareLink(item: shareSummaryText) {
                     Label(OTSBStrings.share, systemImage: "square.and.arrow.up")
-                        .font(otsbFont(16, .bold)) }
+                        .font(otsbFontSmall(16, .bold)) }
             }.padding(24).presentationDetents([.height(180)])
         }
     }
@@ -4289,9 +4289,9 @@ struct OTSBYearInMusicScreen: View {
                 .simultaneousGesture(LongPressGesture().onEnded { _ in config.onBackToMain() })
                 Spacer()
                 VStack(spacing: 0) {
-                    Text(OTSBStrings.appName.uppercased()).font(otsbFont(11, .bold)).tracking(1.5)
+                    Text(OTSBStrings.appName.uppercased()).font(otsbFontSmall(11, .bold)).tracking(1.5)
                         .foregroundStyle(basePalette.textSecondary.color)
-                    Text(OTSBStrings.sonar).font(otsbFont(14, .heavy)).tracking(1.4)
+                    Text(OTSBStrings.sonar).font(otsbFontSmall(14, .heavy)).tracking(1.4)
                         .foregroundStyle(basePalette.textPrimary.color)
                 }
                 Spacer()
@@ -4380,14 +4380,14 @@ struct OTSBWelcomeSonarPage: View {
             OTSBChip(text: OTSBStrings.tagline.uppercased(), systemImage: "waveform",
                      container: accent.opacity(0.12), label: accent)
             Spacer().frame(height: 12)
-            Text(OTSBStrings.sonar).font(otsbFont(84, .black)).tracking(-3.5)
+            Text(OTSBStrings.sonar).font(otsbFontSmall(84, .black)).tracking(-3.5)
                 .foregroundStyle(palette.textPrimary.color)
                 .shadow(color: accent.opacity(0.45).color, radius: 9, x: 0, y: 6)
             Spacer().frame(height: 10)
             // Year badge: pulse 0.94<->1.06 / 2000ms reverse, linearGradient(accent, surfaceGlow).
             HStack(spacing: 10) {
-                Text("\(year)").font(otsbFont(28, .black)).foregroundStyle(palette.textPrimary.color)
-                Text(OTSBStrings.scanDepth.uppercased()).font(otsbFont(10, .black)).tracking(1.1)
+                Text("\(year)").font(otsbFontSmall(28, .black)).foregroundStyle(palette.textPrimary.color)
+                Text(OTSBStrings.scanDepth.uppercased()).font(otsbFontSmall(10, .black)).tracking(1.1)
                     .foregroundStyle(palette.textSecondary.color)
             }
             .padding(.horizontal, 24).padding(.vertical, 12)
@@ -4397,9 +4397,9 @@ struct OTSBWelcomeSonarPage: View {
             .otsbPulse(from: 0.94, to: 1.06, duration: 2)
             Spacer().frame(height: 36)
             VStack(alignment: .leading, spacing: 10) {
-                Text(OTSBStrings.welcomeLine1).font(otsbFont(16, .heavy)).lineSpacing(26 - 16)
+                Text(OTSBStrings.welcomeLine1).font(otsbFontSmall(16, .heavy)).lineSpacing(26 - 16)
                     .foregroundStyle(palette.textPrimary.color)
-                Text(OTSBStrings.welcomeLine2).font(otsbFont(16, .medium)).lineSpacing(24 - 16)
+                Text(OTSBStrings.welcomeLine2).font(otsbFontSmall(16, .medium)).lineSpacing(24 - 16)
                     .foregroundStyle(palette.textSecondary.color)
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -4409,7 +4409,7 @@ struct OTSBWelcomeSonarPage: View {
             HStack(spacing: 8) {
                 ForEach(0..<3, id: \.self) { i in OTSBWelcomeDot(accent: accent, index: i) }
                 Spacer().frame(width: 4)
-                Text(OTSBStrings.swipe).font(otsbFont(12, .semibold))
+                Text(OTSBStrings.swipe).font(otsbFontSmall(12, .semibold))
                     .foregroundStyle(palette.textSecondary.color)
             }
             Spacer()
@@ -4443,13 +4443,13 @@ struct OTSBMinutesSonarPage: View {
             OTSBChip(text: OTSBStrings.scanDepth.uppercased(), systemImage: "headphones",
                      container: accent.opacity(0.16), label: accent, shape: otsbBadgeShape)
             Spacer().frame(height: 30)
-            Text(OTSBStrings.detected).font(otsbFont(24, .light))
+            Text(OTSBStrings.detected).font(otsbFontSmall(24, .light))
                 .foregroundStyle(palette.textSecondary.color)
             Spacer().frame(height: 6)
             OTSBAnimatedLongText(target: displayValue, durationMs: 1800, fontSize: 96,
                                  color: palette.textPrimary, shadow: accent.opacity(0.55))
-            Text(displayLabel).font(otsbFont(32, .heavy)).tracking(0.8).foregroundStyle(accent.color)
-            Text(OTSBStrings.ofMusicScanned).font(otsbFont(24, .light))
+            Text(displayLabel).font(otsbFontSmall(32, .heavy)).tracking(0.8).foregroundStyle(accent.color)
+            Text(OTSBStrings.ofMusicScanned).font(otsbFontSmall(24, .light))
                 .foregroundStyle(palette.textSecondary.color)
             Spacer().frame(height: 32)
             if totalHours > 0 {
@@ -4459,7 +4459,7 @@ struct OTSBMinutesSonarPage: View {
                         Text("🎬").font(.system(size: 22)).frame(width: 44, height: 44)
                             .background(accent.opacity(0.18).color, in: otsbThumbShape)
                         Text(OTSBStrings.moviesEquivalent(movieCount))
-                            .font(otsbFont(14, .medium)).lineSpacing(22 - 14)
+                            .font(otsbFontSmall(14, .medium)).lineSpacing(22 - 14)
                             .foregroundStyle(palette.textSecondary.color)
                     }
                 }
@@ -4470,7 +4470,7 @@ struct OTSBMinutesSonarPage: View {
                     OTSBChip(text: "\(totalSongsPlayed)", systemImage: "play.fill",
                              container: accent.opacity(0.14), label: accent, shape: otsbChipShape,
                              height: 40, fontSize: 16, tracking: 0)
-                    Text(OTSBStrings.totalPlays).font(otsbFont(14, .semibold))
+                    Text(OTSBStrings.totalPlays).font(otsbFontSmall(14, .semibold))
                         .foregroundStyle(palette.textSecondary.color)
                 }
             }
@@ -4490,10 +4490,10 @@ struct OTSBTopSongsSonarPage: View {
             HStack(spacing: 8) {
                 Image(systemName: "chart.line.uptrend.xyaxis").font(.system(size: 18))
                     .foregroundStyle(accent.color)
-                Text(OTSBStrings.topFrequencies).font(otsbFont(28, .light))
+                Text(OTSBStrings.topFrequencies).font(otsbFontSmall(28, .light))
                     .foregroundStyle(palette.textSecondary.color)
             }
-            Text(OTSBStrings.topSignals).font(otsbFont(45, .black)).tracking(-1)
+            Text(OTSBStrings.topSignals).font(otsbFontSmall(45, .black)).tracking(-1)
                 .foregroundStyle(accent.color)
             Spacer().frame(height: 24)
             ForEach(Array(songs.prefix(5).enumerated()), id: \.element.id) { index, song in
@@ -4513,7 +4513,7 @@ private struct OTSBTopSongRow: View {
     var body: some View {
         let isFirst = index == 0
         HStack(spacing: 12) {
-            Text("\(index + 1)").font(otsbFont(38, .black))
+            Text("\(index + 1)").font(otsbFontSmall(38, .black))
                 .foregroundStyle((isFirst ? accent : palette.textSecondary).color)
                 .frame(width: 42, alignment: .trailing)
             OTSBAsyncImage(url: song.thumbnailURL, placeholder: palette.border)
@@ -4522,9 +4522,9 @@ private struct OTSBTopSongRow: View {
                     otsbThumbShape.stroke(LinearGradient(colors: [accent.color, palette.surfaceGlow.color],
                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2) } }
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title).font(otsbFont(16, isFirst ? .heavy : .semibold))
+                Text(song.title).font(otsbFontSmall(16, isFirst ? .heavy : .semibold))
                     .foregroundStyle(palette.textPrimary.color).lineLimit(1)
-                Text(OTSBStrings.nTime(song.songCountListened)).font(otsbFont(12))
+                Text(OTSBStrings.nTime(song.songCountListened)).font(otsbFontSmall(12))
                     .foregroundStyle(palette.textSecondary.color)
             }.frame(maxWidth: .infinity, alignment: .leading)
             if isFirst {
@@ -4566,7 +4566,7 @@ struct OTSBSongSpotlightSonarPage: View {
                         Text("👑").font(.system(size: 18)).frame(width: 38, height: 38)
                             .background(accent.color, in: Circle()).padding(.top, 10).padding(.trailing, 10)
                     }.padding(.vertical, 10).otsbPulse(from: 0.96, to: 1.04, duration: 1.8)
-                    Text(song.title).font(otsbFont(32, .black)).tracking(-0.4).lineLimit(2)
+                    Text(song.title).font(otsbFontSmall(32, .black)).tracking(-0.4).lineLimit(2)
                         .foregroundStyle(palette.textPrimary.color)
                         .shadow(color: Color.black.opacity(0.4), radius: 5, y: 3)
                     HStack(spacing: 10) {
@@ -4618,7 +4618,7 @@ struct OTSBArtistSpotlightSonarPage: View {
                     .onAppear { withAnimation(.linear(duration: 8.5).repeatForever(autoreverses: false)) {
                         ringRot = 360 } }
                     Spacer().frame(height: 26)
-                    Text(artist.name).font(otsbFont(36, .black)).tracking(-0.5)
+                    Text(artist.name).font(otsbFontSmall(36, .black)).tracking(-0.5)
                         .multilineTextAlignment(.center).lineLimit(2)
                         .foregroundStyle(palette.textPrimary.color)
                         .shadow(color: accent.opacity(0.45).color, radius: 8, y: 5)
@@ -4666,10 +4666,10 @@ struct OTSBListeningClockSonarPage: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
                 Image(systemName: "moon.zzz.fill").font(.system(size: 18)).foregroundStyle(accent.color)
-                Text(OTSBStrings.listeningClock.uppercased()).font(otsbFont(14, .heavy)).tracking(1.2)
+                Text(OTSBStrings.listeningClock.uppercased()).font(otsbFontSmall(14, .heavy)).tracking(1.2)
                     .foregroundStyle(palette.textSecondary.color)
             }
-            Text(OTSBStrings.listeningClockSub).font(otsbFont(45, .black)).tracking(-1)
+            Text(OTSBStrings.listeningClockSub).font(otsbFontSmall(45, .black)).tracking(-1)
                 .foregroundStyle(accent.color)
                 .shadow(color: accent.opacity(0.32).color, radius: 7)
             Spacer().frame(height: 6)
@@ -4679,9 +4679,9 @@ struct OTSBListeningClockSonarPage: View {
                         .background(accent.opacity(0.18).color, in: Circle())
                         .otsbPulse(from: 0.94, to: 1.08, duration: 1.5) // peak emoji pulse
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("You're a").font(otsbFont(14, .semibold)) // hardcoded in Kotlin
+                        Text("You're a").font(otsbFontSmall(14, .semibold)) // hardcoded in Kotlin
                             .foregroundStyle(palette.textSecondary.color)
-                        Text(peakLabel.uppercased()).font(otsbFont(28, .black)).tracking(-0.2)
+                        Text(peakLabel.uppercased()).font(otsbFontSmall(28, .black)).tracking(-0.2)
                             .foregroundStyle(accent.color)
                     }
                 }
@@ -4714,7 +4714,7 @@ struct OTSBClockBucketRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(emoji).font(.system(size: 18))
-            Text(label).font(otsbFont(14, .heavy)).foregroundStyle(palette.textPrimary.color)
+            Text(label).font(otsbFontSmall(14, .heavy)).foregroundStyle(palette.textPrimary.color)
                 .frame(width: 88, alignment: .leading)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -4724,7 +4724,7 @@ struct OTSBClockBucketRow: View {
                         .frame(width: geo.size.width * CGFloat(min(max(animatedPct, 0), 100)) / 100)
                 }
             }.frame(height: 14)
-            Text("\(Int(animatedPct))%").font(otsbFont(14, .black)).foregroundStyle(accent.color)
+            Text("\(Int(animatedPct))%").font(otsbFontSmall(14, .black)).foregroundStyle(accent.color)
                 .frame(width: 44, alignment: .trailing)
         }
         .opacity(enter).offset(y: (1 - enter) * 40)
@@ -4748,17 +4748,17 @@ struct OTSBTopAlbumsSonarPage: View {
             Spacer()
             HStack(spacing: 8) {
                 Image(systemName: "opticaldisc.fill").font(.system(size: 18)).foregroundStyle(accent.color)
-                Text(OTSBStrings.topFormats).font(otsbFont(28, .light))
+                Text(OTSBStrings.topFormats).font(otsbFontSmall(28, .light))
                     .foregroundStyle(palette.textSecondary.color)
             }
-            Text("Top 5 Transmissions").font(otsbFont(45, .black)).tracking(-1)
+            Text("Top 5 Transmissions").font(otsbFontSmall(45, .black)).tracking(-1)
                 .foregroundStyle(accent.color)
             Spacer().frame(height: 24)
             ForEach(Array(albums.prefix(5).enumerated()), id: \.element.id) { index, album in
                 let isFirst = index == 0
                 let artistNames = album.artistNames.prefix(2).joined(separator: " · ")
                 HStack(spacing: 12) {
-                    Text("\(index + 1)").font(otsbFont(34, .black))
+                    Text("\(index + 1)").font(otsbFontSmall(34, .black))
                         .foregroundStyle((isFirst ? accent : palette.textSecondary).color)
                         .frame(width: 40, alignment: .trailing)
                     OTSBAsyncImage(url: album.thumbnailURL, placeholder: palette.border)
@@ -4768,10 +4768,10 @@ struct OTSBTopAlbumsSonarPage: View {
                                 palette.surfaceGlow.color], startPoint: .topLeading,
                                 endPoint: .bottomTrailing), lineWidth: 2) } }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(album.title).font(otsbFont(16, isFirst ? .heavy : .semibold))
+                        Text(album.title).font(otsbFontSmall(16, isFirst ? .heavy : .semibold))
                             .foregroundStyle(palette.textPrimary.color).lineLimit(1)
                         if !artistNames.isEmpty {
-                            Text(artistNames).font(otsbFont(12))
+                            Text(artistNames).font(otsbFontSmall(12))
                                 .foregroundStyle(palette.textSecondary.color).lineLimit(1)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -4799,16 +4799,16 @@ struct OTSBAlbumCollageSonarPage: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "opticaldisc.fill").font(.system(size: 18)).foregroundStyle(accent.color)
-                Text(OTSBStrings.albumCollage.uppercased()).font(otsbFont(14, .heavy)).tracking(1.2)
+                Text(OTSBStrings.albumCollage.uppercased()).font(otsbFontSmall(14, .heavy)).tracking(1.2)
                     .foregroundStyle(palette.textSecondary.color)
             }
-            Text(OTSBStrings.albumCollageSub).font(otsbFont(36, .black)).tracking(-0.6)
+            Text(OTSBStrings.albumCollageSub).font(otsbFontSmall(36, .black)).tracking(-0.6)
                 .foregroundStyle(accent.color)
                 .shadow(color: accent.opacity(0.34).color, radius: 7)
             Spacer().frame(height: 20)
             if top4.isEmpty {
                 OTSBSonarGlassCard(palette: palette, shape: otsbStatBoxLeft) {
-                    Text(OTSBStrings.noListeningData).font(otsbFont(16, .medium))
+                    Text(OTSBStrings.noListeningData).font(otsbFontSmall(16, .medium))
                         .foregroundStyle(palette.textSecondary.color)
                 }
             } else {
@@ -4848,10 +4848,10 @@ struct OTSBAlbumCollageSonarPage: View {
                                      label: accent, shape: otsbBadgeShape, height: 32,
                                      fontSize: 12, weight: .black, tracking: 0)
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(a.title).font(otsbFont(16, .heavy))
+                                Text(a.title).font(otsbFontSmall(16, .heavy))
                                     .foregroundStyle(palette.textPrimary.color).lineLimit(1)
                                 Text(a.artistNames.joined(separator: " · "))
-                                    .font(otsbFont(12, .medium))
+                                    .font(otsbFontSmall(12, .medium))
                                     .foregroundStyle(palette.textSecondary.color).lineLimit(1)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -4893,10 +4893,10 @@ struct OTSBCollageTile: View {
                 Spacer()
                 if rank == 1, let album {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(album.title).font(otsbFont(16, .black)).foregroundStyle(Color.white)
+                        Text(album.title).font(otsbFontSmall(16, .black)).foregroundStyle(Color.white)
                             .lineLimit(1).shadow(color: Color.black.opacity(0.7), radius: 4)
                         Text(album.artistNames.joined(separator: " · "))
-                            .font(otsbFont(12, .semibold))
+                            .font(otsbFontSmall(12, .semibold))
                             .foregroundStyle(Color.white.opacity(0.85)).lineLimit(1)
                             .shadow(color: Color.black.opacity(0.6), radius: 3)
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -4933,12 +4933,12 @@ struct OTSBProfileSonarPage: View {
                     palette.surfaceGlow.color, accent.color], center: .center), lineWidth: 2))
                 .otsbPulse(from: 0.92, to: 1.08, duration: 1.4)
             Spacer().frame(height: 18)
-            Text(profile.title).font(otsbFont(36, .black)).tracking(-1)
+            Text(profile.title).font(otsbFontSmall(36, .black)).tracking(-1)
                 .foregroundStyle(accent.color)
                 .shadow(color: accent.opacity(0.5).color, radius: 9, y: 4)
             Spacer().frame(height: 16)
             OTSBSonarGlassCard(palette: palette, shape: otsbCardShape) {
-                Text(profile.description).font(otsbFont(16, .medium)).lineSpacing(26 - 16)
+                Text(profile.description).font(otsbFontSmall(16, .medium)).lineSpacing(26 - 16)
                     .foregroundStyle(palette.textSecondary.color)
             }
             if let song = topSong {
@@ -4948,9 +4948,9 @@ struct OTSBProfileSonarPage: View {
                         Text("🎵").font(.system(size: 20)).frame(width: 42, height: 42)
                             .background(accent.opacity(0.18).color, in: otsbThumbShape)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(OTSBStrings.anthem).font(otsbFont(11, .heavy))
+                            Text(OTSBStrings.anthem).font(otsbFontSmall(11, .heavy))
                                 .foregroundStyle(accent.color)
-                            Text(song.title).font(otsbFont(16, .semibold))
+                            Text(song.title).font(otsbFontSmall(16, .semibold))
                                 .foregroundStyle(palette.textPrimary.color).lineLimit(2)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -4999,14 +4999,14 @@ struct OTSBReportSonarPage: View {
                             .foregroundStyle(accent.color).frame(width: 42, height: 42)
                             .background(accent.opacity(0.18).color, in: Circle())
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(OTSBStrings.yearInMusic).font(otsbFont(14, .heavy))
+                            Text(OTSBStrings.yearInMusic).font(otsbFontSmall(14, .heavy))
                                 .foregroundStyle(palette.textPrimary.color)
-                            Text(OTSBStrings.summary(year)).font(otsbFont(12, .semibold))
+                            Text(OTSBStrings.summary(year)).font(otsbFontSmall(12, .semibold))
                                 .foregroundStyle(palette.textSecondary.color)
                         }
                     }
                     Spacer().frame(height: 12)
-                    Text(OTSBStrings.yourReport).font(otsbFont(36, .black)).tracking(-1)
+                    Text(OTSBStrings.yourReport).font(otsbFontSmall(36, .black)).tracking(-1)
                         .lineSpacing(44 - 36).foregroundStyle(palette.textPrimary.color)
                         .shadow(color: accent.opacity(0.4).color, radius: 7, y: 4)
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -5025,7 +5025,7 @@ struct OTSBReportSonarPage: View {
                                  container: accent.opacity(0.18), label: accent,
                                  height: 26, fontSize: 11, tracking: 0)
                         if topSong == nil && topArtist == nil && topAlbum == nil {
-                            Text(OTSBStrings.noListeningData).font(otsbFont(14))
+                            Text(OTSBStrings.noListeningData).font(otsbFontSmall(14))
                                 .foregroundStyle(palette.textSecondary.color)
                         } else {
                             if let s = topSong {
@@ -5050,11 +5050,11 @@ struct OTSBReportSonarPage: View {
                     HStack(spacing: 6) {
                         Image(systemName: "waveform").font(.system(size: 14))
                             .foregroundStyle(palette.textSecondary.color)
-                        Text("\(OTSBStrings.appName) · \(year)").font(otsbFont(11, .semibold))
+                        Text("\(OTSBStrings.appName) · \(year)").font(otsbFontSmall(11, .semibold))
                             .foregroundStyle(palette.textSecondary.color)
                     }
                     Spacer()
-                    Text(OTSBStrings.yearInMusic).font(otsbFont(11, .heavy)).tracking(1.1)
+                    Text(OTSBStrings.yearInMusic).font(otsbFontSmall(11, .heavy)).tracking(1.1)
                         .foregroundStyle(palette.textSecondary.color)
                 }.padding(.bottom, 4)
             }.padding(.horizontal, 22)
@@ -5090,7 +5090,7 @@ struct OTSBSonarYearChip: View {
         Button(action: onClick) {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.down").font(.system(size: 15, weight: .semibold))
-                Text("\(year)").font(otsbFont(14, .heavy))
+                Text("\(year)").font(otsbFontSmall(14, .heavy))
             }
             .foregroundStyle(palette.accent.color)
             .padding(.horizontal, 12).frame(height: 32)
@@ -5111,7 +5111,7 @@ struct OTSBSonarShareFab: View {
                     ProgressView().tint(palette.onAccent.color).frame(width: 20, height: 20)
                 } else {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .semibold))
-                    Text(OTSBStrings.share).font(otsbFont(14, .heavy))
+                    Text(OTSBStrings.share).font(otsbFontSmall(14, .heavy))
                 }
             }
             .foregroundStyle(palette.onAccent.color)
@@ -5135,7 +5135,7 @@ struct OTSBSonarYearPickerSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Capsule().fill(seeds.onSurfaceVariant.opacity(0.4).color)
                 .frame(width: 40, height: 4).frame(maxWidth: .infinity)
-            Text(OTSBStrings.selectYear).font(otsbFont(22, .heavy)).foregroundStyle(Color.white)
+            Text(OTSBStrings.selectYear).font(otsbFontSmall(22, .heavy)).foregroundStyle(Color.white)
             ScrollView {
                 VStack(spacing: 10) {
                     ForEach(availableYears, id: \.self) { year in
@@ -5144,7 +5144,7 @@ struct OTSBSonarYearPickerSheet: View {
                             HStack(spacing: 8) {
                                 if isSelected {
                                     Image(systemName: "checkmark").font(.system(size: 18, weight: .bold)) }
-                                Text("\(year)").font(otsbFont(22, isSelected ? .black : .semibold))
+                                Text("\(year)").font(otsbFontSmall(22, isSelected ? .black : .semibold))
                                 Spacer()
                             }
                             .foregroundStyle(isSelected ? seeds.primary.color : Color.white)
@@ -5192,8 +5192,8 @@ struct OTSBSonarStatBox: View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: systemImage).font(.system(size: 18)).foregroundStyle(accent.color)
                 .frame(width: 38, height: 38).background(accent.opacity(0.18).color, in: Circle())
-            Text(value).font(otsbFont(22, .black)).foregroundStyle(accent.color).lineLimit(1)
-            Text(label).font(otsbFont(11, .semibold)).foregroundStyle(palette.textSecondary.color)
+            Text(value).font(otsbFontSmall(22, .black)).foregroundStyle(accent.color).lineLimit(1)
+            Text(label).font(otsbFontSmall(11, .semibold)).foregroundStyle(palette.textSecondary.color)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.border.color, in: shape)
@@ -5211,8 +5211,8 @@ struct OTSBSonarHighlightRow: View {
                 .frame(width: 40, height: 40)
                 .background(accent.opacity(0.2).color, in: otsbThumbShape)
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(otsbFont(11, .heavy)).foregroundStyle(accent.color)
-                Text(value).font(otsbFont(16, .semibold))
+                Text(label).font(otsbFontSmall(11, .heavy)).foregroundStyle(accent.color)
+                Text(value).font(otsbFontSmall(16, .semibold))
                     .foregroundStyle(palette.textPrimary.color).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }

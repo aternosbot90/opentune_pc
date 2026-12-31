@@ -267,7 +267,7 @@ struct OTSTMusicTogetherScreen: View {
 
     // rememberPreference(...) — PreferenceKeys.kt keys/defaults, verbatim.
     @AppStorage("together_welcome_shown") private var welcomeShown = false
-    @AppStorage("together_display_name") private var displayName: String
+    @AppStorage("together_display_name") private var displayName: String = ""
     @AppStorage("together_default_port") private var port = 42117
     @AppStorage("together_allow_guests_add_tracks") private var allowAddTracks = true
     @AppStorage("together_allow_guests_control_playback") private var allowControlPlayback = false
@@ -6354,7 +6354,7 @@ struct OTST3Scheme {
     var outlineVariant: Color { isDark ? OTTheme.outline : Color.black.opacity(0.2) }
 }
 
-private enum OTST3SeedRole: String, CaseIterable { // SeedRole
+enum OTST3SeedRole: String, CaseIterable { // SeedRole
     case primary = "PRIMARY", secondary = "SECONDARY",
          tertiary = "TERTIARY", neutral = "NEUTRAL"
     var label: String {
@@ -7345,7 +7345,7 @@ struct OTST3UpdateDeps {
     }
 }
 
-private enum OTST3UpdateCheckState: Equatable { // UpdateCheckState sealed
+enum OTST3UpdateCheckState: Equatable { // UpdateCheckState sealed
     case idle, loading, upToDate
     case updateAvailable(OTST3UpdateInfo)
     case error(String)
