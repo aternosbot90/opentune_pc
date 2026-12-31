@@ -1193,7 +1193,7 @@ final class OTLyricsHelper {
     }
 
     // suspend fun getAllLyrics(mediaId, songTitle, songArtists, songAlbum,
-    //                          duration, callback: (LyricsResult) -> Unit)
+    //                          duration, callback: (LyricsResult) -> Void)
     func getAllLyrics(mediaId: String, songTitle: String, songArtists: String,
                       songAlbum: String?, duration: Int,
                       callback: @escaping (OTLyricsResult) -> Void) async {

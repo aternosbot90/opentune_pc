@@ -536,7 +536,7 @@ final class OTPreferenceStore: ObservableObject {
         return raw as? Key.Value
     }
 
-    // fun launchEdit(dataStore, block: MutablePreferences.() -> Unit)
+    // fun launchEdit(dataStore, block: MutablePreferences.() -> Void)
     // Android launches the edit on an IO scope; the block mutates a mutable
     // copy and DataStore persists it. iOS applies the same mutation to a
     // dictionary copy and writes the changed entries back to UserDefaults
@@ -6007,11 +6007,12 @@ enum OTYTPlayerUtils {
             candidates = audioFormats.sorted(by: preferHigher)
         }
 
-        log("v", "Available audio formats: \(candidates.prefix(12).map { format in
+        let formatDescriptions = candidates.prefix(12).map { format -> String in
             let codec = extractCodec(format.mimeType)
             let direct = format.url != nil ? "direct" : "cipher"
             return "\(format.mimeType) (\(direct), codec=\(codec ?? "unknown")) @ \(format.bitrate)bps"
-        })")
+        }
+        log("v", "Available audio formats: \(formatDescriptions)")
 
         return candidates
     }

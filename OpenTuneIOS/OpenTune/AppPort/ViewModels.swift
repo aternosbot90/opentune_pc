@@ -787,7 +787,7 @@ final class OTAutoPlaylistViewModel: ObservableObject {
             guard let self else { return }
             isRefreshing = true
             // try { when (playlist) { "liked" -> syncUtils.syncLikedSongs()
-            //                         else -> Unit } }
+            //                         else -> Void } }
             // catch (e: Exception) { reportException(e) }
             // finally { _isRefreshing.value = false }
             // OTUtilSyncManager.syncLikedSongs() reports its own failures
@@ -3845,19 +3845,19 @@ final class OTHomeViewModel: ObservableObject {
         }
     }
 
-    private var _isLoadingMore = false
+    private var isLoadingMoreRaw = false
     func loadMoreYouTubeItems(continuation: String?) {
-        if continuation == nil || _isLoadingMore { return }
+        if continuation == nil || isLoadingMoreRaw { return }
         let hideExplicit = OTPreferenceKeys.HideExplicitKey.get(false)
         let hideVideo = OTPreferenceKeys.HideVideoKey.get(false)
 
         Task { @MainActor [weak self] in
             guard let self, let continuation else { return }
-            _isLoadingMore = true
+            isLoadingMoreRaw = true
             guard let nextSections = try? await OTYouTube.home(
                 continuation: continuation).get()
             else {
-                _isLoadingMore = false
+                isLoadingMoreRaw = false
                 return
             }
             var copy = nextSections
@@ -3872,7 +3872,7 @@ final class OTHomeViewModel: ObservableObject {
                 }
             homePage = copy
             recomputeDerived()
-            _isLoadingMore = false
+            isLoadingMoreRaw = false
         }
     }
 
@@ -4764,8 +4764,8 @@ final class OTLocalPlaylistViewModel: ObservableObject {
     private let viewCountsSemaphore = OTVM2AsyncSemaphore(permits: 4)
 
     // Playlist Suggestions State
-    private var _playlistSuggestions: OTPlaylistSuggestion? = nil
-    /// combine(_playlistSuggestions, playlistSongs): drop songs already in
+    private var playlistSuggestionsRaw: OTPlaylistSuggestion? = nil
+    /// combine(playlistSuggestionsRaw, playlistSongs): drop songs already in
     /// the playlist, take(10).
     @Published private(set) var playlistSuggestions: OTPlaylistSuggestion? = nil
 
@@ -4881,7 +4881,7 @@ final class OTLocalPlaylistViewModel: ObservableObject {
     }
 
     private func recomputePlaylistSuggestions() {
-        guard var suggestions = _playlistSuggestions else {
+        guard var suggestions = playlistSuggestionsRaw else {
             playlistSuggestions = nil
             return
         }
@@ -4978,7 +4978,7 @@ final class OTLocalPlaylistViewModel: ObservableObject {
                         .shouldRefreshSuggestions(
                             lastTimestamp: suggestionsCacheTimestamp)
 
-                if !shouldRefresh && _playlistSuggestions != nil {
+                if !shouldRefresh && playlistSuggestionsRaw != nil {
                     return // Use cached suggestions
                 }
 
@@ -4986,7 +4986,7 @@ final class OTLocalPlaylistViewModel: ObservableObject {
                 defer { self.isLoadingSuggestions = false }
 
                 // Clear state for refresh
-                _playlistSuggestions = nil
+                playlistSuggestionsRaw = nil
                 recomputePlaylistSuggestions()
                 currentSuggestionQueryIndex = 0
                 // Keep previously suggested IDs to avoid showing them again
@@ -5006,7 +5006,7 @@ final class OTLocalPlaylistViewModel: ObservableObject {
                     Int64(Date().timeIntervalSince1970 * 1000)
 
                 if queries.isEmpty {
-                    _playlistSuggestions = OTPlaylistSuggestion(
+                    playlistSuggestionsRaw = OTPlaylistSuggestion(
                         items: [], continuation: nil, currentQueryIndex: 0,
                         totalQueries: 0, query: "", hasMore: false)
                     recomputePlaylistSuggestions()
@@ -5026,7 +5026,7 @@ final class OTLocalPlaylistViewModel: ObservableObject {
                 guard let self else { return }
                 if isLoadingSuggestions { return }
 
-                guard let currentSuggestions = _playlistSuggestions else {
+                guard let currentSuggestions = playlistSuggestionsRaw else {
                     return
                 }
                 let queries = suggestionQueries
@@ -5049,7 +5049,7 @@ final class OTLocalPlaylistViewModel: ObservableObject {
                     // No more queries and no continuation
                     var copy = currentSuggestions
                     copy.hasMore = false
-                    _playlistSuggestions = copy
+                    playlistSuggestionsRaw = copy
                     recomputePlaylistSuggestions()
                 }
             }
@@ -5065,11 +5065,11 @@ final class OTLocalPlaylistViewModel: ObservableObject {
         suggestedSongIds.insert(songId)
 
         // Also remove from current suggestions list
-        if var currentSuggestions = _playlistSuggestions {
+        if var currentSuggestions = playlistSuggestionsRaw {
             currentSuggestions.items = currentSuggestions.items.filter {
                 otVM2RawId($0) != songId
             }
-            _playlistSuggestions = currentSuggestions
+            playlistSuggestionsRaw = currentSuggestions
             recomputePlaylistSuggestions()
         }
     }
@@ -5170,10 +5170,10 @@ final class OTLocalPlaylistViewModel: ObservableObject {
         suggestedSongIds.formUnion(filteredItems.map { $0.id })
 
         // Update suggestions state
-        let newSuggestions = (_playlistSuggestions?.items ?? [])
+        let newSuggestions = (playlistSuggestionsRaw?.items ?? [])
             + filteredItems.map(otVM2YTItem)
 
-        _playlistSuggestions = OTPlaylistSuggestion(
+        playlistSuggestionsRaw = OTPlaylistSuggestion(
             items: newSuggestions,
             continuation: result.continuation,
             currentQueryIndex: currentIndex,
@@ -5203,10 +5203,10 @@ final class OTLocalPlaylistViewModel: ObservableObject {
             } else if currentIndex < queries.count - 1 {
                 currentSuggestionQueryIndex = currentIndex + 1
                 await loadNextSuggestionPage()
-            } else if var currentSuggestions = _playlistSuggestions {
+            } else if var currentSuggestions = playlistSuggestionsRaw {
                 // No more items and no more queries
                 currentSuggestions.hasMore = false
-                _playlistSuggestions = currentSuggestions
+                playlistSuggestionsRaw = currentSuggestions
                 recomputePlaylistSuggestions()
             }
             return
@@ -5220,15 +5220,15 @@ final class OTLocalPlaylistViewModel: ObservableObject {
         suggestedSongIds.formUnion(filteredItems.map { $0.id })
 
         // Update suggestions state
-        if var currentSuggestions = _playlistSuggestions {
+        if var currentSuggestions = playlistSuggestionsRaw {
             currentSuggestions.items += filteredItems.map(otVM2YTItem)
             currentSuggestions.continuation = result.continuation
             currentSuggestions.hasMore = result.continuation != nil
                 || currentSuggestions.currentQueryIndex
                     < suggestionQueries.count - 1
-            _playlistSuggestions = currentSuggestions
+            playlistSuggestionsRaw = currentSuggestions
         } else {
-            _playlistSuggestions = OTPlaylistSuggestion(
+            playlistSuggestionsRaw = OTPlaylistSuggestion(
                 items: filteredItems.map(otVM2YTItem),
                 continuation: result.continuation,
                 currentQueryIndex: currentSuggestionQueryIndex,

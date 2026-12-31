@@ -5557,7 +5557,7 @@ struct OTMenuCAddToPlaylistSheet: View {
 struct OTPlaylistMenuView: View {
     var playlist: PlaylistItem
     var subtitle: String? = nil // PlaylistListItem supporting text (song count etc.)
-    var onDismiss: () -> Unit = {}
+    var onDismiss: () -> Void = {}
     var autoPlaylist: Bool = false       // Kotlin autoPlaylist: Boolean? = false
     var downloadPlaylist: Bool = false   // Kotlin downloadPlaylist: Boolean? = false
     var songCount: Int = 0               // songs.size; Play/Shuffle no-op when empty
@@ -5567,18 +5567,18 @@ struct OTPlaylistMenuView: View {
     var downloadState: OTMenuCDownloadState = .stopped
     var fallbackThumbnailURLs: [URL] = [] // playlist.songThumbnails.filterNotNull()
     // Actions (Kotlin bodies in comments at each row):
-    var onToggleBookmark: () -> Unit = {}            // database.query { update(toggleLike()) }
-    var onPlay: () -> Unit = {}                      // playQueue(ListQueue(name, songs))
-    var onShuffle: () -> Unit = {}                   // playQueue(ListQueue(name, songs.shuffled()))
+    var onToggleBookmark: () -> Void = {}            // database.query { update(toggleLike()) }
+    var onPlay: () -> Void = {}                      // playQueue(ListQueue(name, songs))
+    var onShuffle: () -> Void = {}                   // playQueue(ListQueue(name, songs.shuffled()))
     var onShare: (String) -> Void = { _ in }         // ACTION_SEND chooser, playlist URL
     var onStartRadio: (String) -> Void = { _ in }    // YouTube.playlist(browseId).radioEndpoint -> YouTubeQueue
-    var onPlayNext: () -> Unit = {}                  // playerConnection.playNext(songs)
-    var onAddToQueue: () -> Unit = {}                // playerConnection.addToQueue(songs)
+    var onPlayNext: () -> Void = {}                  // playerConnection.playNext(songs)
+    var onAddToQueue: () -> Void = {}                // playerConnection.addToQueue(songs)
     var onSaveEdit: (String, String?) -> Void = { _, _ in } // update(name, thumbnailUrl, lastUpdateTime) + YouTube.renamePlaylist
     var onAssignTags: ([String]) -> Void = { _ in }  // AssignTagsDialog(database, playlistId)
-    var onDownload: () -> Unit = {}                  // DownloadService.sendAddDownload per song
-    var onRemoveDownload: () -> Unit = {}            // DownloadService.sendRemoveDownload per song
-    var onDeletePlaylist: () -> Unit = {}            // toggleLike if bookmarked + delete + YouTube.deletePlaylist
+    var onDownload: () -> Void = {}                  // DownloadService.sendAddDownload per song
+    var onRemoveDownload: () -> Void = {}            // DownloadService.sendRemoveDownload per song
+    var onDeletePlaylist: () -> Void = {}            // toggleLike if bookmarked + delete + YouTube.deletePlaylist
     var assignTagsContent: () -> AnyView = { AnyView(EmptyView()) }
     var hasAssignTagsContent: Bool = false
 
@@ -5813,20 +5813,20 @@ struct OTSelectionSongsMenuView: View {
     // @Composable fun SelectionSongMenu(songSelection: List<Song>, onDismiss,
     //   clearAction, songPosition: List<PlaylistSongMap>? = emptyList())
     var songs: [SongItem] = []
-    var onDismiss: () -> Unit = {}
-    var clearAction: () -> Unit = {}     // clears the multi-selection in the caller
+    var onDismiss: () -> Void = {}
+    var clearAction: () -> Void = {}     // clears the multi-selection in the caller
     var songPositionCount: Int = 0       // songPosition?.size; Delete row iff != 0
     var allInLibrary: Bool = false       // songSelection.all { it.song.inLibrary != null }
     var allLiked: Bool = false           // isNotEmpty && all { it.song.liked }
     var downloadState: OTMenuCDownloadState = .stopped
-    var onPlay: () -> Unit = {}          // playQueue(ListQueue("Selection", songs)); clearAction()
-    var onShuffle: () -> Unit = {}       // playQueue(ListQueue("Selection", songs.shuffled())); clearAction()
-    var onAddToQueue: () -> Unit = {}    // addToQueue(songs); clearAction()
-    var onToggleLibrary: () -> Unit = {} // allInLibrary ? toggleLibrary each : insert+inLibrary(now) each; clearAction()
-    var onDownload: () -> Unit = {}      // sendAddDownload per song; menu stays open
-    var onRemoveDownload: () -> Unit = {} // sendRemoveDownload per song (after confirm)
-    var onToggleLikeAll: () -> Unit = {} // toggleLike + syncUtils.likeSong for changed songs
-    var onDeleteFromPlaylist: () -> Unit = {} // move each to Int.MAX_VALUE then delete map; onDismiss+clearAction
+    var onPlay: () -> Void = {}          // playQueue(ListQueue("Selection", songs)); clearAction()
+    var onShuffle: () -> Void = {}       // playQueue(ListQueue("Selection", songs.shuffled())); clearAction()
+    var onAddToQueue: () -> Void = {}    // addToQueue(songs); clearAction()
+    var onToggleLibrary: () -> Void = {} // allInLibrary ? toggleLibrary each : insert+inLibrary(now) each; clearAction()
+    var onDownload: () -> Void = {}      // sendAddDownload per song; menu stays open
+    var onRemoveDownload: () -> Void = {} // sendRemoveDownload per song (after confirm)
+    var onToggleLikeAll: () -> Void = {} // toggleLike + syncUtils.likeSong for changed songs
+    var onDeleteFromPlaylist: () -> Void = {} // move each to Int.MAX_VALUE then delete map; onDismiss+clearAction
     var addToPlaylistContent: () -> AnyView = { AnyView(EmptyView()) }
     var hasAddToPlaylistContent: Bool = false
 
@@ -5955,18 +5955,18 @@ struct OTSelectionSongsMenuView: View {
 struct OTSelectionMediaMetadataMenuView: View {
     var songs: [SongItem] = []           // MediaMetadata selection (id/title/liked)
     var currentItemsCount: Int = 0       // currentItems: List<Timeline.Window>
-    var onDismiss: () -> Unit = {}
-    var clearAction: () -> Unit = {}
+    var onDismiss: () -> Void = {}
+    var clearAction: () -> Void = {}
     var allLiked: Bool = false           // isNotEmpty && all { it.liked }
     var autoDownloadOnLike: Bool = true  // AutoDownloadOnLikeKey, default true
     var downloadState: OTMenuCDownloadState = .stopped
-    var onDeleteFromQueue: () -> Unit = {} // player.removeMediaItem(firstPeriodIndex - i++) if COMMAND_CHANGE_MEDIA_ITEMS
-    var onPlay: () -> Unit = {}
-    var onShuffle: () -> Unit = {}
-    var onAddToQueue: () -> Unit = {}
-    var onLikeAll: () -> Unit = {}       // see row comment; menu stays open, no clearAction
-    var onDownload: () -> Unit = {}
-    var onRemoveDownload: () -> Unit = {}
+    var onDeleteFromQueue: () -> Void = {} // player.removeMediaItem(firstPeriodIndex - i++) if COMMAND_CHANGE_MEDIA_ITEMS
+    var onPlay: () -> Void = {}
+    var onShuffle: () -> Void = {}
+    var onAddToQueue: () -> Void = {}
+    var onLikeAll: () -> Void = {}       // see row comment; menu stays open, no clearAction
+    var onDownload: () -> Void = {}
+    var onRemoveDownload: () -> Void = {}
     var addToPlaylistContent: () -> AnyView = { AnyView(EmptyView()) }
     var hasAddToPlaylistContent: Bool = false
 
@@ -6074,7 +6074,7 @@ struct OTSongMenuView: View {
     var hasEvent: Bool = false           // event: Event? = null (history row)
     var hasPlaylistSong: Bool = false    // playlistSong: PlaylistSong? = null
     var playlistBrowseID: String? = nil  // playlistBrowseId: String? = null
-    var onDismiss: () -> Unit = {}
+    var onDismiss: () -> Void = {}
     var isFromCache: Bool = false        // isFromCache: Boolean = false
     var isLiked: Bool = false            // song.song.liked
     var inLibrary: Bool = false          // song.song.inLibrary != null
@@ -6086,24 +6086,24 @@ struct OTSongMenuView: View {
     var externalDownloaderPackage: String = ""  // ExternalDownloaderPackageKey default ""
     var isInSpeedDial: Bool = false      // song.id in speedDialSongs (max 24)
     var downloadState: OTMenuCDownloadState = .stopped // metadata?.downloadState ?: download?.state
-    var onToggleLike: () -> Unit = {}    // toggleLike + syncUtils.likeSong + autoDownload if liked&&pref
-    var onStartRadio: () -> Unit = {}    // playQueue(YouTubeQueue.radio(metadata))
-    var onPlayNext: () -> Unit = {}      // playNext(song.toMediaItem())
-    var onAddToQueue: () -> Unit = {}    // addToQueue(song.toMediaItem())
+    var onToggleLike: () -> Void = {}    // toggleLike + syncUtils.likeSong + autoDownload if liked&&pref
+    var onStartRadio: () -> Void = {}    // playQueue(YouTubeQueue.radio(metadata))
+    var onPlayNext: () -> Void = {}      // playNext(song.toMediaItem())
+    var onAddToQueue: () -> Void = {}    // addToQueue(song.toMediaItem())
     var onShare: (String) -> Void = { _ in } // ACTION_SEND "https://music.youtube.com/watch?v=${id}"
     var onSaveEdit: (String, String) -> Void = { _, _ in } // update title + first artist name
-    var onToggleLibrary: () -> Unit = {} // database.query { update(toggleLibrary()) }
-    var onToggleSpeedDial: () -> Unit = {} // rewrite SpeedDialSongIdsKey (distinct, take 24)
-    var onRemoveFromHistory: () -> Unit = {}  // database.query { delete(event) }
-    var onRemoveFromPlaylist: () -> Unit = {} // move to maxPosition, delete map, YouTube.removeFromPlaylist(browseId, songId, setVideoId)
-    var onRemoveFromCache: () -> Unit = {}    // cacheViewModel.removeSongFromCache(song.id)
-    var onDownload: () -> Unit = {}      // sendAddDownload + syncOfflineAssets + Toast "Downloading"
-    var onRemoveDownload: () -> Unit = {} // sendRemoveDownload immediately, NO confirm here
+    var onToggleLibrary: () -> Void = {} // database.query { update(toggleLibrary()) }
+    var onToggleSpeedDial: () -> Void = {} // rewrite SpeedDialSongIdsKey (distinct, take 24)
+    var onRemoveFromHistory: () -> Void = {}  // database.query { delete(event) }
+    var onRemoveFromPlaylist: () -> Void = {} // move to maxPosition, delete map, YouTube.removeFromPlaylist(browseId, songId, setVideoId)
+    var onRemoveFromCache: () -> Void = {}    // cacheViewModel.removeSongFromCache(song.id)
+    var onDownload: () -> Void = {}      // sendAddDownload + syncOfflineAssets + Toast "Downloading"
+    var onRemoveDownload: () -> Void = {} // sendRemoveDownload immediately, NO confirm here
     var onOpenWithDownloader: (String) -> Void = { _ in } // ACTION_VIEW setPackage(package) — Android-only, captioned
     var onViewArtist: (String) -> Void = { _ in } // navController.navigate("artist/${id}")
     var onViewAlbum: (String) -> Void = { _ in }  // navController.navigate("album/${albumId}")
-    var onRefetch: () -> Unit = {}       // YouTube.queue(listOf(id)) -> database.update(song, newMetadata)
-    var onDetails: () -> Unit = {}       // bottomSheetPageState.show { ShowMediaInfo(song.id) }
+    var onRefetch: () -> Void = {}       // YouTube.queue(listOf(id)) -> database.update(song, newMetadata)
+    var onDetails: () -> Void = {}       // bottomSheetPageState.show { ShowMediaInfo(song.id) }
     var addToPlaylistContent: () -> AnyView = { AnyView(EmptyView()) }
     var hasAddToPlaylistContent: Bool = false
     var alreadyInPlaylistTitles: [String] = [] // notAddedList equivalent (single song)
@@ -6391,7 +6391,7 @@ struct OTSongMenuView: View {
 struct OTYouTubeAlbumMenuView: View {
     var album: AlbumItem
     var subtitle: String? = nil          // YouTubeListItem supporting text (artist • year)
-    var onDismiss: () -> Unit = {}
+    var onDismiss: () -> Void = {}
     var isBookmarked: Bool = false       // album?.album?.bookmarkedAt != null
     var hasSongs: Bool = false           // album?.songs non-empty (Play/Shuffle gate)
     var hasArtists: Bool = false         // albumItem.artists?.let { view artist row }
@@ -6399,14 +6399,14 @@ struct OTYouTubeAlbumMenuView: View {
     var artistSeparators: String = ",;/&"
     var downloadState: OTMenuCDownloadState = .stopped
     var shareLink: String = ""           // albumItem.shareLink
-    var onToggleBookmark: () -> Unit = {} // database.query { album.toggleLike() }
-    var onPlay: () -> Unit = {}          // playQueue(YouTubeAlbumRadio(albumItem.playlistId))
-    var onShuffle: () -> Unit = {}       // Kotlin bug kept: also YouTubeAlbumRadio(playlistId), no shuffle
+    var onToggleBookmark: () -> Void = {} // database.query { album.toggleLike() }
+    var onPlay: () -> Void = {}          // playQueue(YouTubeAlbumRadio(albumItem.playlistId))
+    var onShuffle: () -> Void = {}       // Kotlin bug kept: also YouTubeAlbumRadio(playlistId), no shuffle
     var onShare: (String) -> Void = { _ in } // ACTION_SEND albumItem.shareLink
-    var onPlayNext: () -> Unit = {}      // playNext(album.songs)
-    var onAddToQueue: () -> Unit = {}    // addToQueue(album.songs)
-    var onDownload: () -> Unit = {}      // sendAddDownload per album song; menu stays open
-    var onRemoveDownload: () -> Unit = {} // sendRemoveDownload per song immediately, no confirm
+    var onPlayNext: () -> Void = {}      // playNext(album.songs)
+    var onAddToQueue: () -> Void = {}    // addToQueue(album.songs)
+    var onDownload: () -> Void = {}      // sendAddDownload per album song; menu stays open
+    var onRemoveDownload: () -> Void = {} // sendRemoveDownload per song immediately, no confirm
     var onViewArtist: (String) -> Void = { _ in } // navigate("artist/${id}")
     var addToPlaylistContent: () -> AnyView = { AnyView(EmptyView()) }
     var hasAddToPlaylistContent: Bool = false
@@ -6530,15 +6530,15 @@ func otMenuCDistinctSplitArtists(_ artists: [OTMenuCSplitArtist]) -> [OTMenuCSpl
 struct OTYouTubeArtistMenuView: View {
     var artist: ArtistItem
     var subtitle: String? = nil          // YouTubeListItem supporting text (subscribers)
-    var onDismiss: () -> Unit = {}
+    var onDismiss: () -> Void = {}
     var hasRadioEndpoint: Bool = false   // artist.radioEndpoint?.let { Start radio }
     var hasShuffleEndpoint: Bool = false // artist.shuffleEndpoint?.let { Shuffle }
     var isSubscribed: Bool = false       // libraryArtist?.artist?.bookmarkedAt != null
     var shareLink: String = ""           // artist.shareLink
-    var onStartRadio: () -> Unit = {}    // playQueue(YouTubeQueue(radioEndpoint))
-    var onShuffle: () -> Unit = {}       // playQueue(YouTubeQueue(shuffleEndpoint))
+    var onStartRadio: () -> Void = {}    // playQueue(YouTubeQueue(radioEndpoint))
+    var onShuffle: () -> Void = {}       // playQueue(YouTubeQueue(shuffleEndpoint))
     var onShare: (String) -> Void = { _ in } // ACTION_SEND artist.shareLink
-    var onToggleSubscribe: () -> Unit = {} // update(toggleLike()) or insert(ArtistEntity(...).toggleLike())
+    var onToggleSubscribe: () -> Void = {} // update(toggleLike()) or insert(ArtistEntity(...).toggleLike())
 
     var body: some View {
         ScrollView {
@@ -6597,7 +6597,7 @@ struct OTYouTubeArtistMenuView: View {
 // MARK: - ui/menu/YouTubePlaylistMenu.kt (803 lines)
 // @Composable fun YouTubePlaylistMenu(playlist: PlaylistItem,
 //   songs: List<SongItem> = emptyList(), coroutineScope, onDismiss,
-//   selectAction: () -> Unit = {}, canSelect: Boolean = false,
+//   selectAction: () -> Void = {}, canSelect: Boolean = false,
 //   snackbarHostState: SnackbarHostState? = null)
 // Kotlin: dbPlaylist = database.playlistByBrowseId(playlist.id);
 // downloadState collapsed over songs (stays STOPPED when songs empty);
@@ -6608,8 +6608,8 @@ struct OTYouTubePlaylistMenuView: View {
     var playlist: PlaylistItem
     var subtitle: String? = nil          // YouTubeListItem supporting text (author • count)
     var songCount: Int = 0               // songs.size
-    var onDismiss: () -> Unit = {}
-    var selectAction: () -> Unit = {}    // selectAction: () -> Unit = {}
+    var onDismiss: () -> Void = {}
+    var selectAction: () -> Void = {}    // selectAction: () -> Void = {}
     var canSelect: Bool = false          // canSelect: Boolean = false
     var isBookmarked: Bool = false       // dbPlaylist?.playlist?.bookmarkedAt != null
     var hasPlayEndpoint: Bool = false    // playlist.playEndpoint?.let { Play }
@@ -6618,16 +6618,16 @@ struct OTYouTubePlaylistMenuView: View {
     var isAutoSync: Bool = false         // dbPlaylist?.playlist?.isAutoSync ?: false
     var downloadState: OTMenuCDownloadState = .stopped
     var shareLink: String = ""           // playlist.shareLink
-    var onToggleBookmark: () -> Unit = {} // insert PlaylistEntity+song maps, or update+toggleLike
-    var onPlay: () -> Unit = {}          // playQueue(YouTubeQueue(playEndpoint))
-    var onShuffle: () -> Unit = {}       // playQueue(YouTubeQueue(shuffleEndpoint))
-    var onStartRadio: () -> Unit = {}    // playQueue(YouTubeQueue(radioEndpoint))
-    var onPlayNext: () -> Unit = {}      // playNext(songs.ifEmpty { fetch })
-    var onAddToQueue: () -> Unit = {}    // addToQueue(songs.ifEmpty { fetch })
-    var onImportPlaylist: () -> Unit = {} // ImportPlaylistDialog confirm (insert songs)
+    var onToggleBookmark: () -> Void = {} // insert PlaylistEntity+song maps, or update+toggleLike
+    var onPlay: () -> Void = {}          // playQueue(YouTubeQueue(playEndpoint))
+    var onShuffle: () -> Void = {}       // playQueue(YouTubeQueue(shuffleEndpoint))
+    var onStartRadio: () -> Void = {}    // playQueue(YouTubeQueue(radioEndpoint))
+    var onPlayNext: () -> Void = {}      // playNext(songs.ifEmpty { fetch })
+    var onAddToQueue: () -> Void = {}    // addToQueue(songs.ifEmpty { fetch })
+    var onImportPlaylist: () -> Void = {} // ImportPlaylistDialog confirm (insert songs)
     var onToggleAutoSync: (Bool) -> Void = { _ in } // see yt_sync row comment
-    var onDownload: () -> Unit = {}      // sendAddDownload per song (fetch if empty)
-    var onRemoveDownload: () -> Unit = {} // sendRemoveDownload per song (after confirm)
+    var onDownload: () -> Void = {}      // sendAddDownload per song (fetch if empty)
+    var onRemoveDownload: () -> Void = {} // sendRemoveDownload per song (after confirm)
     var onShare: (String) -> Void = { _ in } // ACTION_SEND playlist.shareLink
     var addToPlaylistContent: () -> AnyView = { AnyView(EmptyView()) }
     var hasAddToPlaylistContent: Bool = false
@@ -6830,7 +6830,7 @@ struct OTYouTubePlaylistMenuView: View {
 struct OTYouTubeSongMenuView: View {
     var song: SongItem
     var subtitle: String? = nil          // joinByBullet(artists, makeTimeString(duration))
-    var onDismiss: () -> Unit = {}
+    var onDismiss: () -> Void = {}
     var isLiked: Bool = false            // librarySong?.song?.liked == true
     var inLibrary: Bool = false          // librarySong?.song?.inLibrary != null
     var albumID: String? = nil           // song.album?.id (view album row iff non-nil)
@@ -6841,17 +6841,17 @@ struct OTYouTubeSongMenuView: View {
     var externalDownloaderPackage: String = ""
     var downloadState: OTMenuCDownloadState = .stopped // download?.state
     var shareLink: String = ""           // song.shareLink
-    var onToggleLike: () -> Unit = {}    // insert/toggleLike + syncUtils.likeSong + autoDownload
-    var onPlayNext: () -> Unit = {}      // playNext(song.toMediaItem())
-    var onAddToQueue: () -> Unit = {}    // addToQueue(song.toMediaItem())
+    var onToggleLike: () -> Void = {}    // insert/toggleLike + syncUtils.likeSong + autoDownload
+    var onPlayNext: () -> Void = {}      // playNext(song.toMediaItem())
+    var onAddToQueue: () -> Void = {}    // addToQueue(song.toMediaItem())
     var onShare: (String) -> Void = { _ in } // ACTION_SEND song.shareLink
-    var onStartRadio: () -> Unit = {}    // playQueue(YouTubeQueue.radio(metadata))
-    var onToggleLibrary: () -> Unit = {} // inLibrary(id, null) or insert + inLibrary(id, now); menu stays open
-    var onDownload: () -> Unit = {}      // insert metadata, sendAddDownload, syncOfflineAssets, Toast
-    var onRemoveDownload: () -> Unit = {} // sendRemoveDownload immediately, no confirm
+    var onStartRadio: () -> Void = {}    // playQueue(YouTubeQueue.radio(metadata))
+    var onToggleLibrary: () -> Void = {} // inLibrary(id, null) or insert + inLibrary(id, now); menu stays open
+    var onDownload: () -> Void = {}      // insert metadata, sendAddDownload, syncOfflineAssets, Toast
+    var onRemoveDownload: () -> Void = {} // sendRemoveDownload immediately, no confirm
     var onViewArtist: (String) -> Void = { _ in }
     var onViewAlbum: (String) -> Void = { _ in }
-    var onDetails: () -> Unit = {}       // bottomSheetPageState.show { ShowMediaInfo(song.id) }
+    var onDetails: () -> Void = {}       // bottomSheetPageState.show { ShowMediaInfo(song.id) }
     var onOpenWithDownloader: (String) -> Void = { _ in } // Android-only ACTION_VIEW setPackage
     var addToPlaylistContent: () -> AnyView = { AnyView(EmptyView()) }
     var hasAddToPlaylistContent: Bool = false

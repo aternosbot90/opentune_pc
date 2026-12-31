@@ -8916,7 +8916,7 @@ struct OTCBTagsManagementDialog: View {
     }
 }
 
-/// private AddEditTagDialog(tag, onDismiss, onSave: (String, String) -> Unit)
+/// private AddEditTagDialog(tag, onDismiss, onSave: (String, String) -> Void)
 struct OTCBAddEditTagDialog: View {
     let tag: OTCBTag?
     let onDismiss: () -> Void

@@ -1043,7 +1043,7 @@ struct OTAutoResizeText: View {
     var textDecoration: OTTextDecoration = .none
     var textAlign: TextAlignment = .leading
     var lineHeight: CGFloat? = nil // TextUnit.Unspecified when nil
-    var truncationMode: Text.TruncationMode = .clip // TextOverflow.Clip default
+    var truncationMode: Text.TruncationMode = .tail // TextOverflow.Clip default
     var softWrap: Bool = true
     var maxLines: Int = Int.max
 
