@@ -6,13 +6,25 @@ import SwiftData
 struct MiniPlayerView: View {
     @ObservedObject var player = PlayerEngine.shared
     @State private var showPlayer = false
+    @State private var dragOffsetY: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = 46
+    @AppStorage(PrefKey.customThemeColor) private var customThemeColor = ""
+    @AppStorage(PrefKey.darkMode) private var darkMode = "AUTO"
+    @AppStorage(PrefKey.pureBlack) private var pureBlack = false
+    @AppStorage(PrefKey.enableLiquidGlass) private var liquidGlass = false
+    @Environment(\.colorScheme) private var systemScheme
+
+    private var isLight: Bool {
+        darkMode == "OFF" || (darkMode == "AUTO" && systemScheme == .light)
+    }
+    private var accent: Color { OTTheme.accentColor(for: customThemeColor) }
 
     var body: some View {
         if let song = player.currentSong {
             VStack(spacing: 0) {
                 ProgressView(value: player.duration > 0 ? player.currentTime / player.duration : 0)
                     .progressViewStyle(.linear)
+                    .tint(accent)
                 HStack(spacing: 8) {
                     ArtworkView(url: song.thumbnailURL, size: min(artworkSize, 56))
                     VStack(alignment: .leading, spacing: 2) {
@@ -37,14 +49,42 @@ struct MiniPlayerView: View {
             }
             // minHeight: bar grows at large Dynamic Type instead of clipping.
             .frame(minHeight: OTTheme.miniPlayerHeight)
-            .background(.ultraThinMaterial.opacity(0.9))
-            .background(OTTheme.surfaceContainerHigh.opacity(0.8))
+            .background(liquidGlass ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.ultraThinMaterial.opacity(0.9)))
+            .background(
+                isLight
+                    ? Color(.secondarySystemBackground).opacity(liquidGlass ? 0.5 : 0.9)
+                    : (pureBlack ? Color.black.opacity(liquidGlass ? 0.45 : 0.88) : OTTheme.surfaceContainerHigh.opacity(liquidGlass ? 0.4 : 0.8))
+            )
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16)
-                .stroke(OTTheme.outline.opacity(0.5), lineWidth: 0.5))
+                .stroke(liquidGlass ? Color.white.opacity(0.35) : OTTheme.outline.opacity(0.5),
+                        lineWidth: liquidGlass ? 0.8 : 0.5))
             .shadow(color: .black.opacity(0.4), radius: 14, y: 5)
+            .offset(y: max(0, dragOffsetY))
+            .opacity(max(0.25, 1.0 - Double(max(0, dragOffsetY)) / 120.0))
             .contentShape(Rectangle())
             .onTapGesture { showPlayer = true }
+            .gesture(
+                DragGesture(minimumDistance: 14, coordinateSpace: .local)
+                    .onChanged { value in
+                        if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) {
+                            dragOffsetY = value.translation.height
+                        }
+                    }
+                    .onEnded { value in
+                        if value.translation.height > 44 || value.predictedEndTranslation.height > 80 {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                dragOffsetY = 120
+                            }
+                            player.clearQueue()
+                            dragOffsetY = 0
+                        } else {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                dragOffsetY = 0
+                            }
+                        }
+                    }
+            )
             .sheet(isPresented: $showPlayer) {
                 // Full player is intentionally full-height (not a peek sheet).
                 PlayerFullView().presentationDetents([.large])

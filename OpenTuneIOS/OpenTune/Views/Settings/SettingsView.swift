@@ -52,6 +52,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .otBackground()
         .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Settings")
     }
@@ -78,6 +79,7 @@ struct AppearanceSettingsView: View {
                 Text("Dark").tag("ON")
             }
             Toggle("Pure black (AMOLED)", isOn: $pureBlack)
+            NavigationLink("Color palette") { PalettePickerFullView() }
             Toggle("Dynamic theme color", isOn: $dynamicTheme)
             Toggle("Liquid glass", isOn: $liquidGlass)
             Toggle("Disable blur", isOn: $disableBlur)
@@ -101,6 +103,7 @@ struct AppearanceSettingsView: View {
             }
             .pickerStyle(.navigationLink)
         }
+        .otBackground()
         .navigationTitle("Appearance")
     }
 }

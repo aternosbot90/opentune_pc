@@ -8,6 +8,8 @@ import SwiftData
 struct OpenTuneApp: App {
     @StateObject private var player = PlayerEngine.shared
     @AppStorage(PrefKey.darkMode) private var darkMode = "AUTO"
+    @AppStorage(PrefKey.pureBlack) private var pureBlack = false
+    @AppStorage(PrefKey.customThemeColor) private var customThemeColor = ""
     @AppStorage(PrefKey.onboardingCompleted) private var onboardingCompleted = false
     @AppStorage(PrefKey.defaultOpenTab) private var defaultTab = "home"
     @State private var selectedTab = "home"
@@ -40,8 +42,9 @@ struct OpenTuneApp: App {
     // Edge-to-edge like Android: content scrolls under the floating
     // mini player (64pt) + floating glass navigation toolbar (72pt).
     private var rootView: some View {
-        ZStack(alignment: .bottom) {
-            OTTheme.background.ignoresSafeArea()
+        let accent = OTTheme.accentColor(for: customThemeColor)
+        return ZStack(alignment: .bottom) {
+            (darkMode == "OFF" ? Color(.systemBackground) : (pureBlack ? Color.black : OTTheme.background)).ignoresSafeArea()
             tabContent("home") { HomeFullView() }
             tabContent("search") { SearchView() }
             tabContent("mood_and_genres") { MoodAndGenresFullView() }
@@ -53,8 +56,8 @@ struct OpenTuneApp: App {
                 FloatingNavigationToolbar(selectedTab: $selectedTab)
             }
         }
-        .tint(OTTheme.accent)
-        .foregroundStyle(.white)
+        .tint(accent)
+        .foregroundStyle(darkMode == "OFF" ? Color.primary : Color.white)
         .font(.poppins(15))
     }
 

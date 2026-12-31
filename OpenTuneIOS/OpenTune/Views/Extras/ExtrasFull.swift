@@ -687,9 +687,6 @@ struct MusicVideoView: View {
                             .foregroundStyle(OTTheme.onSurfaceVariant)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Audio-only stream on iOS: YouTube video formats are signature-ciphered / VP9-webm, which AVPlayer cannot play. The official video opens in YouTube below.")
-                            .font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
-                            .multilineTextAlignment(.center)
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 12) { videoActions(selected, fullWidth: false) }
                             VStack(spacing: 10) { videoActions(selected, fullWidth: true) }
@@ -708,7 +705,7 @@ struct MusicVideoView: View {
                 ForEach(results) { song in
                     Button {
                         selected = song
-                        Task { await playAudio(song) }
+                        Task { await playVideo(song) }
                     } label: {
                         HStack(spacing: 12) {
                             ArtworkView(url: song.thumbnailURL, size: 64,
@@ -758,9 +755,9 @@ struct MusicVideoView: View {
     @ViewBuilder
     private func videoActions(_ selected: SongItem, fullWidth: Bool) -> some View {
         Button {
-            Task { await playAudio(selected) }
+            Task { await playVideo(selected) }
         } label: {
-            Label("Play audio", systemImage: "play.fill")
+            Label("Play video", systemImage: "play.fill")
                 .font(.poppins(14, weight: .semibold)).foregroundStyle(.white)
                 .padding(.horizontal, 18)
                 .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44) // tap target
@@ -781,25 +778,32 @@ struct MusicVideoView: View {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
         loading = true; error = nil
-        do {
-            let sections = try await InnerTube.shared.search(query: q, filter: .all)
-            results = sections.flatMap(\.items).compactMap {
-                if case .song(let song) = $0 { return song }
-                return nil
-            }
-            if selected == nil { selected = results.first }
-            if results.isEmpty { error = "Try another search." }
-        } catch {
-            self.error = error.localizedDescription
+        let hits = await InnerTube.shared.searchYouTubeVideos(query: q)
+        results = hits
+        if let first = hits.first {
+            selected = first
+            await playVideo(first)
+        } else {
+            error = "Try another search."
         }
         loading = false
     }
 
-    private func playAudio(_ song: SongItem) async {
+    private func playVideo(_ song: SongItem) async {
         selected = song
-        do {
-            let stream = try await InnerTube.shared.playerStream(videoId: song.id)
-            let item = AVPlayerItem(url: stream.url)
+        loading = true
+        error = nil
+        if player.isPlaying { player.togglePlayPause() }
+        if let resolved = await InnerTube.shared.resolveVideoStream(videoId: song.id) {
+            let asset: AVURLAsset
+            if let ua = resolved.userAgent, !ua.isEmpty {
+                asset = AVURLAsset(url: resolved.url, options: [
+                    "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": ua]
+                ])
+            } else {
+                asset = AVURLAsset(url: resolved.url)
+            }
+            let item = AVPlayerItem(asset: asset)
             if let avPlayer {
                 avPlayer.replaceCurrentItem(with: item)
                 avPlayer.play()
@@ -808,10 +812,10 @@ struct MusicVideoView: View {
                 avPlayer = newPlayer
                 newPlayer.play()
             }
-        } catch {
-            // Fall back to the main engine (JossRed chain lives there).
-            await player.playRadio(from: song)
+        } else {
+            self.error = "Video stream unavailable for this track."
         }
+        loading = false
     }
 }
 

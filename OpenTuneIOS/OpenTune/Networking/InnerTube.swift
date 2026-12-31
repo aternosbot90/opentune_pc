@@ -84,7 +84,7 @@ struct InnerTube {
         req.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
         req.setValue("https://music.youtube.com/", forHTTPHeaderField: "Referer")
         req.setValue("1", forHTTPHeaderField: "X-Goog-Api-Format-Version")
-        let vd = Prefs.string(PrefKey.visitorData)
+        let vd = sendLogin ? Prefs.string(PrefKey.visitorData) : ""
         if !vd.isEmpty { req.setValue(vd, forHTTPHeaderField: "X-Goog-Visitor-Id") }
         // InnerTube.kt ytClient: cookie/SAPISIDHASH only when setLogin &&
         // client.loginSupported. Sending login to ANDROID_VR/IOS_MUSIC etc.
@@ -473,14 +473,10 @@ struct InnerTube {
     func playerStream(videoId: String) async throws -> StreamFormat {
         struct Client { let name, version, id, ua: String; let login: Bool; let extra: JSON }
         let clients: [Client] = [
-            .init(name: "IOS_MUSIC", version: "7.27.0", id: "26",
-                  ua: "com.google.ios.youtubemusic/7.27.0 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
+            .init(name: "IOS", version: "20.10.4", id: "5",
+                  ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
                   login: false,
-                  extra: ["osName": "iOS", "osVersion": "17.5.1.21F90", "deviceMake": "Apple", "deviceModel": "iPhone16,2"]),
-            .init(name: "ANDROID_VR", version: "1.37", id: "28",
-                  ua: "com.google.android.apps.youtube.vr.oculus/1.37 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
-                  login: false,
-                  extra: ["osName": "Android", "osVersion": "12", "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": "32"]),
+                  extra: ["osName": "iPhone", "osVersion": "18.3.2.22D82", "deviceMake": "Apple", "deviceModel": "iPhone16,2"]),
             .init(name: "ANDROID_VR", version: "1.61.48", id: "28",
                   ua: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)",
                   login: false,
@@ -489,17 +485,14 @@ struct InnerTube {
                   ua: "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
                   login: false,
                   extra: ["osName": "Android", "osVersion": "12", "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": "32"]),
-            .init(name: "IOS", version: "19.29.1", id: "5",
-                  ua: "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
-                  login: false, extra: ["osVersion": "17.5.1.21F90"]),
-            .init(name: "IOS", version: "19.22.3", id: "5",
-                  ua: "com.google.ios.youtube/19.22.3 (iPad7,6; U; CPU iPadOS 17_7_10 like Mac OS X; en-US)",
-                  login: false,
-                  extra: ["osName": "iPadOS", "osVersion": "17.7.10.21H450", "deviceMake": "Apple", "deviceModel": "iPad7,6"]),
             .init(name: "VISIONOS", version: "0.1", id: "101",
                   ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
                   login: false,
                   extra: ["osName": "visionOS", "osVersion": "1.3.21O771", "deviceMake": "Apple", "deviceModel": "RealityDevice14,1"]),
+            .init(name: "IOS_MUSIC", version: "7.27.0", id: "26",
+                  ua: "com.google.ios.youtubemusic/7.27.0 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
+                  login: false,
+                  extra: ["osName": "iOS", "osVersion": "17.5.1.21F90", "deviceMake": "Apple", "deviceModel": "iPhone16,2"]),
             .init(name: "ANDROID_TESTSUITE", version: "1.9", id: "30",
                   ua: "com.google.android.youtube/1.9 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip",
                   login: false,
@@ -516,14 +509,17 @@ struct InnerTube {
                   login: true, extra: [:]),
         ]
         let quality = Prefs.string(PrefKey.audioQuality, "AUTO")
+        var fallbackStream: StreamFormat? = nil
         for client in clients {
             var clientDict: JSON = [
                 "clientName": client.name, "clientVersion": client.version,
                 "hl": "en", "gl": Prefs.string(PrefKey.contentCountry, "IN"),
             ]
             for (k, v) in client.extra { clientDict[k] = v }
-            let vd = Prefs.string(PrefKey.visitorData)
-            if !vd.isEmpty { clientDict["visitorData"] = vd }
+            if client.login {
+                let vd = Prefs.string(PrefKey.visitorData)
+                if !vd.isEmpty { clientDict["visitorData"] = vd }
+            }
             var user: JSON = ["lockedSafetyMode": false]
             let dsid = Prefs.string("dataSyncId")
             if client.login && !dsid.isEmpty { user["onBehalfOfUser"] = dsid }
@@ -549,6 +545,20 @@ struct InnerTube {
             let status = JSONWalk.str(JSONWalk.dict(json["playabilityStatus"])?["status"])
             guard status == "OK" else { continue }
             let streaming = JSONWalk.dict(json["streamingData"])
+            let loudness = JSONWalk.dict(json["playerConfig"])
+                .flatMap { JSONWalk.dict($0["audioConfig"]) }
+                .flatMap { $0["loudnessDb"] as? Double }
+
+            // If IOS/client provides a native HLS manifest, AVPlayer plays the full song reliably.
+            if let hlsStr = JSONWalk.str(streaming?["hlsManifestUrl"]),
+               let hlsUrl = URL(string: hlsStr),
+               await validateStreamURL(hlsUrl, userAgent: client.ua, range: nil) {
+                return StreamFormat(
+                    url: hlsUrl, itag: 0, bitrate: 128_000,
+                    mimeType: "application/x-mpegURL",
+                    loudnessDb: loudness, contentLength: 0, userAgent: client.ua)
+            }
+
             let formats = (JSONWalk.arr(streaming?["adaptiveFormats"]) +
                            JSONWalk.arr(streaming?["formats"]))
                 .compactMap { JSONWalk.dict($0) }
@@ -564,18 +574,150 @@ struct InnerTube {
             }
             let chosen = quality == "LOW" ? sorted.first! : sorted.last!
             guard let url = URL(string: JSONWalk.str(chosen["url"]) ?? "") else { continue }
-            return StreamFormat(
+            let cl = Int64(JSONWalk.str(chosen["contentLength"]) ?? "") ?? 0
+            let candidate = StreamFormat(
                 url: url,
                 itag: (chosen["itag"] as? Int) ?? 0,
                 bitrate: (chosen["bitrate"] as? Int) ?? 0,
                 mimeType: JSONWalk.str(chosen["mimeType"]) ?? "",
-                loudnessDb: JSONWalk.dict(json["playerConfig"])
-                    .flatMap { JSONWalk.dict($0["audioConfig"]) }
-                    .flatMap { $0["loudnessDb"] as? Double },
-                contentLength: Int64(JSONWalk.str(chosen["contentLength"]) ?? "") ?? 0,
+                loudnessDb: loudness,
+                contentLength: cl,
                 userAgent: client.ua)
+            if fallbackStream == nil { fallbackStream = candidate }
+            // Probe past YouTube's 1 MB (~59s) unauthenticated cutoff so we
+            // don't return a stream that stops mid-song.
+            let probeRange = (cl > 0 && cl <= 1_048_576) ? "bytes=0-0" : "bytes=1048576-1048576"
+            if await validateStreamURL(url, userAgent: client.ua, range: probeRange) {
+                return candidate
+            }
         }
+        // Fallback: extract full pot-signed / HLS stream via offscreen WKWebView.
+        if let extracted = await WKWebViewStreamExtractor.shared.extractAudio(videoId: videoId) {
+            return StreamFormat(
+                url: extracted.url,
+                itag: extracted.isHLS ? 0 : 140,
+                bitrate: 128_000,
+                mimeType: extracted.isHLS ? "application/x-mpegURL" : "audio/mp4",
+                loudnessDb: nil,
+                contentLength: 0,
+                userAgent: extracted.userAgent)
+        }
+        if let fallbackStream { return fallbackStream }
         throw InnerTubeError.noStream
+    }
+
+    private func validateStreamURL(_ url: URL, userAgent: String, range: String?) async -> Bool {
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 6
+        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        if let range { req.setValue(range, forHTTPHeaderField: "Range") }
+        do {
+            let (_, resp) = try await session.data(for: req)
+            if let http = resp as? HTTPURLResponse {
+                return http.statusCode == 200 || http.statusCode == 206
+            }
+        } catch {}
+        return false
+    }
+
+    func searchYouTubeVideos(query: String) async -> [SongItem] {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = clean.isEmpty ? "official music video" : clean
+        var results: [SongItem] = []
+        var seen = Set<String>()
+        if let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+           let url = URL(string: "https://www.youtube.com/results?search_query=\(enc)") {
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 8
+            req.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+            if let (data, resp) = try? await session.data(for: req),
+               let http = resp as? HTTPURLResponse, http.statusCode == 200,
+               let html = String(data: data, encoding: .utf8) {
+                let pattern = #""videoId":"([a-zA-Z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)+)""#
+                let ownerPattern = #""ownerText":\{"runs":\[\{"text":"((?:[^"\\]|\\.)+)""#
+                if let regex = try? NSRegularExpression(pattern: pattern),
+                   let ownerRegex = try? NSRegularExpression(pattern: ownerPattern) {
+                    let ns = html as NSString
+                    let matches = regex.matches(in: html, range: NSRange(location: 0, length: ns.length))
+                    for m in matches {
+                        let vid = ns.substring(with: m.range(at: 1))
+                        guard seen.insert(vid).inserted else { continue }
+                        let rawTitle = ns.substring(with: m.range(at: 2))
+                            .replacingOccurrences(of: "\\u0026", with: "&")
+                            .replacingOccurrences(of: "\\\"", with: "\"")
+                            .replacingOccurrences(of: "\\/", with: "/")
+                        let start = m.range.location
+                        let sliceLen = min(1800, ns.length - start)
+                        var owner = ""
+                        if let om = ownerRegex.firstMatch(in: html, range: NSRange(location: start, length: sliceLen)) {
+                            owner = ns.substring(with: om.range(at: 1))
+                                .replacingOccurrences(of: "\\u0026", with: "&")
+                                .replacingOccurrences(of: "\\\"", with: "\"")
+                        }
+                        results.append(SongItem(
+                            id: vid,
+                            title: rawTitle,
+                            artists: owner.isEmpty ? [] : [ArtistRef(id: nil, name: owner)],
+                            thumbnailURL: URL(string: "https://i.ytimg.com/vi/\(vid)/hqdefault.jpg"),
+                            explicit: false
+                        ))
+                        if results.count >= 15 { break }
+                    }
+                }
+            }
+        }
+        if results.isEmpty, let sections = try? await search(query: q, filter: .videos) {
+            for item in sections.flatMap(\.items) {
+                if case .song(let s) = item, seen.insert(s.id).inserted {
+                    results.append(s)
+                }
+            }
+        }
+        return results
+    }
+
+    func resolveVideoStream(videoId: String) async -> (url: URL, userAgent: String?)? {
+        let iosUA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        let ctx: JSON = [
+            "client": [
+                "clientName": "IOS", "clientVersion": "20.10.4",
+                "hl": "en", "gl": Prefs.string(PrefKey.contentCountry, "IN"),
+                "osName": "iPhone", "osVersion": "18.3.2.22D82",
+                "deviceMake": "Apple", "deviceModel": "iPhone16,2"
+            ],
+            "user": ["lockedSafetyMode": false]
+        ]
+        let headers = [
+            "User-Agent": iosUA,
+            "X-YouTube-Client-Name": "5",
+            "X-YouTube-Client-Version": "20.10.4"
+        ]
+        if let json = try? await post("player", body: ["videoId": videoId],
+                                      clientContext: ctx, extraHeaders: headers, sendLogin: false),
+           JSONWalk.str(JSONWalk.dict(json["playabilityStatus"])?["status"]) == "OK" {
+            let sd = JSONWalk.dict(json["streamingData"])
+            if let hlsStr = JSONWalk.str(sd?["hlsManifestUrl"]),
+               let hlsUrl = URL(string: hlsStr),
+               await validateStreamURL(hlsUrl, userAgent: iosUA, range: nil) {
+                return (hlsUrl, iosUA)
+            }
+            let muxed = JSONWalk.arr(sd?["formats"]).compactMap { JSONWalk.dict($0) }
+                .filter { (JSONWalk.str($0["mimeType"]) ?? "").hasPrefix("video/mp4") && JSONWalk.str($0["url"]) != nil }
+                .sorted { (($0["height"] as? Int) ?? 0) > (($1["height"] as? Int) ?? 0) }
+            for fmt in muxed {
+                if let url = URL(string: JSONWalk.str(fmt["url"]) ?? "") {
+                    let cl = Int64(JSONWalk.str(fmt["contentLength"]) ?? "") ?? 0
+                    let probe = (cl > 0 && cl <= 1_048_576) ? "bytes=0-0" : "bytes=1048576-1048576"
+                    if await validateStreamURL(url, userAgent: iosUA, range: probe) {
+                        return (url, iosUA)
+                    }
+                }
+            }
+        }
+        if let extracted = await WKWebViewStreamExtractor.shared.extractVideo(videoId: videoId) {
+            return (extracted.url, extracted.userAgent)
+        }
+        return nil
     }
 }
 

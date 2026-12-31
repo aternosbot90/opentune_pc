@@ -191,16 +191,19 @@ struct OTPlayerBackdropView: View {
     }
 
     private var blurredArtwork: some View {
-        AsyncImage(url: song?.thumbnailURL) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFill()
-            } else {
-                OTTheme.surfaceContainer
-            }
-        }
-        .blur(radius: disableBlur ? 0 : max(blurRadius, 24))
-        .scaleEffect(1.25)   // hide blur edge falloff, edge-to-edge
-        .clipped()
+        Color.clear
+            .overlay(
+                AsyncImage(url: song?.thumbnailURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        OTTheme.surfaceContainer
+                    }
+                }
+            )
+            .blur(radius: disableBlur ? 0 : max(blurRadius, 24))
+            .scaleEffect(1.25)   // hide blur edge falloff, edge-to-edge
+            .clipped()
     }
 }
 
@@ -1327,11 +1330,11 @@ struct PlayerFullView: View {
             ZStack {
                 OTPlayerBackdropView(song: player.currentSong, design: design)
                 if design == .spotify {
-                    spotifyLayout(geo)
+                    spotifyLayout(geo).frame(width: geo.size.width, height: geo.size.height)
                 } else if design == .v5 {
-                    littleLayout(geo)
+                    littleLayout(geo).frame(width: geo.size.width, height: geo.size.height)
                 } else {
-                    classicLayout(geo)
+                    classicLayout(geo).frame(width: geo.size.width, height: geo.size.height)
                 }
                 if showLyrics {
                     lyricsOverlay(geo)
@@ -1398,7 +1401,7 @@ struct PlayerFullView: View {
             .padding(.horizontal, pad)
             .padding(.top, 12)
             .padding(.bottom, 12)
-            .frame(maxWidth: .infinity)
+            .frame(width: geo.size.width)
             .frame(minHeight: geo.size.height)
         }
     }
@@ -1466,7 +1469,7 @@ struct PlayerFullView: View {
             .padding(.horizontal, pad)
             .padding(.top, 12)
             .padding(.bottom, 12)
-            .frame(maxWidth: .infinity)
+            .frame(width: geo.size.width)
             .frame(minHeight: geo.size.height)
         }
     }
