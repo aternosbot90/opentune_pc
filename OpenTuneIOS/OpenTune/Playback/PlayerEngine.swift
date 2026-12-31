@@ -57,6 +57,9 @@ final class PlayerEngine: ObservableObject {
                     self.duration = d
                 }
                 self.isBuffering = self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                if Int(self.currentTime) % 3 == 0, self.currentTime > 0 {
+                    UserDefaults.standard.set(self.currentTime, forKey: "persistQueuePosition")
+                }
             }
         }
     }
@@ -171,6 +174,10 @@ final class PlayerEngine: ObservableObject {
 
     func play() {
         guard currentSong != nil else { return }
+        if player.currentItem == nil {
+            Task { await loadCurrent(autoplay: true) }
+            return
+        }
         try? AVAudioSession.sharedInstance().setActive(true)
         player.play()
         player.rate = playbackRate
@@ -183,6 +190,7 @@ final class PlayerEngine: ObservableObject {
         player.pause()
         isPlaying = false
         accumulatePlayTime()
+        persistQueue()
         updateNowPlaying()
     }
 
@@ -190,6 +198,7 @@ final class PlayerEngine: ObservableObject {
         player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero)
         currentTime = seconds
+        UserDefaults.standard.set(seconds, forKey: "persistQueuePosition")
         updateNowPlaying()
     }
 
@@ -395,6 +404,7 @@ final class PlayerEngine: ObservableObject {
         if let data = try? JSONEncoder().encode(queue) {
             UserDefaults.standard.set(data, forKey: "persistQueue")
             UserDefaults.standard.set(currentIndex, forKey: "persistQueueIndex")
+            UserDefaults.standard.set(currentTime, forKey: "persistQueuePosition")
         }
     }
 
@@ -404,7 +414,15 @@ final class PlayerEngine: ObservableObject {
               let songs = try? JSONDecoder().decode([SongItem].self, from: data),
               !songs.isEmpty else { return }
         queue = songs
-        currentIndex = min(UserDefaults.standard.integer(forKey: "persistQueueIndex"), songs.count - 1)
+        currentIndex = max(0, min(UserDefaults.standard.integer(forKey: "persistQueueIndex"), songs.count - 1))
+        let savedPos = UserDefaults.standard.double(forKey: "persistQueuePosition")
         duration = TimeInterval(currentSong?.duration ?? 0)
+        currentTime = savedPos
+        Task {
+            await loadCurrent(autoplay: false)
+            if savedPos > 1 {
+                seek(to: savedPos)
+            }
+        }
     }
 }

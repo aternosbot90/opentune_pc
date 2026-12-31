@@ -231,6 +231,9 @@ enum Database {
         e.liked.toggle()
         e.likedDate = e.liked ? .now : nil
         try? context.save()
+        if e.liked && Prefs.bool(PrefKey.autoDownloadOnLike, true) {
+            Task { @MainActor in await DownloadManager.shared.download(song) }
+        }
     }
 
     static func recordPlay(song: SongItem, playTimeMs: Int64, context: ModelContext) {

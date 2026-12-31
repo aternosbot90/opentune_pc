@@ -717,6 +717,11 @@ struct CreatePlaylistDialogView: View {
             playlist.thumbnailUrl = initialSongs.first?.thumbnailURL?.absoluteString
         }
         try? context.save()
+        if !initialSongs.isEmpty {
+            Task { @MainActor in
+                for song in initialSongs { await DownloadManager.shared.download(song) }
+            }
+        }
         if alsoOnline {
             if let onlineId = try? await InnerTube.shared.createPlaylist(
                 title: playlist.name, privacyStatus: privacy,
@@ -1575,6 +1580,9 @@ struct AddToPlaylistFullView: View {
             playlist.thumbnailUrl = songs.first?.thumbnailURL?.absoluteString
         }
         try? context.save()
+        Task { @MainActor in
+            for song in songs { await DownloadManager.shared.download(song) }
+        }
         // Mirror to YouTube Music when this playlist is synced online.
         if let browseId = playlist.browseId {
             Task {

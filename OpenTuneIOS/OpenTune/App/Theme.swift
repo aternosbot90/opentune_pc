@@ -78,6 +78,7 @@ extension Font {
 }
 
 struct OTBackground: ViewModifier {
+    @ObservedObject private var player = PlayerEngine.shared
     @AppStorage(PrefKey.pureBlack) private var pureBlack = false
     @AppStorage(PrefKey.darkMode) private var darkMode = "AUTO"
     @AppStorage(PrefKey.customThemeColor) private var customThemeColor = ""
@@ -94,6 +95,7 @@ struct OTBackground: ViewModifier {
             .scrollContentBackground(.hidden)
             .foregroundStyle(isLight ? Color.primary : Color.white)
             .tint(OTTheme.accentColor(for: customThemeColor))
+            .safeAreaPadding(.bottom, player.currentSong == nil ? 96 : 176)
     }
 }
 

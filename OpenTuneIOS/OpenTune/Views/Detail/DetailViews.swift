@@ -56,6 +56,7 @@ struct AlbumView: View {
             }
         }
         .listStyle(.plain)
+        .otBackground()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -148,6 +149,7 @@ struct ArtistView: View {
             }
             .padding(.vertical)
         }
+        .otBackground()
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -214,6 +216,7 @@ struct PlaylistView: View {
             }
         }
         .listStyle(.plain)
+        .otBackground()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -234,6 +237,15 @@ struct PlaylistView: View {
         } label: { Label("Shuffle", systemImage: "shuffle") }
             .buttonStyle(.bordered)
             .controlSize(.large)
+        Button {
+            Task { for song in page.songs { await DownloadManager.shared.download(song) } }
+        } label: {
+            Image(systemName: "arrow.down.circle")
+                .frame(minWidth: 32, minHeight: 32)
+        }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityLabel("Download playlist")
         Button { bookmark(page) } label: {
             Image(systemName: "bookmark")
                 .frame(minWidth: 32, minHeight: 32)

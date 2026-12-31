@@ -333,6 +333,7 @@ struct AddToPlaylistView: View {
             playlist.thumbnailUrl = song.thumbnailURL?.absoluteString
         }
         try? context.save()
+        Task { @MainActor in await DownloadManager.shared.download(song) }
         dismiss()
     }
 }
