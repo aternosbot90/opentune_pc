@@ -3272,14 +3272,14 @@ struct OTSBTourStage: View {
                             + Double(-dragX / max(geo.size.width, 1))
                         Group {
                             if page.hero == .setup {
-                                OTSBSetupPageContent(title: page.title, bodyText: page.body,
+                                OTSBSetupPageContent(title: page.title, bodyText: page.bodyText,
                                                      config: config, appearance: appearance,
                                                      selectedAccent: selectedAccent,
                                                      onAppearanceChange: onAppearanceChange,
                                                      onAccentSelected: onAccentSelected,
                                                      offset: offset)
                             } else {
-                                OTSBTourPageContent(title: page.title, bodyText: page.body,
+                                OTSBTourPageContent(title: page.title, bodyText: page.bodyText,
                                                     hero: page.hero, offset: offset)
                             }
                         }
