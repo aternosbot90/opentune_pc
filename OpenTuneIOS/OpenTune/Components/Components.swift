@@ -3,11 +3,67 @@ import SwiftData
 
 // Mirrors ui/component/Items.kt, ChipsRow.kt, EmptyPlaceholder.kt, shimmer/*.
 
+// MARK: - Responsive helpers (SE 375pt ... Pro Max 430pt, landscape, Dynamic Type)
+
+/// Layout values that shrink on small / landscape phones instead of
+/// overflowing. Android tokens stay the default at regular widths.
+enum OTResponsive {
+    /// PlayerHorizontalPadding (32) at >=400pt portrait; 20 on SE-class
+    /// widths, 24 in landscape where height, not width, is scarce.
+    static func playerPadding(width: CGFloat, landscape: Bool) -> CGFloat {
+        if landscape { return 24 }
+        return width < 400 ? 20 : OTTheme.playerHorizontalPadding
+    }
+    /// Square artwork side that never exceeds the width left after padding
+    /// nor a fraction of the available height (landscape / short screens).
+    static func artworkSide(width: CGFloat, height: CGFloat, padding: CGFloat,
+                            maxSide: CGFloat, heightFraction: CGFloat = 0.42) -> CGFloat {
+        max(120, min(maxSide, width - padding * 2, height * heightFraction))
+    }
+}
+
+extension Font {
+    /// Poppins that follows Dynamic Type. `Font.poppins` (App/Theme.swift)
+    /// uses a fixed size, so text never scaled; `relativeTo:` keeps the
+    /// Android point size at the default text size and scales from there.
+    static func poppinsScaled(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        let style: Font.TextStyle
+        if size < 12 { style = .caption }
+        else if size < 14 { style = .footnote }
+        else if size < 16 { style = .body }
+        else if size < 18 { style = .headline }
+        else if size < 21 { style = .title3 }
+        else if size < 25 { style = .title2 }
+        else if size < 29 { style = .title }
+        else { style = .largeTitle }
+        return .custom("Poppins", size: size, relativeTo: style).weight(weight)
+    }
+}
+
+// NOTE: `View.otMinTapTarget()` (44x44 hit area) is defined in
+// Views/Home/HomeFull.swift — used throughout Player/Components, not
+// redefined here to avoid a duplicate-definition compile error.
+
 struct ArtworkView: View {
     var url: URL?
     var size: CGFloat = 56
     var cornerRadius: CGFloat = 8
+    /// Grid cells: fill the (adaptive) column width, square, instead of a
+    /// fixed `size` that overflows narrow columns / wastes wide ones.
+    var fillsWidth: Bool = false
     var body: some View {
+        if fillsWidth {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { artwork }
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        } else {
+            artwork
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        }
+    }
+    private var artwork: some View {
         AsyncImage(url: url) { phase in
             switch phase {
             case .success(let image):
@@ -19,8 +75,6 @@ struct ArtworkView: View {
                 }
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
     }
 }
 
@@ -40,15 +94,18 @@ struct SongRow: View {
                         Text("E").font(.caption2.bold())
                             .padding(.horizontal, 3).background(.secondary.opacity(0.3))
                             .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .fixedSize()
                     }
                     Text(song.title).lineLimit(1)
                         .foregroundStyle(isPlaying ? Color.accentColor : .primary)
                 }
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
-            Spacer()
+            .layoutPriority(1)   // title truncates; duration/menu keep size
+            Spacer(minLength: 8)
             if !song.durationText.isEmpty {
                 Text(song.durationText).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize()
             }
             Menu {
                 Button { Task { await PlayerEngine.shared.playRadio(from: song) } } label: {
@@ -83,9 +140,12 @@ struct SongRow: View {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
             } label: {
-                Image(systemName: "ellipsis").foregroundStyle(.secondary).padding(6)
+                Image(systemName: "ellipsis").foregroundStyle(.secondary)
+                    .otMinTapTarget()
             }
         }
+        .padding(.vertical, 4)
+        .frame(minHeight: 56)   // grows with Dynamic Type, never clips
         .contentShape(Rectangle())
         .sheet(isPresented: $showAddToPlaylist) { AddToPlaylistView(song: song) }
     }
@@ -104,7 +164,8 @@ struct ItemCard: View {
         VStack(alignment: .leading, spacing: 6) {
             ArtworkView(url: item.thumbnailURL, size: width,
                         cornerRadius: isArtist ? width / 2 : 10)
-            Text(item.title).font(.subheadline.weight(.medium)).lineLimit(2)
+            Text(item.title).font(.subheadline.weight(.medium))
+                .lineLimit(2, reservesSpace: true)
             Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(width: width, alignment: .leading)
@@ -137,6 +198,7 @@ struct ItemDestination: View {
                         Text("Album • \(album.artists.map(\.name).joined(separator: ", "))")
                             .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         case .artist(let artist):
@@ -147,6 +209,7 @@ struct ItemDestination: View {
                         Text(artist.name).lineLimit(1)
                         Text("Artist").font(.subheadline).foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         case .playlist(let playlist):
@@ -158,6 +221,7 @@ struct ItemDestination: View {
                         Text("Playlist\(playlist.author.map { " • \($0.name)" } ?? "")")
                             .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -166,6 +230,7 @@ struct ItemDestination: View {
 
 struct SectionCarousel: View {
     var section: HomeSection
+    @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 150
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(section.title).font(.title3.bold()).padding(.horizontal)
@@ -184,19 +249,19 @@ struct SectionCarousel: View {
         switch item {
         case .song(let song):
             Button { Task { await PlayerEngine.shared.playRadio(from: song) } } label: {
-                ItemCard(item: item)
+                ItemCard(item: item, width: min(cardWidth, 190))
             }.buttonStyle(.plain)
         case .album(let album):
             NavigationLink { AlbumView(browseId: album.id, title: album.title) } label: {
-                ItemCard(item: item)
+                ItemCard(item: item, width: min(cardWidth, 190))
             }.buttonStyle(.plain)
         case .artist(let artist):
             NavigationLink { ArtistView(browseId: artist.id, name: artist.name) } label: {
-                ItemCard(item: item)
+                ItemCard(item: item, width: min(cardWidth, 190))
             }.buttonStyle(.plain)
         case .playlist(let playlist):
             NavigationLink { PlaylistView(browseId: playlist.id, title: playlist.title) } label: {
-                ItemCard(item: item)
+                ItemCard(item: item, width: min(cardWidth, 190))
             }.buttonStyle(.plain)
         }
     }
@@ -206,16 +271,18 @@ struct EmptyPlaceholder: View {
     var icon: String = "music.note"
     var title: String
     var message: String = ""
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 44
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 44)).foregroundStyle(.secondary)
-            Text(title).font(.headline)
+            Image(systemName: icon).font(.system(size: min(iconSize, 64)))
+                .foregroundStyle(.secondary)
+            Text(title).font(.headline).multilineTextAlignment(.center)
             if !message.isEmpty {
                 Text(message).font(.subheadline).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
         }
-        .padding(32)
+        .padding(.horizontal, 24).padding(.vertical, 32)
         .frame(maxWidth: .infinity)
     }
 }
@@ -237,18 +304,23 @@ struct AddToPlaylistView: View {
                             let playlist = PlaylistEntity(name: newName)
                             context.insert(playlist)
                             add(to: playlist)
-                        }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        .frame(minHeight: 44)
+                        .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
                 Section("Your playlists") {
                     ForEach(playlists.filter(\.isEditable)) { playlist in
                         Button(playlist.name) { add(to: playlist) }
+                            .frame(minHeight: 44)
                     }
                 }
             }
             .navigationTitle("Add to playlist")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private func add(to playlist: PlaylistEntity) {

@@ -7,32 +7,32 @@ struct AlbumView: View {
     var browseId: String
     var title: String
     @Environment(\.modelContext) private var context
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var page: AlbumPage?
     @State private var error: String?
+
+    // 220pt portrait (SE 375 -> Pro Max 430 both fit); smaller in landscape
+    // (compact height) so title + actions stay reachable without scrolling.
+    private var artworkSize: CGFloat { verticalSizeClass == .compact ? 144 : 220 }
 
     var body: some View {
         List {
             if let page {
                 Section {
                     VStack(spacing: 10) {
-                        ArtworkView(url: page.album.thumbnailURL, size: 220, cornerRadius: 14)
+                        ArtworkView(url: page.album.thumbnailURL, size: artworkSize, cornerRadius: 14)
                         Text(page.album.title).font(.title2.bold()).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(([page.album.year.map(String.init)].compactMap { $0 }
                               + page.album.artists.map(\.name)).joined(separator: " • "))
                             .foregroundStyle(.secondary)
-                        HStack(spacing: 16) {
-                            Button {
-                                Task { await PlayerEngine.shared.play(songs: page.songs) }
-                            } label: { Label("Play", systemImage: "play.fill") }
-                                .buttonStyle(.borderedProminent)
-                            Button {
-                                Task { await PlayerEngine.shared.play(songs: page.songs, shuffle: true) }
-                            } label: { Label("Shuffle", systemImage: "shuffle") }
-                                .buttonStyle(.bordered)
-                            Button {
-                                bookmark(page)
-                            } label: { Image(systemName: "bookmark") }
-                                .buttonStyle(.bordered)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        // Stacks vertically when Play/Shuffle/bookmark no
+                        // longer fit side by side (SE + large Dynamic Type).
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 16) { headerButtons(page) }
+                            VStack(spacing: 10) { headerButtons(page) }
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -56,12 +56,36 @@ struct AlbumView: View {
             }
         }
         .listStyle(.plain)
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             do { page = try await InnerTube.shared.album(browseId: browseId) }
             catch { self.error = error.localizedDescription }
         }
+    }
+
+    @ViewBuilder
+    private func headerButtons(_ page: AlbumPage) -> some View {
+        Button {
+            Task { await PlayerEngine.shared.play(songs: page.songs) }
+        } label: { Label("Play", systemImage: "play.fill") }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large) // >= 44pt tap target
+        Button {
+            Task { await PlayerEngine.shared.play(songs: page.songs, shuffle: true) }
+        } label: { Label("Shuffle", systemImage: "shuffle") }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        Button {
+            bookmark(page)
+        } label: {
+            Image(systemName: "bookmark")
+                .frame(minWidth: 32, minHeight: 32)
+        }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityLabel("Bookmark album")
     }
 
     private func bookmark(_ page: AlbumPage) {
@@ -82,23 +106,37 @@ struct ArtistView: View {
     var browseId: String
     var name: String
     @Environment(\.modelContext) private var context
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var page: ArtistPage?
     @State private var error: String?
+
+    private var artworkSize: CGFloat { verticalSizeClass == .compact ? 112 : 180 }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 if let page {
                     VStack(spacing: 10) {
-                        ArtworkView(url: page.artist.thumbnailURL, size: 180, cornerRadius: 90)
+                        ArtworkView(url: page.artist.thumbnailURL, size: artworkSize,
+                                    cornerRadius: artworkSize / 2)
                         Text(page.artist.name).font(.title2.bold())
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal)
                         Button {
                             bookmark(page)
                         } label: { Label("Follow", systemImage: "person.badge.plus") }
                             .buttonStyle(.borderedProminent)
+                            .controlSize(.large) // >= 44pt tap target
                         if let description = page.description {
                             Text(description).font(.subheadline).foregroundStyle(.secondary)
-                                .lineLimit(4).padding(.horizontal)
+                                // No 4-line clip at large Dynamic Type,
+                                // where 4 lines hold far less text.
+                                .lineLimit(dynamicTypeSize >= .xxLarge ? nil : 4)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: 640)
+                                .padding(.horizontal)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -111,6 +149,7 @@ struct ArtistView: View {
             }
             .padding(.vertical)
         }
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -139,28 +178,24 @@ struct PlaylistView: View {
     var browseId: String
     var title: String
     @Environment(\.modelContext) private var context
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var page: PlaylistPage?
     @State private var error: String?
+
+    private var artworkSize: CGFloat { verticalSizeClass == .compact ? 144 : 220 }
 
     var body: some View {
         List {
             if let page {
                 Section {
                     VStack(spacing: 10) {
-                        ArtworkView(url: page.playlist.thumbnailURL, size: 220, cornerRadius: 14)
+                        ArtworkView(url: page.playlist.thumbnailURL, size: artworkSize, cornerRadius: 14)
                         Text(page.playlist.title).font(.title2.bold()).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("\(page.songs.count) songs").foregroundStyle(.secondary)
-                        HStack(spacing: 16) {
-                            Button {
-                                Task { await PlayerEngine.shared.play(songs: page.songs) }
-                            } label: { Label("Play", systemImage: "play.fill") }
-                                .buttonStyle(.borderedProminent)
-                            Button {
-                                Task { await PlayerEngine.shared.play(songs: page.songs, shuffle: true) }
-                            } label: { Label("Shuffle", systemImage: "shuffle") }
-                                .buttonStyle(.bordered)
-                            Button { bookmark(page) } label: { Image(systemName: "bookmark") }
-                                .buttonStyle(.bordered)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 16) { headerButtons(page) }
+                            VStack(spacing: 10) { headerButtons(page) }
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -181,12 +216,34 @@ struct PlaylistView: View {
             }
         }
         .listStyle(.plain)
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             do { page = try await InnerTube.shared.playlist(browseId: browseId) }
             catch { self.error = error.localizedDescription }
         }
+    }
+
+    @ViewBuilder
+    private func headerButtons(_ page: PlaylistPage) -> some View {
+        Button {
+            Task { await PlayerEngine.shared.play(songs: page.songs) }
+        } label: { Label("Play", systemImage: "play.fill") }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large) // >= 44pt tap target
+        Button {
+            Task { await PlayerEngine.shared.play(songs: page.songs, shuffle: true) }
+        } label: { Label("Shuffle", systemImage: "shuffle") }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        Button { bookmark(page) } label: {
+            Image(systemName: "bookmark")
+                .frame(minWidth: 32, minHeight: 32)
+        }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityLabel("Bookmark playlist")
     }
 
     private func bookmark(_ page: PlaylistPage) {

@@ -7,7 +7,12 @@ import SwiftUI
 // GridThumbnailCornerRadius 8, PlayerHorizontalPadding 32.
 
 enum OTTheme {
-    static let accent = Color(red: 0xED / 255, green: 0x55 / 255, blue: 0x64 / 255)
+    /// Default #ED5564; user customThemeColor hex pref overrides (Theme.kt).
+    static var accent: Color {
+        if let hex = UserDefaults.standard.string(forKey: PrefKey.customThemeColor),
+           let c = Color(otHex: hex) { return c }
+        return Color(red: 0xED / 255, green: 0x55 / 255, blue: 0x64 / 255)
+    }
     static let background = Color(red: 0x05 / 255, green: 0x05 / 255, blue: 0x07 / 255)
     static let surface = Color(red: 0x05 / 255, green: 0x05 / 255, blue: 0x07 / 255)
     static let surfaceContainer = Color(red: 0x0D / 255, green: 0x0D / 255, blue: 0x10 / 255)
@@ -33,7 +38,8 @@ enum OTTheme {
 extension Font {
     /// Type.kt PoppinsFontFamily (poppins.ttf bundled, registered in Info.plist).
     static func poppins(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .custom("Poppins", size: size).weight(weight)
+        // relativeTo: Dynamic Type scaling (capped at root, see OpenTuneApp)
+        .custom("Poppins", size: size, relativeTo: .body).weight(weight)
     }
 }
 
@@ -43,6 +49,7 @@ struct OTBackground: ViewModifier {
         content
             .background(pureBlack ? Color.black : OTTheme.background)
             .scrollContentBackground(.hidden)
+            .foregroundStyle(.white)
     }
 }
 
@@ -54,7 +61,9 @@ extension View {
 /// floating pill nav, 72pt, radius 24, glass blur, selected = secondaryContainer.
 struct FloatingNavigationToolbar: View {
     @Binding var selectedTab: String
-    @AppStorage(PrefKey.slimNavBar) private var slimNavBar = false
+    @AppStorage(PrefKey.slimNavBar) private var slimNavBarPref = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    private var slimNavBar: Bool { slimNavBarPref || verticalSizeClass == .compact }
     @AppStorage(PrefKey.pureBlack) private var pureBlack = false
 
     private let tabs: [(route: String, title: String, icon: String, activeIcon: String)] = [
@@ -77,7 +86,7 @@ struct FloatingNavigationToolbar: View {
                         Image(systemName: selected ? tab.activeIcon : tab.icon)
                             .font(.system(size: 20))
                         if !slimNavBar {
-                            Text(tab.title).font(.poppins(11, weight: .medium))
+                            Text(tab.title).font(.poppins(11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
                     .foregroundStyle(selected ? OTTheme.accent : OTTheme.onSurfaceVariant)
@@ -106,5 +115,21 @@ struct FloatingNavigationToolbar: View {
         .shadow(color: .black.opacity(0.45), radius: 18, y: 6)
         .padding(.horizontal, OTTheme.floatingToolbarHorizontalPadding)
         .padding(.bottom, OTTheme.floatingToolbarBottomPadding)
+    }
+}
+
+extension Color {
+    /// Parses #RRGGBB / RRGGBB / #AARRGGBB; nil for palette ids like "default".
+    init?(otHex: String) {
+        var s = otHex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6 || s.count == 8, let v = UInt64(s, radix: 16) else { return nil }
+        if s.count == 8 {
+            self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255,
+                      blue: Double(v & 0xFF) / 255, opacity: Double((v >> 24) & 0xFF) / 255)
+        } else {
+            self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255,
+                      blue: Double(v & 0xFF) / 255)
+        }
     }
 }

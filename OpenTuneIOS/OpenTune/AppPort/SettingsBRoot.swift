@@ -39,6 +39,7 @@
 // crash-process DebugActivity, hotspot deep link). Widget types need Theme.swift
 // in the widget-extension target + App Group group.com.throttlekillz.opentune.pc.
 import SwiftUI
+import Combine
 import Foundation
 import UIKit
 import CoreImage
@@ -1573,7 +1574,7 @@ private struct OTSTWelcomeDialog: View {
     }
 }
 private struct OTSTInstructionRow: View {
-    var icon: String; var accentColor: Color; var title: String; var body: String
+    var icon: String; var accentColor: Color; var title: String
     // Named `body` in Kotlin; SwiftUI reserves it, so text is `bodyText` via init below.
     init(icon: String, accentColor: Color, title: String, body: String) {
         self.icon = icon; self.accentColor = accentColor; self.title = title; self.bodyText = body
@@ -1798,7 +1799,7 @@ extension Color {
     /// Kotlin private fun Color.toHexString(): "#%02X%02X%02X", channels truncated.
     var otstbHexString: String {
         let c = resolve(in: EnvironmentValues())
-        return String(format: "#%02X%02X%02X", Int(c.red * 255), Int(c.green * 255), Int(c.blue * 255))
+        return String(format: "#%02X%02X%02X", UInt32(c.red * 255), UInt32(c.green * 255), UInt32(c.blue * 255))
     }
 
     /// Kotlin Color.toArgb() for ThemeSeedPaletteCodec "#%08X".
@@ -3283,11 +3284,11 @@ struct OTST2EqualPowerPreview: View {
                     let steps = 40
                     for i in 0...steps {
                         let t = Double(i) / Double(steps)
-                        let x = t * w
+                        let x = CGFloat(t) * w
                         let outFactor = cos(t * Double.pi / 2)
                         let inFactor = sin(t * Double.pi / 2)
-                        let yOut = h - (outFactor * (h - 8)) - 4
-                        let yIn = h - (inFactor * (h - 8)) - 4
+                        let yOut = h - (CGFloat(outFactor) * (h - 8)) - 4
+                        let yIn = h - (CGFloat(inFactor) * (h - 8)) - 4
                         if i == 0 {
                             outPath.move(to: CGPoint(x: x, y: yOut))
                             inPath.move(to: CGPoint(x: x, y: yIn))
@@ -5361,8 +5362,11 @@ struct OTST2SettingsScreen: View {
                 }
             },
             onUpdateClick: { onNavigate("settings/update") })
-        var searchState = contentState
-        searchState.isSearchActive = true
+        let searchState: OTST2SettingsContentState = {
+            var s = contentState
+            s.isSearchActive = true
+            return s
+        }()
 
         ZStack {
             OTST2Colors.surface.ignoresSafeArea()
@@ -5680,6 +5684,7 @@ struct OTST3ListPreference<Value: Hashable>: View {
             .background(OTTheme.surfaceContainerHigh)
             .presentationDetents([.medium, .large])
         }
+    }
 }
 
 /// ui/component/Dialog.kt ActionPromptDialog (title, content, confirm/cancel).
@@ -6002,6 +6007,7 @@ struct OTST3StorageSettings: View {
         } message: {
             Text(clearDialogMessage)
         }
+    }
 }
 
 /// MD3ExpressiveCacheCard (StorageSettings.kt:505-659)
@@ -6212,11 +6218,11 @@ enum OTST3ThemePalettes {
                                  neutral: OTST3Color(argb: c[3]))
     }
     /// PresetSwatches: allPalettes.map{primary}.distinctBy{argb}.take(18)
-    static let presetPrimaries: [OTST3Color] = [
+    static let presetPrimaries: [OTST3Color] = ([
         0xFFED_5564, 0xFF4A_90D9, 0xFF00_BFFF, 0xFF2C_3E50, 0xFF87_CE_EB, 0xFF00_47AB,
         0xFF7D_F9FF, 0xFF2E_CC71, 0xFF1A_BC9C, 0xFF22_8B22, 0xFF1D_B954, 0xFF98_FF98,
         0xFF80_8000, 0xFF9C_AF88, 0xFFE6_7E22, 0xFFF3_9C12, 0xFFFF_BF00, 0xFFFF_9800,
-    ].map { OTST3Color(argb: $0) }
+    ] as [UInt32]).map { OTST3Color(argb: $0) }
 }
 
 /// Theme.kt ThemeSeedPaletteCodec + ThemeExportV1 (version 1, pretty JSON,
@@ -7959,7 +7965,7 @@ struct OTST3AppBootstrapDeps {
 }
 
 final class OTST3AppBootstrap: ObservableObject {
-    private(set) static var instance: OTST3AppBootstrap? // companion lateinit instance
+    static private(set) var instance: OTST3AppBootstrap? // companion lateinit instance
     var deps: OTST3AppBootstrapDeps
     @Published private(set) var isInitialized = false
     @Published private(set) var locale = OTST3YouTubeLocale(gl: "US", hl: "en")
@@ -9243,7 +9249,7 @@ struct OTROOTMainView: View {
                     .frame(height: shouldShowNavigationBar
                         ? navVisibleHeight + bottomInset + floatingBarsBottomPadding : 0,
                            alignment: .bottom)
-                    .offset(y: navSlideDistance * playerProgress + hideOffset)
+                    .offset(y: navSlideDistance * CGFloat(playerProgress) + hideOffset)
                     .animation(.spring(response: 0.45, dampingFraction: 1),
                                value: shouldShowNavigationBar)
             } else {
@@ -10101,9 +10107,9 @@ struct OTROOTPlayerWidgetState {
         let minutes = totalSeconds / 60
         let seconds = totalSeconds % 60
         if minutes >= 60 {
-            return String(format: "%d:%02d:%02d", minutes / 60, minutes % 60, seconds)
+            return String(format: "%d:%02d:%02d", Int(minutes / 60), Int(minutes % 60), Int(seconds))
         }
-        return String(format: "%d:%02d", minutes, seconds)
+        return String(format: "%d:%02d", Int(minutes), Int(seconds))
     }
 
     /// fromPreferences(preferences): decode artwork/blur bytes, defaults
@@ -10681,7 +10687,7 @@ struct OTROOTWidgetProgressBar: View {
         GeometryReader { geo in
             let clamped = min(max(progress, 0), 1)
             let effectiveWidth = geo.size.width > 28 ? geo.size.width - 28 : 220
-            let fillWidth = effectiveWidth * clamped
+            let fillWidth = effectiveWidth * CGFloat(clamped)
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(Color.white.opacity(0.28))

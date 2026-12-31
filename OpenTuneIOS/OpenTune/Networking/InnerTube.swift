@@ -60,25 +60,36 @@ struct InnerTube {
     }()
 
     private var context: JSON {
-        ["client": [
+        // Android Context: visitorData/onBehalfOfUser are null (omitted) when
+        // absent. Sending "" makes YouTube reject player/browse requests.
+        var client: JSON = [
             "clientName": "WEB_REMIX",
-            "clientVersion": "1.20241202.01.00",
+            "clientVersion": "1.20260114.01.00",
             "hl": Prefs.string(PrefKey.contentLanguage, "en"),
             "gl": Prefs.string(PrefKey.contentCountry, "IN"),
-            "visitorData": Prefs.string(PrefKey.visitorData),
-        ] as JSON,
-         "user": ["lockedSafetyMode": false,
-                  "onBehalfOfUser": Prefs.string("dataSyncId")] as JSON]
+        ]
+        let vd = Prefs.string(PrefKey.visitorData)
+        if !vd.isEmpty { client["visitorData"] = vd }
+        var user: JSON = ["lockedSafetyMode": false]
+        let dsid = Prefs.string("dataSyncId")
+        if !dsid.isEmpty { user["onBehalfOfUser"] = dsid }
+        return ["client": client, "user": user]
     }
 
     func post(_ endpoint: String, body: JSON, clientContext: JSON? = nil,
-              extraHeaders: [String: String] = [:]) async throws -> JSON {
+              extraHeaders: [String: String] = [:], sendLogin: Bool = true) async throws -> JSON {
         var req = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/\(endpoint)?prettyPrint=false")!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
         req.setValue("https://music.youtube.com/", forHTTPHeaderField: "Referer")
-        let cookie = Prefs.string(PrefKey.innertubeCookie)
+        req.setValue("1", forHTTPHeaderField: "X-Goog-Api-Format-Version")
+        let vd = Prefs.string(PrefKey.visitorData)
+        if !vd.isEmpty { req.setValue(vd, forHTTPHeaderField: "X-Goog-Visitor-Id") }
+        // InnerTube.kt ytClient: cookie/SAPISIDHASH only when setLogin &&
+        // client.loginSupported. Sending login to ANDROID_VR/IOS_MUSIC etc.
+        // (loginSupported=false) breaks anonymous playback.
+        let cookie = sendLogin ? Prefs.string(PrefKey.innertubeCookie) : ""
         if !cookie.isEmpty {
             req.setValue(cookie, forHTTPHeaderField: "Cookie")
             // InnerTube.kt: Authorization: SAPISIDHASH <ts>_<sha1(ts + " " + SAPISID + " " + origin)>
@@ -452,55 +463,97 @@ struct InnerTube {
         var mimeType: String
         var loudnessDb: Double?
         var contentLength: Int64
+        var userAgent: String = ""
     }
 
-    /// Clients tried in order, same idea as Android's stream-client fallback chain.
-    /// Formats protected by signatureCipher are skipped (no JS decipherer on iOS);
-    /// ANDROID_VR / IOS clients normally return plain URLs.
+    /// Clients tried in order — exact presets/order from Android
+    /// YouTubeClient.kt + YTPlayerUtils STREAM_FALLBACK_CLIENTS, no-auth
+    /// clients first (they return plain, non-ciphered URLs). Formats with
+    /// only signatureCipher are skipped (no JS decipherer on iOS).
     func playerStream(videoId: String) async throws -> StreamFormat {
-        let clients: [(name: String, version: String, ua: String, extra: JSON)] = [
-            ("ANDROID_VR", "1.60.19",
-             "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-             ["deviceMake": "Oculus", "deviceModel": "Quest 3", "osName": "Android", "osVersion": "12L", "androidSdkVersion": 32]),
-            ("IOS", "19.45.4",
-             "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
-             ["deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iOS", "osVersion": "17.5.1.21F90"]),
-            ("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0",
-             "Mozilla/5.0 (PlayStation; PlayStation 4/12.02) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15",
-             [:]),
-            ("ANDROID_MUSIC", "7.27.52",
-             "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 14) gzip",
-             ["deviceMake": "Google", "deviceModel": "Pixel 8", "osName": "Android", "osVersion": "14", "androidSdkVersion": 34]),
-            ("WEB_REMIX", "1.20241202.01.00",
-             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-             [:]),
+        struct Client { let name, version, id, ua: String; let login: Bool; let extra: JSON }
+        let clients: [Client] = [
+            .init(name: "IOS_MUSIC", version: "7.27.0", id: "26",
+                  ua: "com.google.ios.youtubemusic/7.27.0 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
+                  login: false,
+                  extra: ["osName": "iOS", "osVersion": "17.5.1.21F90", "deviceMake": "Apple", "deviceModel": "iPhone16,2"]),
+            .init(name: "ANDROID_VR", version: "1.37", id: "28",
+                  ua: "com.google.android.apps.youtube.vr.oculus/1.37 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
+                  login: false,
+                  extra: ["osName": "Android", "osVersion": "12", "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": "32"]),
+            .init(name: "ANDROID_VR", version: "1.61.48", id: "28",
+                  ua: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)",
+                  login: false,
+                  extra: ["osName": "Android", "osVersion": "12", "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": "32"]),
+            .init(name: "ANDROID_VR", version: "1.43.32", id: "28",
+                  ua: "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
+                  login: false,
+                  extra: ["osName": "Android", "osVersion": "12", "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": "32"]),
+            .init(name: "IOS", version: "19.29.1", id: "5",
+                  ua: "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
+                  login: false, extra: ["osVersion": "17.5.1.21F90"]),
+            .init(name: "IOS", version: "19.22.3", id: "5",
+                  ua: "com.google.ios.youtube/19.22.3 (iPad7,6; U; CPU iPadOS 17_7_10 like Mac OS X; en-US)",
+                  login: false,
+                  extra: ["osName": "iPadOS", "osVersion": "17.7.10.21H450", "deviceMake": "Apple", "deviceModel": "iPad7,6"]),
+            .init(name: "VISIONOS", version: "0.1", id: "101",
+                  ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+                  login: false,
+                  extra: ["osName": "visionOS", "osVersion": "1.3.21O771", "deviceMake": "Apple", "deviceModel": "RealityDevice14,1"]),
+            .init(name: "ANDROID_TESTSUITE", version: "1.9", id: "30",
+                  ua: "com.google.android.youtube/1.9 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip",
+                  login: false,
+                  extra: ["osName": "Android", "osVersion": "15", "deviceMake": "Google", "deviceModel": "Pixel 9 Pro", "androidSdkVersion": "35"]),
+            .init(name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER", version: "2.0", id: "85",
+                  ua: "Mozilla/5.0 (PlayStation; PlayStation 4/12.02) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15",
+                  login: true, extra: [:]),
+            .init(name: "ANDROID_MUSIC", version: "7.27.52", id: "21",
+                  ua: "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip",
+                  login: true,
+                  extra: ["osName": "Android", "osVersion": "15", "deviceMake": "Google", "deviceModel": "Pixel 9 Pro", "androidSdkVersion": "35"]),
+            .init(name: "WEB_REMIX", version: "1.20260114.01.00", id: "67",
+                  ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+                  login: true, extra: [:]),
         ]
         let quality = Prefs.string(PrefKey.audioQuality, "AUTO")
         for client in clients {
             var clientDict: JSON = [
                 "clientName": client.name, "clientVersion": client.version,
                 "hl": "en", "gl": Prefs.string(PrefKey.contentCountry, "IN"),
-                "visitorData": Prefs.string(PrefKey.visitorData),
             ]
             for (k, v) in client.extra { clientDict[k] = v }
-            let ctx: JSON = ["client": clientDict,
-                             "user": ["lockedSafetyMode": false,
-                  "onBehalfOfUser": Prefs.string("dataSyncId")] as JSON]
+            let vd = Prefs.string(PrefKey.visitorData)
+            if !vd.isEmpty { clientDict["visitorData"] = vd }
+            var user: JSON = ["lockedSafetyMode": false]
+            let dsid = Prefs.string("dataSyncId")
+            if client.login && !dsid.isEmpty { user["onBehalfOfUser"] = dsid }
+            var ctx: JSON = ["client": clientDict, "user": user]
+            if client.name == "TVHTML5_SIMPLY_EMBEDDED_PLAYER" {
+                ctx["thirdParty"] = ["embedUrl": "https://www.youtube.com/watch?v=\(videoId)"] as JSON
+            }
+            var headers = ["User-Agent": client.ua,
+                           "X-YouTube-Client-Name": client.id,
+                           "X-YouTube-Client-Version": client.version]
+            if client.name.hasPrefix("TVHTML5") {
+                headers["Origin"] = "https://www.youtube.com"
+                headers["Referer"] = "https://www.youtube.com/tv"
+                headers["X-Origin"] = "https://www.youtube.com"
+            }
+            // No playbackContext/signatureTimestamp: Android only sends it
+            // for useSignatureTimestamp clients with a fresh sts; a stale
+            // hardcoded sts makes every response ciphered/unplayable.
             guard let json = try? await post(
-                "player",
-                body: ["videoId": videoId, "playbackContext": ["contentPlaybackContext": ["signatureTimestamp": 19950] as JSON] as JSON],
-                clientContext: ctx,
-                extraHeaders: ["User-Agent": client.ua,
-                               "X-YouTube-Client-Name": client.name == "IOS" ? "5" : client.name == "ANDROID_VR" ? "28" : client.name.hasPrefix("TVHTML5") ? "85" : client.name == "ANDROID_MUSIC" ? "21" : "67",
-                               "X-YouTube-Client-Version": client.version])
+                "player", body: ["videoId": videoId],
+                clientContext: ctx, extraHeaders: headers, sendLogin: client.login)
             else { continue }
-
             let status = JSONWalk.str(JSONWalk.dict(json["playabilityStatus"])?["status"])
             guard status == "OK" else { continue }
             let streaming = JSONWalk.dict(json["streamingData"])
-            let formats = JSONWalk.arr(streaming?["adaptiveFormats"]).compactMap { JSONWalk.dict($0) }
-            // iOS AVPlayer plays AAC/mp4a only — opus/webm (itag 251, Android's
-            // preference) fails with a playback error. Filter to audio/mp4.
+            let formats = (JSONWalk.arr(streaming?["adaptiveFormats"]) +
+                           JSONWalk.arr(streaming?["formats"]))
+                .compactMap { JSONWalk.dict($0) }
+            // iOS AVPlayer plays AAC/mp4a only — opus/webm (itag 251,
+            // Android's preference) fails. Filter to audio/mp4 with plain URL.
             let audio = formats.filter {
                 let mime = JSONWalk.str($0["mimeType"]) ?? ""
                 return mime.hasPrefix("audio/mp4") && JSONWalk.str($0["url"]) != nil
@@ -510,15 +563,17 @@ struct InnerTube {
                 (($0["bitrate"] as? Int) ?? 0) < (($1["bitrate"] as? Int) ?? 0)
             }
             let chosen = quality == "LOW" ? sorted.first! : sorted.last!
+            guard let url = URL(string: JSONWalk.str(chosen["url"]) ?? "") else { continue }
             return StreamFormat(
-                url: URL(string: JSONWalk.str(chosen["url"])!)!,
+                url: url,
                 itag: (chosen["itag"] as? Int) ?? 0,
                 bitrate: (chosen["bitrate"] as? Int) ?? 0,
                 mimeType: JSONWalk.str(chosen["mimeType"]) ?? "",
                 loudnessDb: JSONWalk.dict(json["playerConfig"])
                     .flatMap { JSONWalk.dict($0["audioConfig"]) }
                     .flatMap { $0["loudnessDb"] as? Double },
-                contentLength: Int64(JSONWalk.str(chosen["contentLength"]) ?? "") ?? 0)
+                contentLength: Int64(JSONWalk.str(chosen["contentLength"]) ?? "") ?? 0,
+                userAgent: client.ua)
         }
         throw InnerTubeError.noStream
     }

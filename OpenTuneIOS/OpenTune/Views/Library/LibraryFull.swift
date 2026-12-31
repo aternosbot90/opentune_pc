@@ -119,12 +119,14 @@ struct OTSortHeader: View {
                 HStack(spacing: 4) {
                     Text(options.first { $0.id == selectedId }?.label ?? "Sort")
                         .font(.poppins(13, weight: .medium))
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     Image(systemName: "chevron.down").font(.caption2)
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(OTTheme.surfaceContainerHigh)
                 .clipShape(Capsule())
+                .otMinTapTarget()
             }
             Button {
                 descending.toggle()
@@ -135,8 +137,9 @@ struct OTSortHeader: View {
                     .frame(width: 32, height: 32)
                     .background(OTTheme.surfaceContainerHigh)
                     .clipShape(Circle())
+                    .otMinTapTarget()
             }
-            Spacer()
+            Spacer(minLength: 0)
             if let isGrid {
                 Button {
                     isGrid.wrappedValue.toggle()
@@ -145,11 +148,12 @@ struct OTSortHeader: View {
                         .font(.system(size: 15))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                         .frame(width: 32, height: 32)
+                        .otMinTapTarget()
                 }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 2)
     }
 }
 
@@ -173,12 +177,13 @@ struct OTFilterChips: View {
                             .padding(.horizontal, 14).padding(.vertical, 8)
                             .background(selected ? OTTheme.accent : OTTheme.surfaceContainerHigh)
                             .clipShape(Capsule())
+                            .otMinTapTarget()
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
         }
     }
 }
@@ -196,19 +201,28 @@ struct OTSelectionBar: View {
     var onRemove: () -> Void
 
     var body: some View {
-        HStack(spacing: 18) {
-            Button(action: onClose) { Image(systemName: "xmark") }
+        // 7 actions x 44pt + count: spacing/padding sized to fit 375pt SE.
+        HStack(spacing: 0) {
+            Button(action: onClose) { Image(systemName: "xmark").otMinTapTarget() }
             Text("\(count)").font(.poppins(16, weight: .semibold))
-            Spacer()
-            Button(action: onPlay) { Image(systemName: "play.fill") }
-            Button(action: onQueue) { Image(systemName: "text.append") }
-            Button(action: onLike) { Image(systemName: "heart") }
-            Button(action: onDownload) { Image(systemName: "arrow.down.circle") }
-            Button(action: onCreatePlaylist) { Image(systemName: "music.note.list") }
-            Button(role: .destructive, action: onRemove) { Image(systemName: "trash") }
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(minWidth: 24)
+            Spacer(minLength: 0)
+            Button(action: onPlay) { Image(systemName: "play.fill").otMinTapTarget() }
+            Button(action: onQueue) { Image(systemName: "text.append").otMinTapTarget() }
+            Button(action: onLike) { Image(systemName: "heart").otMinTapTarget() }
+            Button(action: onDownload) {
+                Image(systemName: "arrow.down.circle").otMinTapTarget()
+            }
+            Button(action: onCreatePlaylist) {
+                Image(systemName: "music.note.list").otMinTapTarget()
+            }
+            Button(role: .destructive, action: onRemove) {
+                Image(systemName: "trash").otMinTapTarget()
+            }
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, 8).padding(.vertical, 4)
         .background(OTTheme.surfaceContainerHigh)
     }
 }
@@ -233,6 +247,7 @@ private struct OTSelectBadge: View {
 
 struct LibraryFullView: View {
     @State private var filterId = "songs"
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private let filters: [(id: String, label: String)] = [
         ("songs", "Songs"), ("albums", "Albums"), ("artists", "Artists"),
@@ -242,7 +257,12 @@ struct LibraryFullView: View {
     var body: some View {
         VStack(spacing: 0) {
             OTFilterChips(options: filters, selectedId: $filterId)
-            autoPlaylistRow
+            // Landscape-compact: chips + sub-screen headers already fill the
+            // height above the mini-player inset; auto playlists remain
+            // reachable in portrait / via Account.
+            if verticalSizeClass != .compact {
+                autoPlaylistRow
+            }
             switch filterId {
             case "albums": LibraryAlbumsFullView()
             case "artists": LibraryArtistsFullView()
@@ -291,11 +311,13 @@ struct LibraryFullView: View {
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .background(OTTheme.surfaceContainer)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 6)
+            .padding(.horizontal, 16).padding(.vertical, 2)
         }
     }
 }
@@ -361,23 +383,25 @@ struct LibrarySongsFullView: View {
             }
             if let message {
                 Text(message).font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
-                    .padding(.vertical, 4)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 4)
             }
             ScrollView {
                 if visible.isEmpty {
                     EmptyPlaceholder(title: "No songs yet",
                                      message: "Like a song or add it to your library and it will show up here.")
                 } else if isGrid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)],
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: 14)],
                               spacing: 18) {
                         ForEach(visible) { entity in gridCell(entity) }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 16)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(visible) { entity in listRow(entity) }
                     }
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -409,7 +433,7 @@ struct LibrarySongsFullView: View {
     @ViewBuilder private func gridCell(_ entity: SongEntity) -> some View {
         let song = entity.toSongItem(artists: LibraryStore.artists(forSong: entity.id, context: context))
         ZStack(alignment: .topTrailing) {
-            ItemCard(item: .song(song), width: 150)
+            OTGridItemFull(item: .song(song), width: nil)
             if selecting {
                 OTSelectBadge(selected: selection.contains(entity.id)).padding(6)
             }
@@ -491,19 +515,19 @@ struct LibraryAlbumsFullView: View {
                     EmptyPlaceholder(icon: "opticaldisc", title: "No albums yet",
                                      message: "Bookmark an album and it will show up here.")
                 } else if isGrid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 18) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: 14)], spacing: 18) {
                         ForEach(visible) { album in
                             NavigationLink { AlbumView(browseId: album.id, title: album.title) } label: {
-                                ItemCard(item: .album(AlbumItem(
+                                OTGridItemFull(item: .album(AlbumItem(
                                     id: album.id, title: album.title, artists: [],
                                     year: album.year,
                                     thumbnailURL: album.thumbnailUrl.flatMap(URL.init(string:)),
-                                    explicit: album.explicit)), width: 150)
+                                    explicit: album.explicit)), width: nil)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 16)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(visible) { album in
@@ -513,13 +537,17 @@ struct LibraryAlbumsFullView: View {
                                                 size: OTTheme.listThumbnailSize,
                                                 cornerRadius: OTTheme.thumbnailCornerRadius)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(album.title).font(.poppins(15)).foregroundStyle(.white).lineLimit(1)
+                                        Text(album.title).font(.poppins(15)).foregroundStyle(.white)
+                                            .lineLimit(1).minimumScaleFactor(0.9)
                                         Text([album.year.map(String.init),
                                               album.songCount > 0 ? "\(album.songCount) songs" : nil]
                                                 .compactMap { $0 }.joined(separator: " • "))
                                             .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                                            .lineLimit(1).minimumScaleFactor(0.85)
                                     }
-                                    Spacer()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .layoutPriority(1)
+                                    Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 16).padding(.vertical, 8)
                                 .contentShape(Rectangle())
@@ -527,7 +555,7 @@ struct LibraryAlbumsFullView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -574,18 +602,18 @@ struct LibraryArtistsFullView: View {
                 if visible.isEmpty {
                     EmptyPlaceholder(icon: "person", title: "No artists yet")
                 } else if isGrid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 18) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: 14)], spacing: 18) {
                         ForEach(visible) { artist in
                             NavigationLink { ArtistView(browseId: artist.id, name: artist.name) } label: {
-                                ItemCard(item: .artist(ArtistItem(
+                                OTGridItemFull(item: .artist(ArtistItem(
                                     id: artist.id, name: artist.name,
                                     thumbnailURL: artist.thumbnailUrl.flatMap(URL.init(string:)))),
-                                         width: 150)
+                                               width: nil)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 16)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(visible) { artist in
@@ -594,14 +622,18 @@ struct LibraryArtistsFullView: View {
                                     ArtworkView(url: artist.thumbnailUrl.flatMap(URL.init(string:)),
                                                 size: OTTheme.listThumbnailSize, cornerRadius: 24)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(artist.name).font(.poppins(15)).foregroundStyle(.white).lineLimit(1)
+                                        Text(artist.name).font(.poppins(15)).foregroundStyle(.white)
+                                            .lineLimit(1).minimumScaleFactor(0.9)
                                         let count = songCount(artist)
                                         if count > 0 {
                                             Text("\(count) songs").font(.poppins(13))
                                                 .foregroundStyle(OTTheme.onSurfaceVariant)
+                                                .lineLimit(1)
                                         }
                                     }
-                                    Spacer()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .layoutPriority(1)
+                                    Spacer(minLength: 0)
                                     if artist.bookmarkedAt != nil {
                                         Image(systemName: "checkmark.circle.fill")
                                             .foregroundStyle(OTTheme.accent)
@@ -613,7 +645,7 @@ struct LibraryArtistsFullView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -676,22 +708,25 @@ struct LibraryPlaylistsFullView: View {
                                 Image(systemName: "plus").foregroundStyle(OTTheme.accent)
                             }
                             Text("Create playlist").font(.poppins(15)).foregroundStyle(.white)
-                            Spacer()
+                                .lineLimit(1).minimumScaleFactor(0.85)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Spacer(minLength: 0)
                         }
+                        .frame(minHeight: 56)
                         .padding(.horizontal, 16).padding(.vertical, 8)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
                     if isGrid {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 18) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: 14)], spacing: 18) {
                             ForEach(visible) { playlist in
                                 playlistLink(playlist) {
-                                    ItemCard(item: .playlist(PlaylistItem(
+                                    OTGridItemFull(item: .playlist(PlaylistItem(
                                         id: playlist.id, title: playlist.name,
                                         songCountText: "\(songCount(playlist)) songs",
                                         thumbnailURL: playlist.thumbnailUrl.flatMap(URL.init(string:)),
-                                        isEditable: playlist.isEditable)), width: 150)
+                                        isEditable: playlist.isEditable)), width: nil)
                                 }
                             }
                         }
@@ -706,10 +741,14 @@ struct LibraryPlaylistsFullView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(playlist.name).font(.poppins(15))
                                             .foregroundStyle(.white).lineLimit(1)
+                                            .minimumScaleFactor(0.9)
                                         Text("\(songCount(playlist)) songs\(playlist.isEditable ? "" : " • YouTube Music")")
                                             .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                                            .lineLimit(1).minimumScaleFactor(0.85)
                                     }
-                                    Spacer()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .layoutPriority(1)
+                                    Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 16).padding(.vertical, 8)
                                 .contentShape(Rectangle())
@@ -717,7 +756,7 @@ struct LibraryPlaylistsFullView: View {
                         }
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, 8)
             }
         }
         .otBackground()
@@ -795,7 +834,7 @@ struct LibraryMixFullView: View {
                     }
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.top, 12).padding(.bottom, 8)
         }
         .otBackground()
     }
@@ -804,12 +843,16 @@ struct LibraryMixFullView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(title).font(.poppins(18, weight: .semibold)).foregroundStyle(.white)
-                Spacer()
+                    .lineLimit(2).minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
                 Button {
                     Task { await PlayerEngine.shared.play(songs: songs, shuffle: true) }
                 } label: {
                     Label("Shuffle", systemImage: "shuffle")
                         .font(.poppins(13, weight: .medium)).foregroundStyle(OTTheme.accent)
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
             }
             .padding(.horizontal, 16)
@@ -822,8 +865,11 @@ struct LibraryMixFullView: View {
                                     songs: songs,
                                     startIndex: songs.firstIndex { $0.id == song.id } ?? 0)
                             }
-                        } label: { ItemCard(item: .song(song), width: 150) }
+                        } label: { OTGridItemFull(item: .song(song), width: nil) }
                         .buttonStyle(.plain)
+                        .containerRelativeFrame(.horizontal) { length, _ in
+                            min(160, max(128, length * 0.38))
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -940,7 +986,9 @@ struct AutoPlaylistView: View {
             }
             if let message {
                 Text(message).font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
-                    .padding(.vertical, 4)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 4)
             }
             ScrollView {
                 if songs.isEmpty {
@@ -955,7 +1003,8 @@ struct AutoPlaylistView: View {
                                     Text("\(index + 1)")
                                         .font(.poppins(15, weight: .semibold))
                                         .foregroundStyle(OTTheme.accent)
-                                        .frame(width: 28)
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                        .frame(minWidth: 28)
                                 }
                                 SongRow(song: song, showAlbum: true)
                             }
@@ -972,7 +1021,7 @@ struct AutoPlaylistView: View {
                             .onLongPressGesture { selecting = true; selection.insert(song.id) }
                         }
                     }
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -1001,32 +1050,62 @@ struct AutoPlaylistView: View {
         .onAppear { downloads.refresh() }
     }
 
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
     private var header: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(LinearGradient(colors: [OTTheme.accent, OTTheme.accent.opacity(0.55)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 180, height: 180)
-                Image(systemName: kind.icon).font(.system(size: 64)).foregroundStyle(.white)
-            }
-            Text("\(songs.count) songs").font(.poppins(13))
-                .foregroundStyle(OTTheme.onSurfaceVariant)
-            HStack(spacing: 16) {
-                Button {
-                    Task { await PlayerEngine.shared.play(songs: songs) }
-                } label: { Label("Play", systemImage: "play.fill") }
-                    .buttonStyle(.borderedProminent).tint(OTTheme.accent)
-                    .disabled(songs.isEmpty)
-                Button {
-                    Task { await PlayerEngine.shared.play(songs: songs, shuffle: true) }
-                } label: { Label("Shuffle", systemImage: "shuffle") }
-                    .buttonStyle(.bordered)
-                    .disabled(songs.isEmpty)
+        // 180 portrait; landscape-compact gets a short horizontal header
+        // (header sits outside the ScrollView, above the root inset).
+        let compact = verticalSizeClass == .compact
+        let artworkSize: CGFloat = compact ? 72 : 180
+        return Group {
+            if compact {
+                HStack(spacing: 16) {
+                    headerArtwork(size: artworkSize)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(songs.count) songs").font(.poppins(13))
+                            .foregroundStyle(OTTheme.onSurfaceVariant)
+                        playButtons
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+            } else {
+                VStack(spacing: 12) {
+                    headerArtwork(size: artworkSize)
+                    Text("\(songs.count) songs").font(.poppins(13))
+                        .foregroundStyle(OTTheme.onSurfaceVariant)
+                    playButtons
+                }
+                .frame(maxWidth: .infinity)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
+        .padding(.vertical, compact ? 8 : 16)
+    }
+
+    private func headerArtwork(size: CGFloat) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(LinearGradient(colors: [OTTheme.accent, OTTheme.accent.opacity(0.55)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: size, height: size)
+            Image(systemName: kind.icon)
+                .font(.system(size: size * 0.36)).foregroundStyle(.white)
+        }
+    }
+
+    private var playButtons: some View {
+        HStack(spacing: 16) {
+            Button {
+                Task { await PlayerEngine.shared.play(songs: songs) }
+            } label: { Label("Play", systemImage: "play.fill") }
+                .buttonStyle(.borderedProminent).controlSize(.large).tint(OTTheme.accent)
+                .disabled(songs.isEmpty)
+            Button {
+                Task { await PlayerEngine.shared.play(songs: songs, shuffle: true) }
+            } label: { Label("Shuffle", systemImage: "shuffle") }
+                .buttonStyle(.bordered).controlSize(.large)
+                .disabled(songs.isEmpty)
+        }
     }
 
     private var emptyMessage: String {
@@ -1125,7 +1204,7 @@ struct StatsPeriodView: View {
                                          message: "Play some songs in this period first.")
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, 8)
             }
         }
         .otBackground()
@@ -1140,15 +1219,21 @@ struct StatsPeriodView: View {
             statBox(value: "\(totalMs / 60000) min", label: "Listening time")
             statBox(value: "\(Set(periodEvents.map(\.songId)).count)", label: "Songs")
         }
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 16).padding(.vertical, 10)
     }
 
     private func statBox(value: String, label: String) -> some View {
         VStack(spacing: 4) {
             Text(value).font(.poppins(18, weight: .bold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
+                .multilineTextAlignment(.center).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 6).padding(.vertical, 14)
         .background(OTTheme.surfaceContainer)
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
@@ -1159,7 +1244,7 @@ struct StatsPeriodView: View {
                 artists: LibraryStore.artists(forSong: entry.song.id, context: context))
             HStack(spacing: 8) {
                 Text("\(index + 1)").font(.poppins(15, weight: .semibold))
-                    .foregroundStyle(OTTheme.accent).frame(width: 28)
+                    .foregroundStyle(OTTheme.accent).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 28)
                 SongRow(song: song, showAlbum: true)
                 Text("\(entry.ms / 60000)m").font(.poppins(12))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
@@ -1178,10 +1263,10 @@ struct StatsPeriodView: View {
             } label: {
                 HStack(spacing: 12) {
                     Text("\(index + 1)").font(.poppins(15, weight: .semibold))
-                        .foregroundStyle(OTTheme.accent).frame(width: 28)
+                        .foregroundStyle(OTTheme.accent).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 28)
                     ArtworkView(url: entry.artist.thumbnailUrl.flatMap(URL.init(string:)),
                                 size: OTTheme.listThumbnailSize, cornerRadius: 24)
-                    Text(entry.artist.name).font(.poppins(15)).foregroundStyle(.white).lineLimit(1)
+                    Text(entry.artist.name).font(.poppins(15)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.9).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                     Spacer()
                     Text("\(entry.ms / 60000)m").font(.poppins(12))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
@@ -1215,10 +1300,10 @@ struct StatsPeriodView: View {
             } label: {
                 HStack(spacing: 12) {
                     Text("\(index + 1)").font(.poppins(15, weight: .semibold))
-                        .foregroundStyle(OTTheme.accent).frame(width: 28)
+                        .foregroundStyle(OTTheme.accent).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 28)
                     ArtworkView(url: entry.thumbnail, size: OTTheme.listThumbnailSize,
                                 cornerRadius: OTTheme.thumbnailCornerRadius)
-                    Text(entry.title).font(.poppins(15)).foregroundStyle(.white).lineLimit(1)
+                    Text(entry.title).font(.poppins(15)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.9).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                     Spacer()
                     Text("\(entry.ms / 60000)m").font(.poppins(12))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
@@ -1302,7 +1387,7 @@ struct YearInMusicView: View {
                     topArtistsSection
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.top, 12).padding(.bottom, 8)
         }
         .otBackground()
         .navigationTitle("Year in Music")
@@ -1318,22 +1403,15 @@ struct YearInMusicView: View {
         let totalMs = yearEvents.reduce(Int64(0)) { $0 + $1.playTime }
         return VStack(alignment: .leading, spacing: 8) {
             Text("\(selectedYear)").font(.poppins(40, weight: .bold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.7)
             Text("Your Year in Music").font(.poppins(18, weight: .semibold))
                 .foregroundStyle(OTTheme.accent)
-            HStack(spacing: 24) {
-                VStack(alignment: .leading) {
-                    Text("\(totalMs / 60000)").font(.poppins(22, weight: .bold)).foregroundStyle(.white)
-                    Text("minutes listened").font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
-                }
-                VStack(alignment: .leading) {
-                    Text("\(yearEvents.count)").font(.poppins(22, weight: .bold)).foregroundStyle(.white)
-                    Text("plays").font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
-                }
-                VStack(alignment: .leading) {
-                    Text("\(Set(yearEvents.map(\.songId)).count)")
-                        .font(.poppins(22, weight: .bold)).foregroundStyle(.white)
-                    Text("different songs").font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
-                }
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 12) {
+                heroStat(value: "\(totalMs / 60000)", label: "minutes listened")
+                heroStat(value: "\(yearEvents.count)", label: "plays")
+                heroStat(value: "\(Set(yearEvents.map(\.songId)).count)",
+                         label: "different songs")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1342,6 +1420,16 @@ struct YearInMusicView: View {
                                    startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .padding(.horizontal, 16)
+    }
+
+    private func heroStat(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.poppins(22, weight: .bold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var monthlyChart: some View {
@@ -1364,6 +1452,8 @@ struct YearInMusicView: View {
                 }
             }
             .padding(.horizontal, 16)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -1376,7 +1466,7 @@ struct YearInMusicView: View {
                     artists: LibraryStore.artists(forSong: entry.song.id, context: context))
                 HStack(spacing: 8) {
                     Text("\(index + 1)").font(.poppins(16, weight: .bold))
-                        .foregroundStyle(OTTheme.accent).frame(width: 28)
+                        .foregroundStyle(OTTheme.accent).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 28)
                     SongRow(song: song, showAlbum: true)
                     Text("\(entry.plays) plays").font(.poppins(12))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
@@ -1408,8 +1498,8 @@ struct YearInMusicView: View {
                 } label: {
                     HStack(spacing: 12) {
                         Text("\(index + 1)").font(.poppins(16, weight: .bold))
-                            .foregroundStyle(OTTheme.accent).frame(width: 28)
-                        Text(entry.value.name).font(.poppins(15)).foregroundStyle(.white).lineLimit(1)
+                            .foregroundStyle(OTTheme.accent).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 28)
+                        Text(entry.value.name).font(.poppins(15)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.9).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                         Spacer()
                         Text("\(entry.value.ms / 60000)m").font(.poppins(12))
                             .foregroundStyle(OTTheme.onSurfaceVariant)
@@ -1451,6 +1541,7 @@ struct SpotifyPlaylistsView: View {
                             .foregroundStyle(.white)
                         Text("Paste a Spotify Web API access token to import your saved tracks and playlists. Android logs in via SpotifyAuth OAuth; on iOS the token is stored locally and only sent to api.spotify.com.")
                             .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                            .fixedSize(horizontal: false, vertical: true)
                         SecureField("Access token", text: $accessToken)
                             .textFieldStyle(.roundedBorder)
                     }
@@ -1459,12 +1550,16 @@ struct SpotifyPlaylistsView: View {
                     HStack(spacing: 10) {
                         Button {
                             Task { await loadSaved() }
-                        } label: { Label("Saved tracks", systemImage: "heart") }
-                            .buttonStyle(.borderedProminent).tint(OTTheme.accent)
+                        } label: {
+                            Label("Saved tracks", systemImage: "heart")
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                            .buttonStyle(.borderedProminent).controlSize(.large)
+                            .tint(OTTheme.accent)
                         Button(role: .destructive) {
                             accessToken = ""; tracks = []
-                        } label: { Text("Disconnect") }
-                            .buttonStyle(.bordered)
+                        } label: { Text("Disconnect").lineLimit(1).minimumScaleFactor(0.8) }
+                            .buttonStyle(.bordered).controlSize(.large)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
 
@@ -1472,8 +1567,10 @@ struct SpotifyPlaylistsView: View {
                         TextField("Spotify playlist ID or link", text: $playlistIdInput)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .layoutPriority(1)
                         Button("Import") { Task { await loadPlaylist() } }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.bordered).controlSize(.large)
                             .disabled(playlistIdInput.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     .padding(.horizontal, 16).padding(.bottom, 10)
@@ -1491,12 +1588,19 @@ struct SpotifyPlaylistsView: View {
                     HStack(spacing: 12) {
                         Button {
                             Task { await playAll() }
-                        } label: { Label("Play all", systemImage: "play.fill") }
-                            .buttonStyle(.borderedProminent).tint(OTTheme.accent)
+                        } label: {
+                            Label("Play all", systemImage: "play.fill")
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                            .buttonStyle(.borderedProminent).controlSize(.large)
+                            .tint(OTTheme.accent)
                         Button {
                             Task { await importToLibrary() }
-                        } label: { Label("Import to library", systemImage: "square.and.arrow.down") }
-                            .buttonStyle(.bordered)
+                        } label: {
+                            Label("Import to library", systemImage: "square.and.arrow.down")
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                            .buttonStyle(.bordered).controlSize(.large)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
                 }
@@ -1505,11 +1609,15 @@ struct SpotifyPlaylistsView: View {
                         ArtworkView(url: track.imageURL, size: OTTheme.listThumbnailSize,
                                     cornerRadius: OTTheme.thumbnailCornerRadius)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(track.name).font(.poppins(15)).foregroundStyle(.white).lineLimit(1)
+                            Text(track.name).font(.poppins(15)).foregroundStyle(.white)
+                                .lineLimit(1).minimumScaleFactor(0.9)
                             Text(track.artists.joined(separator: ", "))
-                                .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
+                                .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                                .lineLimit(1).minimumScaleFactor(0.85)
                         }
-                        Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
+                        Spacer(minLength: 0)
                         if resolvingId == track.id { ProgressView() }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
@@ -1517,7 +1625,7 @@ struct SpotifyPlaylistsView: View {
                     .onTapGesture { Task { await play(track) } }
                 }
             }
-            .padding(.bottom, 16)
+            .padding(.bottom, 8)
         }
         .otBackground()
         .navigationTitle("Spotify")
@@ -1604,6 +1712,7 @@ struct AccountView: View {
                         account = nil; librarySections = []
                     } label: {
                         Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                            .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .padding(.horizontal, 16)
                 }
@@ -1612,7 +1721,7 @@ struct AccountView: View {
                         .padding(.horizontal, 16)
                 }
             }
-            .padding(.vertical, 16)
+            .padding(.top, 16).padding(.bottom, 8)
         }
         .otBackground()
         .navigationTitle("Account")
@@ -1627,17 +1736,23 @@ struct AccountView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(account?.name ?? (storedName.isEmpty ? "Guest" : storedName))
                     .font(.poppins(20, weight: .bold)).foregroundStyle(.white)
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let handle = account?.channelHandle {
                     Text(handle).font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 if let email = account?.email ?? (storedEmail.isEmpty ? nil : storedEmail) {
                     Text(email).font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 if cookie.isEmpty {
                     Text("Not signed in").font(.poppins(13)).foregroundStyle(OTTheme.accent)
                 }
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
             if loading { ProgressView() }
         }
         .padding(.horizontal, 16)
@@ -1651,15 +1766,21 @@ struct AccountView: View {
                 .foregroundStyle(.white)
             Text("OpenTune works without an account. Signing in syncs your library, liked songs and playlists. Paste the Cookie header from music.youtube.com — it is stored locally and only sent to music.youtube.com.")
                 .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                .fixedSize(horizontal: false, vertical: true)
             SecureField("Paste cookie header", text: $cookie)
                 .textFieldStyle(.roundedBorder)
             Button {
                 Task { await refresh() }
-            } label: { Label("Sign in", systemImage: "person.crop.circle.badge.checkmark") }
-                .buttonStyle(.borderedProminent).tint(OTTheme.accent)
+            } label: {
+                Label("Sign in", systemImage: "person.crop.circle.badge.checkmark")
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+                .buttonStyle(.borderedProminent).controlSize(.large).tint(OTTheme.accent)
                 .disabled(cookie.trimmingCharacters(in: .whitespaces).isEmpty)
             Link("Open YouTube Music", destination: URL(string: "https://music.youtube.com")!)
                 .font(.poppins(13))
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .padding(16)
         .background(OTTheme.surfaceContainer)
@@ -1690,10 +1811,14 @@ struct AccountView: View {
             HStack(spacing: 14) {
                 Image(systemName: icon).foregroundStyle(OTTheme.accent).frame(width: 24)
                 Text(title).font(.poppins(15)).foregroundStyle(.white)
-                Spacer()
+                    .lineLimit(2).minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption)
                     .foregroundStyle(OTTheme.onSurfaceVariant)
             }
+            .frame(minHeight: 56)
             .padding(.horizontal, 16).padding(.vertical, 14)
             .contentShape(Rectangle())
         }
@@ -1772,6 +1897,8 @@ struct ArtistExtraSectionsView: View {
                         } label: {
                             Text("See all").font(.poppins(13, weight: .medium))
                                 .foregroundStyle(OTTheme.accent)
+                                .frame(minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
                         .padding(.horizontal, 16)
                     }
@@ -1813,15 +1940,15 @@ struct ArtistItemsFullView: View {
                          selectedId: $sortId, descending: $descending, isGrid: $isGrid)
             ScrollView {
                 if isGrid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 18) {
-                        ForEach(visible) { item in itemLink(item) { ItemCard(item: item, width: 150) } }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: 14)], spacing: 18) {
+                        ForEach(visible) { item in itemLink(item) { OTGridItemFull(item: item, width: nil) } }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 16)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(visible) { ItemDestination(item: $0).padding(.horizontal, 16).padding(.vertical, 6) }
                     }
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -1950,7 +2077,7 @@ struct LocalSearchFullView: View {
                                          message: "Nothing in your library matches \"\(query)\".")
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, 8)
             }
         }
         .otBackground()
@@ -1961,6 +2088,7 @@ struct LocalSearchFullView: View {
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title).font(.poppins(16, weight: .semibold)).foregroundStyle(.white)
+            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 6)
     }
 
@@ -1969,11 +2097,16 @@ struct LocalSearchFullView: View {
             ArtworkView(url: thumbnail, size: OTTheme.listThumbnailSize,
                         cornerRadius: round ? 24 : OTTheme.thumbnailCornerRadius)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.poppins(15)).foregroundStyle(.white).lineLimit(1)
+                Text(title).font(.poppins(15)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.9)
                 Text(subtitle).font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                    .lineLimit(1).minimumScaleFactor(0.85)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
         }
+        .frame(minHeight: 56)
         .padding(.horizontal, 16).padding(.vertical, 8)
         .contentShape(Rectangle())
     }
@@ -2020,6 +2153,7 @@ struct HistoryFullView: View {
                         ForEach(grouped, id: \.day) { group in
                             Text(group.day).font(.poppins(16, weight: .semibold))
                                 .foregroundStyle(.white)
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                                 .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 6)
                             ForEach(group.events) { event in
                                 if let song = songItem(event.songId) {
@@ -2042,6 +2176,7 @@ struct HistoryFullView: View {
                             ForEach(onlineSections) { section in
                                 Text(section.title).font(.poppins(16, weight: .semibold))
                                     .foregroundStyle(.white)
+                                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                                     .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 6)
                                 ForEach(section.items) {
                                     ItemDestination(item: $0)
@@ -2051,7 +2186,7 @@ struct HistoryFullView: View {
                         }
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, 8)
             }
         }
         .otBackground()

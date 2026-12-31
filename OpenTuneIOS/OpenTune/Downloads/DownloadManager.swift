@@ -39,7 +39,11 @@ final class DownloadManager: ObservableObject {
         downloading[song.id] = 0
         do {
             let stream = try await InnerTube.shared.playerStream(videoId: song.id)
-            let task = session.downloadTask(with: stream.url)
+            var req = URLRequest(url: stream.url)
+            if !stream.userAgent.isEmpty {
+                req.setValue(stream.userAgent, forHTTPHeaderField: "User-Agent")
+            }
+            let task = session.downloadTask(with: req)
             task.taskDescription = song.id
             tasks[song.id] = task
             DownloadDelegate.shared.onFinish = { [weak self] id, location in

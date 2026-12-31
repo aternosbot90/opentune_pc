@@ -9,21 +9,26 @@ struct SectionsView: View {
     @State private var sections: [HomeSection] = []
     @State private var error: String?
     @State private var loading = true
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 if loading && sections.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
+                    ProgressView().frame(maxWidth: .infinity)
+                        .padding(.top, verticalSizeClass == .compact ? 32 : 80)
                 } else if let error, sections.isEmpty {
                     EmptyPlaceholder(icon: "wifi.slash", title: "Couldn't load", message: error)
                     Button("Retry") { Task { await reload() } }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .tint(OTTheme.accent)
                         .frame(maxWidth: .infinity)
                 } else {
                     ForEach(sections) { SectionCarousel(section: $0) }
                 }
             }
-            .padding(.vertical)
+            // Root safeAreaInset already reserves mini-player + toolbar.
+            .padding(.top, 16).padding(.bottom, 8)
         }
         .navigationTitle(title)
         .task { if sections.isEmpty { await reload() } }

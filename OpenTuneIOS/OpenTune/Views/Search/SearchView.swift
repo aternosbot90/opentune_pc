@@ -14,6 +14,7 @@ struct SearchView: View {
     @State private var searching = false
     @State private var error: String?
     @State private var suggestionTask: Task<Void, Never>?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         List {
@@ -25,7 +26,15 @@ struct SearchView: View {
                                 query = entry.query
                                 Task { await search() }
                             } label: {
-                                Label(entry.query, systemImage: "clock.arrow.circlepath")
+                                // Long queries wrap to 2 lines instead of
+                                // truncating on SE / large Dynamic Type.
+                                Label {
+                                    Text(entry.query).lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                } icon: {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                }
+                                .frame(minHeight: 44)
                             }
                         }
                         .onDelete { offsets in
@@ -46,12 +55,19 @@ struct SearchView: View {
                         query = suggestion
                         Task { await search() }
                     } label: {
-                        Label(suggestion, systemImage: "magnifyingglass")
+                        Label {
+                            Text(suggestion).lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "magnifyingglass")
+                        }
+                        .frame(minHeight: 44)
                     }
                 }
             }
             if searching {
                 HStack { Spacer(); ProgressView(); Spacer() }
+                    .frame(minHeight: 44)
             }
             if let error {
                 EmptyPlaceholder(icon: "wifi.slash", title: "Search failed", message: error)
@@ -62,6 +78,9 @@ struct SearchView: View {
                 }
             }
         }
+        // Breathing room below last row; root safeAreaInset already clears
+        // the floating toolbar (96) / + mini player (168).
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Search")
         .searchable(text: $query, prompt: "Songs, albums, artists…")
         .onSubmit(of: .search) { Task { await search() } }
@@ -86,7 +105,15 @@ struct SearchView: View {
                         }
                     }
                 } label: {
-                    Label(filter.rawValue, systemImage: "line.3.horizontal.decrease.circle")
+                    // Icon-only at large Dynamic Type so the filter label
+                    // cannot crowd out the nav title on a 375pt screen.
+                    if dynamicTypeSize >= .xxLarge {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                            .accessibilityLabel("Search filter: \(filter.rawValue)")
+                    } else {
+                        Label(filter.rawValue, systemImage: "line.3.horizontal.decrease.circle")
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    }
                 }
             }
         }

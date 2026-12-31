@@ -352,7 +352,7 @@ struct OTSwipeThumbnailView: View {
                 .frame(width: side, height: side)
                 .overlay {
                     Image(systemName: "music.note")
-                        .font(.system(size: 72))
+                        .font(.system(size: min(72, side * 0.25)))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                 }
         } else if canvasEnabled {
@@ -360,14 +360,16 @@ struct OTSwipeThumbnailView: View {
                 .frame(width: side, height: side)
         } else {
             ArtworkView(url: song.thumbnailURL, size: side, cornerRadius: cornerRadius)
-                .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
+                // Soft, tight shadow only — the old radius-24/y-12 shadow
+                // read as a dark box around the artwork on the blur backdrop.
+                .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
         }
     }
 }
 
 // MARK: - Big seek bar (BigSeekBar.kt + PlayerSlider.kt + PlayerTimeLabel)
 
-/// 10pt track, no thumb, 19 step ticks, 50pt touch height. While scrubbing,
+/// Solid 8pt track + accent fill, no thumb, 44pt touch height. While scrubbing,
 /// a bubble above the track shows the target time and the ± delta, matching
 /// the Android scrub readout.
 struct OTBigSeekBarView: View {
@@ -388,34 +390,29 @@ struct OTBigSeekBarView: View {
         VStack(spacing: 2) {
             GeometryReader { geo in
                 let width = geo.size.width
+                let filled = width * CGFloat(fraction)
                 ZStack(alignment: .leading) {
-                    // Track background: surfaceTint @ 13% (BigSeekBar default)
+                    // Solid track + solid fill. (The Android 19 step ticks
+                    // rendered as a dotted line at this size, so they are
+                    // intentionally not drawn.)
                     Capsule()
-                        .fill(Color.white.opacity(0.13))
-                        .frame(height: 10)
-                    // Step ticks (steps = 19)
-                    ForEach(1..<20, id: \.self) { step in
-                        Circle()
-                            .fill(Color.white.opacity(0.25))
-                            .frame(width: 3, height: 3)
-                            .offset(x: width * CGFloat(step) / 20 - 1.5)
-                    }
-                    // Progress (primary / accent)
+                        .fill(Color.white.opacity(0.22))
+                        .frame(height: 8)
                     Capsule()
                         .fill(OTTheme.accent)
-                        .frame(width: max(width * fraction, 10), height: 10)
+                        .frame(width: max(filled, 8), height: 8)
                     if scrubFraction != nil {
                         Circle()
                             .fill(OTTheme.accent)
                             .frame(width: 18, height: 18)
                             .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
-                            .offset(x: width * fraction - 9)
+                            .offset(x: filled - 9)
                         scrubBubble
-                            .offset(x: min(max(width * fraction - 44, 0), width - 88),
+                            .offset(x: min(max(filled - 44, 0), max(width - 88, 0)),
                                     y: -46)
                     }
                 }
-                .frame(height: 50)
+                .frame(height: 44)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -430,15 +427,15 @@ struct OTBigSeekBarView: View {
                         }
                 )
             }
-            .frame(height: 50)
+            .frame(height: 44)
 
             // PlayerTimeLabel: elapsed left, total / -remaining right (tap toggles)
             HStack {
-                Text(Self.format(displayTime))
-                Spacer()
+                Text(Self.format(displayTime)).fixedSize()
+                Spacer(minLength: 8)
                 if let end = player.sleepTimerEnd {
-                    Text(end, style: .timer)
-                    Spacer()
+                    Text(end, style: .timer).lineLimit(1)
+                    Spacer(minLength: 8)
                 }
                 Button {
                     showRemaining.toggle()
@@ -446,10 +443,12 @@ struct OTBigSeekBarView: View {
                     Text(showRemaining
                          ? "-" + Self.format(max(player.duration - displayTime, 0))
                          : Self.format(player.duration))
+                        .frame(minWidth: 44, minHeight: 28, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .font(.poppins(12))
+            .font(.poppinsScaled(12, weight: .regular))
             .foregroundStyle(OTTheme.onSurfaceVariant)
         }
     }
@@ -458,9 +457,9 @@ struct OTBigSeekBarView: View {
         let delta = displayTime - player.currentTime
         return VStack(spacing: 0) {
             Text(Self.format(displayTime))
-                .font(.poppins(14, weight: .semibold))
+                .font(.poppinsScaled(14, weight: .semibold))
             Text((delta >= 0 ? "+" : "-") + Self.format(abs(delta)))
-                .font(.poppins(11))
+                .font(.poppinsScaled(11, weight: .regular))
                 .foregroundStyle(OTTheme.onSurfaceVariant)
         }
         .foregroundStyle(.white)
@@ -493,24 +492,26 @@ struct OTTitleSectionView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(song?.title ?? "Nothing playing")
-                        .font(.poppins(20, weight: .semibold))
+                        .font(.poppinsScaled(20, weight: .semibold))
                         .foregroundStyle(darkText ? .black : .white)
-                        .lineLimit(1)
+                        .lineLimit(1).minimumScaleFactor(0.85)
                     if song?.explicit == true {
                         Text("E")
-                            .font(.poppins(10, weight: .bold))
+                            .font(.poppinsScaled(10, weight: .bold))
                             .padding(.horizontal, 4)
                             .background(Color.white.opacity(0.25))
                             .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .fixedSize()
                     }
                 }
                 Text(song?.artistNames ?? "")
-                    .font(.poppins(15))
+                    .font(.poppinsScaled(15, weight: .regular))
                     .foregroundStyle(darkText ? Color.black.opacity(0.65)
                                               : OTTheme.onSurfaceVariant)
                     .lineLimit(1)
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 8)
             if let song {
                 Button {
                     LibraryStore.toggleLike(song: song, context: context)
@@ -520,6 +521,7 @@ struct OTTitleSectionView: View {
                         .font(.system(size: 22))
                         .foregroundStyle(liked ? OTTheme.accent
                                                : (darkText ? .black : .white))
+                        .otMinTapTarget()
                 }
                 .buttonStyle(.plain)
             }
@@ -534,20 +536,29 @@ struct OTPlaybackControlsView: View {
     @ObservedObject var player = PlayerEngine.shared
     var design: OTPlayerDesignStyle = .v4
     var darkText: Bool = false
+    /// Width the row may occupy; spacing shrinks on SE instead of the
+    /// 72pt play button + four 44pt targets overflowing.
+    var availableWidth: CGFloat = 335
 
     private var foreground: Color { darkText ? .black : .white }
     private var glass: Bool { design == .v8 }
+    private var spacing: CGFloat {
+        let usable = availableWidth - (glass ? 36 : 0)
+        return min(glass ? 18 : 26, max(6, (usable - 248) / 4))
+    }
 
     var body: some View {
-        HStack(spacing: glass ? 18 : 26) {
+        HStack(spacing: spacing) {
             Button { player.shuffleEnabled.toggle() } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: 19))
                     .foregroundStyle(player.shuffleEnabled ? OTTheme.accent
                                                            : foreground.opacity(0.75))
+                    .otMinTapTarget()
             }
             Button { Task { await player.previous() } } label: {
                 Image(systemName: "backward.fill").font(.system(size: 30))
+                    .otMinTapTarget()
             }
             Button { player.togglePlayPause() } label: {
                 ZStack {
@@ -568,6 +579,7 @@ struct OTPlaybackControlsView: View {
             }
             Button { Task { await player.next() } } label: {
                 Image(systemName: "forward.fill").font(.system(size: 30))
+                    .otMinTapTarget()
             }
             Button {
                 player.repeatMode = RepeatMode(
@@ -577,6 +589,7 @@ struct OTPlaybackControlsView: View {
                     .font(.system(size: 19))
                     .foregroundStyle(player.repeatMode == .off
                                      ? foreground.opacity(0.75) : OTTheme.accent)
+                    .otMinTapTarget()
             }
         }
         .foregroundStyle(foreground)
@@ -609,6 +622,7 @@ struct OTVolumeSliderView: UIViewRepresentable {
 /// duration (TTML lines carry real timings). Same synthesis here.
 struct OTLyricsV2View: View {
     @ObservedObject var player = PlayerEngine.shared
+    var horizontalPadding: CGFloat = 20
     @State private var lines: [LyricsLine] = []
     @State private var loading = false
     @State private var hinglish = false
@@ -617,9 +631,10 @@ struct OTLyricsV2View: View {
         VStack(spacing: 8) {
             if lines.contains(where: { HinglishTransliterator.containsDevanagari($0.text) }) {
                 Toggle("Hinglish", isOn: $hinglish)
-                    .font(.poppins(14))
+                    .font(.poppinsScaled(14, weight: .regular))
                     .tint(OTTheme.accent)
-                    .padding(.horizontal, OTTheme.playerHorizontalPadding)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, horizontalPadding)
             }
             if loading {
                 ProgressView().tint(.white).frame(maxHeight: .infinity)
@@ -629,7 +644,7 @@ struct OTLyricsV2View: View {
                         .font(.system(size: 40))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                     Text("No lyrics found")
-                        .font(.poppins(16, weight: .medium))
+                        .font(.poppinsScaled(16, weight: .medium))
                         .foregroundStyle(.white)
                 }
                 .frame(maxHeight: .infinity)
@@ -639,14 +654,17 @@ struct OTLyricsV2View: View {
                         LazyVStack(alignment: .leading, spacing: 18) {
                             ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
                                 lineView(index: index, line: line)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 2)
+                                    .contentShape(Rectangle())
                                     .id(line.id)
                                     .onTapGesture {
                                         if let time = line.time { player.seek(to: time) }
                                     }
                             }
                         }
-                        .padding(.horizontal, OTTheme.playerHorizontalPadding)
-                        .padding(.vertical, 32)
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.vertical, 24)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .onChange(of: currentLineIndex) { _, index in
@@ -686,7 +704,7 @@ struct OTLyricsV2View: View {
                 var piece = AttributedString(word + (wordIndex < words.count - 1 ? " " : ""))
                 let sung = Double(accumulated) < sungWeight
                 piece.foregroundColor = sung ? OTTheme.accent : .white
-                piece.font = .custom("Poppins", size: 24).weight(.bold)
+                piece.font = .poppinsScaled(24, weight: .bold)
                 result += piece
                 accumulated += word.count + 1
             }
@@ -694,7 +712,7 @@ struct OTLyricsV2View: View {
                 .lineSpacing(4)
         } else {
             Text(text.isEmpty ? "♪" : text)
-                .font(.poppins(isCurrent ? 24 : 20, weight: isCurrent ? .bold : .semibold))
+                .font(.poppinsScaled(isCurrent ? 24 : 20, weight: isCurrent ? .bold : .semibold))
                 .foregroundStyle(index < currentLineIndex
                                  ? Color.white.opacity(0.45) : Color.white.opacity(0.72))
                 .lineSpacing(4)
@@ -729,23 +747,27 @@ struct OTQueuePeekView: View {
                     .foregroundStyle(OTTheme.onSurfaceVariant)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Up next")
-                        .font(.poppins(11, weight: .semibold))
+                        .font(.poppinsScaled(11, weight: .semibold))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                     Text(nextSong.map { "\($0.title) — \($0.artistNames)" } ?? "Queue is empty")
-                        .font(.poppins(13, weight: .medium))
+                        .font(.poppinsScaled(13, weight: .medium))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                 }
-                Spacer()
+                .layoutPriority(1)
+                Spacer(minLength: 8)
                 Text("\(player.queue.count)")
-                    .font(.poppins(12))
+                    .font(.poppinsScaled(12, weight: .regular))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                    .fixedSize()
                 Image(systemName: "chevron.up")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                    .fixedSize()
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
             .background(.ultraThinMaterial.opacity(0.7))
             .background(OTTheme.surfaceContainer.opacity(0.72))
             .clipShape(RoundedRectangle(cornerRadius: 18))
@@ -773,20 +795,22 @@ struct OTQueueSheetView: View {
                                         cornerRadius: OTTheme.thumbnailCornerRadius)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(song.title)
-                                    .font(.poppins(15, weight: .semibold))
+                                    .font(.poppinsScaled(15, weight: .semibold))
                                     .foregroundStyle(OTTheme.accent)
                                     .lineLimit(1)
                                 Text(song.artistNames)
-                                    .font(.poppins(13))
+                                    .font(.poppinsScaled(13, weight: .regular))
                                     .foregroundStyle(OTTheme.onSurfaceVariant)
                                     .lineLimit(1)
                                 // CodecInfoRow equivalent (format details need
                                 // the stream format, not exposed by the engine)
                                 Text("Queue \(player.currentIndex + 1) of \(player.queue.count)")
-                                    .font(.poppins(11))
+                                    .font(.poppinsScaled(11, weight: .regular))
                                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                                    .lineLimit(1)
                             }
-                            Spacer()
+                            .layoutPriority(1)
+                            Spacer(minLength: 8)
                             Image(systemName: player.isPlaying
                                   ? "waveform" : "pause.circle")
                                 .foregroundStyle(OTTheme.accent)
@@ -801,24 +825,29 @@ struct OTQueueSheetView: View {
                                         cornerRadius: OTTheme.thumbnailCornerRadius)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(song.title)
-                                    .font(.poppins(14, weight: .medium))
+                                    .font(.poppinsScaled(14, weight: .medium))
                                     .foregroundStyle(index == player.currentIndex
                                                      ? OTTheme.accent : .white)
                                     .lineLimit(1)
                                 Text(song.artistNames)
-                                    .font(.poppins(12))
+                                    .font(.poppinsScaled(12, weight: .regular))
                                     .foregroundStyle(OTTheme.onSurfaceVariant)
                                     .lineLimit(1)
                             }
-                            Spacer()
+                            .layoutPriority(1)
+                            Spacer(minLength: 8)
                             if !song.durationText.isEmpty {
                                 Text(song.durationText)
-                                    .font(.poppins(12))
+                                    .font(.poppinsScaled(12, weight: .regular))
                                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                                    .fixedSize()
                             }
                             Image(systemName: "line.3.horizontal")
                                 .foregroundStyle(OTTheme.onSurfaceVariant)
+                                .fixedSize()
                         }
+                        .padding(.vertical, 4)
+                        .frame(minHeight: 56)
                         .listRowBackground(OTTheme.background)
                         .contentShape(Rectangle())
                         .onTapGesture {
@@ -871,6 +900,8 @@ struct OTQueueSheetView: View {
             .sheet(isPresented: $showSleepTimer) { OTSleepTimerSheet() }
         }
         .preferredColorScheme(.dark)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -954,10 +985,10 @@ struct OTTempoPitchSheet: View {
             Form {
                 Section {
                     HStack {
-                        Text("Tempo").font(.poppins(15, weight: .medium))
+                        Text("Tempo").font(.poppinsScaled(15, weight: .medium))
                         Spacer()
                         Text(String(format: "x%.2f", tempo))
-                            .font(.poppins(15, weight: .semibold))
+                            .font(.poppinsScaled(15, weight: .semibold))
                     }
                     Slider(value: $tempo, in: 0.25...2.0, step: 0.05) { editing in
                         if !editing { player.setRate(Float(tempo)) }
@@ -979,12 +1010,12 @@ struct OTTempoPitchSheet: View {
                 }
                 Section {
                     HStack {
-                        Text("Pitch").font(.poppins(15, weight: .medium))
+                        Text("Pitch").font(.poppinsScaled(15, weight: .medium))
                         Spacer()
                         Text(pitchMode == "semitones"
                              ? String(format: "%+.0f st", pitchSemitones)
                              : String(format: "x%.3f", pow(2.0, pitchSemitones / 12)))
-                            .font(.poppins(15, weight: .semibold))
+                            .font(.poppinsScaled(15, weight: .semibold))
                     }
                     Picker("Pitch mode", selection: $pitchMode) {
                         Text("Semitones").tag("semitones")
@@ -1033,9 +1064,10 @@ struct OTTempoPitchSheet: View {
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.poppins(13, weight: .medium))
+                .font(.poppinsScaled(13, weight: .medium))
+                .lineLimit(1)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .frame(minHeight: 40)
                 .background(selected ? OTTheme.accent : OTTheme.surfaceContainerHigh)
                 .foregroundStyle(.white)
                 .clipShape(Capsule())
@@ -1073,17 +1105,18 @@ struct OTPlayerMenuSheet: View {
                                     cornerRadius: OTTheme.thumbnailCornerRadius)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(song.title)
-                                .font(.poppins(16, weight: .semibold))
+                                .font(.poppinsScaled(16, weight: .semibold))
                                 .foregroundStyle(.white).lineLimit(2)
                             Text(song.artistNames)
-                                .font(.poppins(13))
+                                .font(.poppinsScaled(13, weight: .regular))
                                 .foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
                         }
-                        Spacer()
+                        .layoutPriority(1)
+                        Spacer(minLength: 8)
                         Button {
                             LibraryStore.toggleLike(song: song, context: context)
                         } label: {
-                            Image(systemName: "heart")
+                            Image(systemName: "heart").otMinTapTarget()
                         }
                     }
                     .listRowBackground(OTTheme.surfaceContainer)
@@ -1165,7 +1198,7 @@ struct OTPlayerMenuSheet: View {
                 .listRowBackground(OTTheme.background)
                 Section {
                     Text("Crossfade/automix (CrossfadeAudio.kt) and the equalizer need an AVAudioEngine graph with two player nodes; plain AVPlayer cannot overlap tracks. The crossfade duration is stored and will apply once the engine graph lands.")
-                        .font(.poppins(12))
+                        .font(.poppinsScaled(12, weight: .regular))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                 }
                 .listRowBackground(OTTheme.background)
@@ -1187,6 +1220,8 @@ struct OTPlayerMenuSheet: View {
             .sheet(isPresented: $showSongMenu) { SongMenuView(song: song) }
         }
         .preferredColorScheme(.dark)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -1204,23 +1239,25 @@ struct OTTopActionsView: View {
     private var foreground: Color { darkText ? .black : .white }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             Button(action: onDismiss) {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 40, height: 40)
+                    .otMinTapTarget()
             }
-            Spacer()
+            Spacer(minLength: 4)
             VStack(spacing: 1) {
                 Text("PLAYING FROM")
-                    .font(.poppins(10, weight: .semibold))
+                    .font(.poppinsScaled(10, weight: .semibold))
                     .foregroundStyle(foreground.opacity(0.65))
-                Text(player.currentSong?.album?.name ?? "OpenTune")
-                    .font(.poppins(13, weight: .semibold))
                     .lineLimit(1)
+                Text(player.currentSong?.album?.name ?? "OpenTune")
+                    .font(.poppinsScaled(13, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(foreground)
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 4)
             Menu {
                 Menu("Player design") {
                     ForEach(OTPlayerDesignStyle.allCases) { style in
@@ -1246,12 +1283,12 @@ struct OTTopActionsView: View {
             } label: {
                 Image(systemName: "paintpalette")
                     .font(.system(size: 17))
-                    .frame(width: 40, height: 40)
+                    .otMinTapTarget()
             }
             Button(action: onMenu) {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 40, height: 40)
+                    .otMinTapTarget()
             }
         }
         .foregroundStyle(foreground)
@@ -1269,6 +1306,7 @@ struct OTTopActionsView: View {
 struct PlayerFullView: View {
     @ObservedObject var player = PlayerEngine.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(PrefKey.playerDesignStyle) private var designRaw = "V4"
     @State private var showLyrics = false
     @State private var showQueue = false
@@ -1280,20 +1318,27 @@ struct PlayerFullView: View {
     private var darkText: Bool { design == .v7 }
 
     var body: some View {
-        ZStack {
-            OTPlayerBackdropView(song: player.currentSong, design: design)
-            if design == .spotify {
-                spotifyLayout
-            } else if design == .v5 {
-                littleLayout
-            } else {
-                classicLayout
-            }
-            if showLyrics {
-                lyricsOverlay
+        // GeometryReader sits inside the safe area (only the backdrop /
+        // canvas ignore it), so geo.size is the height actually available
+        // for artwork + title + seek + controls. Artwork is sized from
+        // that budget — previously it was width-driven (screen - 64) with
+        // fixed 54/28 padding, so on SE-height phones the column overflowed
+        // and title/artist/controls were clipped off the bottom.
+        GeometryReader { geo in
+            ZStack {
+                OTPlayerBackdropView(song: player.currentSong, design: design)
+                if design == .spotify {
+                    spotifyLayout(geo)
+                } else if design == .v5 {
+                    littleLayout(geo)
+                } else {
+                    classicLayout(geo)
+                }
+                if showLyrics {
+                    lyricsOverlay(geo)
+                }
             }
         }
-        .ignoresSafeArea()
         .preferredColorScheme(darkText ? .light : .dark)
         .sheet(isPresented: $showQueue) { OTQueueSheetView() }
         .sheet(isPresented: $showMenu) {
@@ -1303,26 +1348,77 @@ struct PlayerFullView: View {
         }
     }
 
+    /// Height reserved for everything except artwork in the classic column:
+    /// top actions 44 + title 52 + seek 74 + controls 72 + bottom actions
+    /// 44 + queue peek 56 + spacings + top/bottom padding. Accessibility
+    /// text sizes reserve more (and the ScrollView below is the backstop).
+    private func classicArtworkSide(_ geo: GeometryProxy, pad: CGFloat,
+                                    spacing: CGFloat) -> CGFloat {
+        var reserved: CGFloat = 44 + 52 + 74 + 72 + 44 + 56 + spacing * 6 + 24
+        if design == .v8 { reserved += 40 }                 // volume row
+        if player.errorMessage != nil { reserved += 32 }
+        if dynamicTypeSize >= .accessibility1 { reserved += 72 }
+        return max(140, min(geo.size.width - pad * 2, geo.size.height - reserved))
+    }
+
     // V1-V4, V6, V7, V8 share the classic column; V7/V8 restyle via
-    // backdrop + glass controls + volume row.
-    private var classicLayout: some View {
-        VStack(spacing: 18) {
-            OTTopActionsView(design: design, darkText: darkText,
-                             onDismiss: { dismiss() },
-                             onMenu: { showMenu = true })
-            Spacer(minLength: 0)
-            OTSwipeThumbnailView()
-                .padding(.horizontal, design == .v8 ? 8 : 0)
-            Spacer(minLength: 0)
+    // backdrop + glass controls + volume row. Landscape: artwork left,
+    // title/seek/controls right.
+    @ViewBuilder private func classicLayout(_ geo: GeometryProxy) -> some View {
+        let landscape = geo.size.width > geo.size.height
+        let pad = OTResponsive.playerPadding(width: geo.size.width,
+                                             landscape: landscape)
+        let spacing: CGFloat = geo.size.height < 720 ? 10 : 14
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: spacing) {
+                OTTopActionsView(design: design, darkText: darkText,
+                                 onDismiss: { dismiss() },
+                                 onMenu: { showMenu = true })
+                if landscape {
+                    HStack(alignment: .center, spacing: 20) {
+                        let side = max(140, min(geo.size.height - 44 - spacing - 24,
+                                                geo.size.width * 0.38))
+                        OTSwipeThumbnailView()
+                            .frame(width: side, height: side)
+                        // Queue peek hidden in landscape (Queue button in
+                        // bottomActions remains) so controls fit the height.
+                        classicControls(availableWidth: geo.size.width - side - pad * 2 - 20,
+                                        spacing: spacing, includeQueuePeek: false)
+                    }
+                } else {
+                    Spacer(minLength: 0)
+                    OTSwipeThumbnailView()
+                        .frame(width: classicArtworkSide(geo, pad: pad, spacing: spacing),
+                               height: classicArtworkSide(geo, pad: pad, spacing: spacing))
+                        .padding(.horizontal, design == .v8 ? 8 : 0)
+                    Spacer(minLength: 0)
+                    classicControls(availableWidth: geo.size.width - pad * 2,
+                                    spacing: spacing)
+                }
+            }
+            .padding(.horizontal, pad)
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: geo.size.height)
+        }
+    }
+
+    @ViewBuilder private func classicControls(availableWidth: CGFloat,
+                                              spacing: CGFloat,
+                                              includeQueuePeek: Bool = true) -> some View {
+        VStack(spacing: spacing) {
             OTTitleSectionView(song: player.currentSong, darkText: darkText)
             if let error = player.errorMessage {
                 Text(error)
-                    .font(.poppins(12))
+                    .font(.poppinsScaled(12, weight: .regular))
                     .foregroundStyle(OTTheme.accent)
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
             }
             OTBigSeekBarView()
-            OTPlaybackControlsView(design: design, darkText: darkText)
+            OTPlaybackControlsView(design: design, darkText: darkText,
+                                   availableWidth: availableWidth)
             if design == .v8 {
                 HStack(spacing: 10) {
                     Image(systemName: "speaker.fill")
@@ -1331,120 +1427,155 @@ struct PlayerFullView: View {
                     Image(systemName: "speaker.wave.3.fill")
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                 }
+                .frame(minHeight: 36)
             }
             bottomActions
-            OTQueuePeekView { showQueue = true }
+            if includeQueuePeek {
+                OTQueuePeekView { showQueue = true }
+            }
         }
-        .padding(.horizontal, OTTheme.playerHorizontalPadding)
-        .padding(.top, 54)
-        .padding(.bottom, 28)
+        .frame(maxWidth: .infinity)
     }
 
     // V5 LittlePlayerContent: compact artwork row, controls below.
-    private var littleLayout: some View {
-        VStack(spacing: 20) {
-            OTTopActionsView(design: design,
-                             onDismiss: { dismiss() },
-                             onMenu: { showMenu = true })
-            Spacer()
-            HStack(spacing: 16) {
-                ArtworkView(url: player.currentSong?.thumbnailURL, size: 96,
-                            cornerRadius: OTTheme.thumbnailCornerRadius)
-                OTTitleSectionView(song: player.currentSong)
+    @ViewBuilder private func littleLayout(_ geo: GeometryProxy) -> some View {
+        let landscape = geo.size.width > geo.size.height
+        let pad = OTResponsive.playerPadding(width: geo.size.width,
+                                             landscape: landscape)
+        let artworkSide: CGFloat = landscape ? 72 : 96
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: landscape ? 12 : 20) {
+                OTTopActionsView(design: design,
+                                 onDismiss: { dismiss() },
+                                 onMenu: { showMenu = true })
+                Spacer(minLength: 0)
+                HStack(spacing: 16) {
+                    ArtworkView(url: player.currentSong?.thumbnailURL,
+                                size: artworkSide,
+                                cornerRadius: OTTheme.thumbnailCornerRadius)
+                    OTTitleSectionView(song: player.currentSong)
+                }
+                OTBigSeekBarView()
+                OTPlaybackControlsView(design: design,
+                                       availableWidth: geo.size.width - pad * 2)
+                bottomActions
+                if !landscape {
+                    OTQueuePeekView { showQueue = true }
+                }
+                Spacer(minLength: 0)
             }
-            OTBigSeekBarView()
-            OTPlaybackControlsView(design: design)
-            bottomActions
-            OTQueuePeekView { showQueue = true }
-            Spacer()
+            .padding(.horizontal, pad)
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: geo.size.height)
         }
-        .padding(.horizontal, OTTheme.playerHorizontalPadding)
-        .padding(.top, 54)
-        .padding(.bottom, 28)
     }
 
     // SPOTIFY: canvas artwork full-bleed, gradient scrim, bottom controls.
-    private var spotifyLayout: some View {
+    @ViewBuilder private func spotifyLayout(_ geo: GeometryProxy) -> some View {
+        let landscape = geo.size.width > geo.size.height
+        let pad = OTResponsive.playerPadding(width: geo.size.width,
+                                             landscape: landscape)
         ZStack(alignment: .bottom) {
             OTCanvasArtworkView(song: player.currentSong, cornerRadius: 0)
                 .ignoresSafeArea()
             LinearGradient(colors: [.clear, .black.opacity(0.55), OTTheme.background],
                            startPoint: .center, endPoint: .bottom)
                 .ignoresSafeArea()
-            VStack(spacing: 16) {
-                OTTopActionsView(design: design,
-                                 onDismiss: { dismiss() },
-                                 onMenu: { showMenu = true })
-                Spacer()
-                OTTitleSectionView(song: player.currentSong)
-                OTBigSeekBarView()
-                OTPlaybackControlsView(design: design)
-                bottomActions
-                OTQueuePeekView { showQueue = true }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: landscape ? 10 : 16) {
+                    OTTopActionsView(design: design,
+                                     onDismiss: { dismiss() },
+                                     onMenu: { showMenu = true })
+                    Spacer(minLength: 12)
+                    OTTitleSectionView(song: player.currentSong)
+                    OTBigSeekBarView()
+                    OTPlaybackControlsView(design: design,
+                                           availableWidth: geo.size.width - pad * 2)
+                    bottomActions
+                    if !landscape {
+                        OTQueuePeekView { showQueue = true }
+                    }
+                }
+                .padding(.horizontal, pad)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: geo.size.height)
             }
-            .padding(.horizontal, OTTheme.playerHorizontalPadding)
-            .padding(.top, 54)
-            .padding(.bottom, 28)
         }
     }
 
     private var bottomActions: some View {
-        HStack(spacing: 28) {
+        HStack(spacing: 12) {
             Button { withAnimation { showLyrics = true } } label: {
                 Label("Lyrics", systemImage: "quote.bubble")
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(minHeight: 44).contentShape(Rectangle())
             }
             Button { showQueue = true } label: {
                 Label("Queue", systemImage: "list.bullet")
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(minHeight: 44).contentShape(Rectangle())
             }
-            Spacer()
+            Spacer(minLength: 8)
             if let song = player.currentSong {
                 ShareLink(item: URL(string:
                     "https://music.youtube.com/watch?v=\(song.id)")!) {
-                    Image(systemName: "square.and.arrow.up")
+                    Image(systemName: "square.and.arrow.up").otMinTapTarget()
                 }
             }
             Button { showMenu = true } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "ellipsis.circle").otMinTapTarget()
             }
         }
-        .font(.poppins(13, weight: .medium))
+        .font(.poppinsScaled(13, weight: .medium))
         .foregroundStyle(darkText ? .black : .white)
         .buttonStyle(.plain)
     }
 
-    private var lyricsOverlay: some View {
+    @ViewBuilder private func lyricsOverlay(_ geo: GeometryProxy) -> some View {
+        let landscape = geo.size.width > geo.size.height
+        let pad = OTResponsive.playerPadding(width: geo.size.width,
+                                             landscape: landscape)
         ZStack {
             OTPlayerBackdropView(song: player.currentSong, design: design)
             Color.black.opacity(0.35).ignoresSafeArea()
-            VStack(spacing: 12) {
-                HStack {
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(player.currentSong?.title ?? "")
-                            .font(.poppins(16, weight: .semibold))
+                            .font(.poppinsScaled(16, weight: .semibold))
                             .foregroundStyle(.white).lineLimit(1)
                         Text(player.currentSong?.artistNames ?? "")
-                            .font(.poppins(13))
+                            .font(.poppinsScaled(13, weight: .regular))
                             .foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
                     }
-                    Spacer()
+                    .layoutPriority(1)
+                    Spacer(minLength: 8)
                     Button { withAnimation { showLyrics = false } } label: {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
+                            .otMinTapTarget()
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, OTTheme.playerHorizontalPadding)
-                OTLyricsV2View()
-                VStack(spacing: 12) {
+                .padding(.horizontal, pad)
+                // Lyrics scroll takes whatever height is left; seek and
+                // controls below stay pinned and visible in landscape too.
+                OTLyricsV2View(horizontalPadding: pad)
+                    .frame(maxHeight: .infinity)
+                VStack(spacing: 8) {
                     OTBigSeekBarView()
-                    OTPlaybackControlsView(design: design)
+                    OTPlaybackControlsView(design: design,
+                                           availableWidth: geo.size.width - pad * 2)
                 }
-                .padding(.horizontal, OTTheme.playerHorizontalPadding)
+                .padding(.horizontal, pad)
             }
-            .padding(.top, 54)
-            .padding(.bottom, 28)
+            .padding(.top, 12)
+            .padding(.bottom, 12)
         }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }

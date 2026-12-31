@@ -886,6 +886,7 @@ struct OTPCPlayerPlaybackControls: View {
             }
             Spacer()
             v3Skip(icon: "forward.fill", enabled: canSkipNext, action: actions.seekToNext) // skip_next
+            Group { // ViewBuilder 10-child limit (iOS 17 SDK)
             Spacer()
             OTPCPress(action: actions.toggleRepeatMode) { pressed in
                 OTPCIcon(systemName: repeatIcon, size: 22,
@@ -895,6 +896,7 @@ struct OTPCPlayerPlaybackControls: View {
                     .animation(.spring(response: 0.3, dampingFraction: 0.5), value: pressed)
             }
             Spacer()
+            }
         }
         .padding(.horizontal, OTTheme.playerHorizontalPadding)
         .frame(height: 76)
@@ -2031,6 +2033,7 @@ struct OTPCSpotifyPlayerContent: View {
 
             // shuffle_on/shuffle | skip_previous | white circle 74 play/pause 38 black |
             // skip_next | repeat_one/repeat. Disabled skip alpha 0.32; active green.
+            Group { // ViewBuilder 10-child limit (iOS 17 SDK)
             HStack(alignment: .center, spacing: 0) {
                 OTPCSpotifyPlainIconButton(
                     icon: shuffleModeEnabled ? "shuffle" : "shuffle", // shuffle_on / shuffle
@@ -2094,6 +2097,7 @@ struct OTPCSpotifyPlayerContent: View {
 
             OTPCSpotifyDetailsCard(mediaMetadata: mediaMetadata, artists: artists,
                                    surfaceColor: surfaceColor, action: onOpenMenu)
+            }
         }
     }
 }
@@ -2302,9 +2306,11 @@ struct OTPCSpotifyDetailsCard: View {
                 Text([mediaMetadata.title, artists].joined(separator: " • "))
                     .font(.poppins(16))
                     .foregroundStyle(Color.white.opacity(0.62))
+                Group { // ViewBuilder 10-child limit (iOS 17 SDK)
                 Spacer().frame(height: 18)
                 Text("More")
                     .font(.poppins(20, weight: .bold)).foregroundStyle(.white)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(28)
@@ -3909,8 +3915,8 @@ struct OTPLittlePlayerOverlayGestures: ViewModifier {
     @State private var seekAllowedFromDown = false
 
     // viewConfiguration.doubleTapTimeoutMillis / touchSlop (Android defaults)
-    private let doubleTapTimeoutMs: Int64 = 300
-    private let touchSlop: CGFloat = 18
+    let doubleTapTimeoutMs: Int64 = 300 // not private: memberwise init access
+    let touchSlop: CGFloat = 18
 
     func body(content: Content) -> some View {
         GeometryReader { geo in
@@ -4242,12 +4248,14 @@ struct OTQCurrentSongHeader: View {
                 .foregroundStyle(onBackgroundColor)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer().frame(height: 2)
+            Group { // ViewBuilder 10-child limit (iOS 17 SDK)
             Text("Autoplaying similar music")   // R.string.queue_autoplaying_similar
                 .font(.poppins(12))   // bodySmall
                 .foregroundStyle(onBackgroundColor.opacity(0.5))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer().frame(height: 12)
             Rectangle().fill(onBackgroundColor.opacity(0.08)).frame(height: 1)   // HorizontalDivider
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 20).padding(.bottom, 8)
@@ -4333,6 +4341,7 @@ struct OTQSleepTimerDialog: View {
                     .background(OTTheme.primaryContainer, in: Capsule())
                 }.buttonStyle(.plain)
 
+                Group { // ViewBuilder 10-child limit (iOS 17 SDK)
                 Spacer().frame(height: 16)
                 // confirmButton ButtonGroup: Cancel | OK (android.R.string.cancel/ok);
                 // ActionPromptDialog also exposes onReset -> "Reset" (30f).
@@ -4351,6 +4360,7 @@ struct OTQSleepTimerDialog: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 20).frame(height: 40)
                         .background(OTTheme.accent, in: Capsule())
+                }
                 }
             }
             .padding(24)
@@ -4896,7 +4906,7 @@ struct OTQQueueScreen: View {
     @State private var listFrame: CGRect = .zero
     @State private var lastAutoScroll: Date = .distantPast
 
-    private let headerItems = 1
+    let headerItems = 1 // not private: memberwise init access
     private var effectiveLocked: Bool { locked || config.togetherIsGuest }
     private var queueLength: Int { config.queueWindows.reduce(0) { $0 + $1.duration } }
     private var currentPlayingUid: Int64? {
@@ -6262,6 +6272,7 @@ struct OTMPLyricsScreen: View {
                     .foregroundStyle(textBackgroundColor)
                     .frame(width: 40, height: 40)
             }
+            Group { // ViewBuilder 10-child limit (iOS 17 SDK)
             Spacer()
             // Shuffle 40pt, icon 20pt, off = alpha 0.4
             Button { config.onToggleShuffle() } label: {
@@ -6273,6 +6284,7 @@ struct OTMPLyricsScreen: View {
             }
             .accessibilityLabel("Shuffle") // R.string.shuffle
             Spacer()
+            }
         }
         .padding(.horizontal, 8) // Arrangement.SpaceEvenly
     }
@@ -6354,7 +6366,7 @@ struct OTMPMiniPlayer: View {
     @AppStorage("swipeThumbnail") private var swipeThumbnail = true
     @AppStorage("enableLiquidGlass") private var enableLiquidGlass = false
     // luminanceAnimation = Animatable(0.3f), never animated in this file.
-    private let luminance: Double = 0.3
+    let luminance: Double = 0.3 // not private: memberwise init access
 
     var body: some View {
         OTMPSwipeableMiniPlayerBox(
@@ -6913,8 +6925,9 @@ struct OTMPPlaybackError: View {
 
     // Material3 dark errorContainer/onErrorContainer (dynamic scheme in
     // Android; fixed dark values here, alpha applied exactly as Kotlin).
-    private let errorContainer = Color(red: 0x93 / 255, green: 0x00 / 255, blue: 0x0A / 255)
-    private let onErrorContainer = Color(red: 0xFF / 255, green: 0xDA / 255, blue: 0xD6 / 255)
+    let errorContainer = // not private: memberwise init access
+         Color(red: 0x93 / 255, green: 0x00 / 255, blue: 0x0A / 255)
+    let onErrorContainer = Color(red: 0xFF / 255, green: 0xDA / 255, blue: 0xD6 / 255)
 
     private var errorInfo: OTMPPlaybackErrorInfo {
         error.toPlaybackErrorInfo(currentMediaId: mediaId)
@@ -7381,7 +7394,7 @@ struct OTMPThumbnail: View {
     private var currentMediaIndex: Int {
         pages.firstIndex(where: { $0.slotKey == "current" }) ?? -1
     }
-    private let horizontalLazyGridItemWidthFactor: CGFloat = 1
+    let horizontalLazyGridItemWidthFactor: CGFloat = 1 // not private: memberwise init access
 
     var body: some View {
         ZStack {

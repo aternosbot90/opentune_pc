@@ -34,6 +34,7 @@
 //    triggers ported here, transport delegated to AiTogetherSpotify/Integrations via hooks.
 
 import Foundation
+import Darwin
 import Combine
 import AVFoundation
 import MediaPlayer
@@ -56,7 +57,7 @@ struct OTPlaybackMediaItem: Identifiable, Hashable {
 
 extension SongItem {
     /// SongItem.toMediaItem(): OMV/UGC musicVideoType marks ExtraIsMusicVideo.
-    func otToMediaItem(musicVideoType: String? = nil) -> OTPlaybackMediaItem {
+    func otToMediaItem(musicVideoType: String?) -> OTPlaybackMediaItem {
         OTPlaybackMediaItem(song: self,
                     isMusicVideo: musicVideoType == "MUSIC_VIDEO_TYPE_OMV"
                         || musicVideoType == "MUSIC_VIDEO_TYPE_UGC")
@@ -244,7 +245,7 @@ final class OTLocalAlbumRadio: OTPlaybackQueue {
 
     func getInitialStatus() async throws -> OTPlaybackQueueStatus {
         OTPlaybackQueueStatus(title: albumWithSongs.albumTitle,
-                      items: albumWithSongs.songs.map { $0.otToMediaItem() },
+                      items: albumWithSongs.songs.map { $0.otToMediaItem(musicVideoType: nil) },
                       mediaItemIndex: startIndex)
     }
 
@@ -293,7 +294,7 @@ final class OTLocalMixQueue: OTPlaybackQueue {
         let finalMix = Array(uniqueRelated.prefix(maxMixSize))
         if !finalMix.isEmpty {
             return OTPlaybackQueueStatus(title: "Mix from Playlist",
-                                 items: finalMix.map { $0.otToMediaItem() }, mediaItemIndex: 0)
+                                 items: finalMix.map { $0.otToMediaItem(musicVideoType: nil) }, mediaItemIndex: 0)
         }
         guard let seedSongId = playlistSongIds.first else {
             return OTPlaybackQueueStatus(title: "Mix from Playlist", items: [], mediaItemIndex: 0)
@@ -1589,10 +1590,10 @@ final class OTMusicService: ObservableObject {
         var pointer: UnsafeMutablePointer<ifaddrs>? = first
         while let current = pointer {
             let interface = current.pointee
-            if interface.ifa_addr.pointee.sa_family == UInt8(AF_INET),
+            if let addr = interface.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET),
                let name = interface.ifa_name, String(cString: name) == "en0" {
                 var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
+                getnameinfo(addr, socklen_t(addr.pointee.sa_len),
                             &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
                 address = String(cString: hostname)
             }
@@ -1821,7 +1822,7 @@ final class OTMusicService: ObservableObject {
     /// Loudness normalization: factor = 10^(-loudnessDb/20), clamped.
     func updateNormalizeFactor(loudnessDb: Float?) {
         guard let loudnessDb else { normalizeFactor = 1; applyVolumeFactors(); return }
-        let factor = pow(10, -loudnessDb / 20)
+        let factor = pow(Float(10), -loudnessDb / 20)
         normalizeFactor = min(max(factor, 0.25), maxSafeGainFactor)
         applyVolumeFactors()
     }
@@ -1838,7 +1839,7 @@ final class OTMusicService: ObservableObject {
 
     // MARK: Player.Listener (onMediaItemTransition/onPlaybackStateChanged/onEvents/…)
 
-    enum OTTransitionReason { case repeat, auto, seek, playlistChanged, `internal` }
+    enum OTTransitionReason { case `repeat`, auto, seek, playlistChanged, `internal` }
 
     /// onMediaItemTransition: metadata, sleep timer, scrobble/history for the
     /// finished song, presence, lyrics preload, automix refresh, persistence.
@@ -2104,7 +2105,7 @@ final class OTMusicService: ObservableObject {
               let persisted = try? JSONDecoder().decode(PersistedQueue.self, from: data)
         else { return nil }
         return OTPlaybackQueueStatus(title: persisted.title,
-                             items: persisted.items.map { $0.otToMediaItem() },
+                             items: persisted.items.map { $0.otToMediaItem(musicVideoType: nil) },
                              mediaItemIndex: persisted.mediaItemIndex,
                              positionMs: persisted.positionMs)
     }
@@ -2227,7 +2228,7 @@ enum OTTogetherClientEvent {
 
 struct OTTogetherTransportHooks {
     var startHost: (String, OTAppTogetherRoomSettings,
-                    @escaping (OTAppTogetherRoomState) -> Void) -> Void = { _, _, _ in }
+                    (OTAppTogetherRoomState) -> Void) -> Void = { _, _, _ in }
     var createOnlineSession: (String, OTAppTogetherRoomSettings) async throws
         -> (sessionId: String, code: String) = { _, _ in
             throw OTPlaybackError(errorCode: 0, message: "Online Together not installed")
@@ -2236,7 +2237,7 @@ struct OTTogetherTransportHooks {
         throw OTPlaybackError(errorCode: 0, message: "Online Together not installed")
     }
     var join: (OTAppTogetherJoinInfo, String,
-               @escaping (OTTogetherClientEvent) -> Void) -> Void = { _, _, _ in }
+               (OTTogetherClientEvent) -> Void) -> Void = { _, _, _ in }
     var reconnect: () -> Void = {}
     var leave: () -> Void = {}
     var updateSettings: (OTAppTogetherRoomSettings) -> Void = { _ in }
@@ -2313,7 +2314,8 @@ final class OTPlayerConnection: ObservableObject {
             guard let self else { return }
             self.mediaMetadata = metadata
             self.onMediaItemTransition()
-            Task {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
                 self.currentSong = await self.databaseHooks.song(metadata?.id)
                 self.currentLyrics = await self.databaseHooks.lyrics(metadata?.id)
                 self.currentFormat = await self.databaseHooks.format(metadata?.id)
@@ -2425,6 +2427,7 @@ extension OTMusicService {
 // resolve logic is ported so it can back CarPlay or an in-app browse UI.
 
 struct OTMediaLibraryItem: Identifiable, Hashable {
+    var id: String { mediaId }
     var mediaId: String
     var title: String
     var subtitle: String?
@@ -2484,13 +2487,13 @@ final class OTMediaLibrarySessionCallback {
     private var onlineSongCache: [String: SongItem] = [:]
     private let defaults = UserDefaults.standard
 
-    private func browsableExtras(browsableHint: Int = contentStyleGridItem,
-                                 playableHint: Int = contentStyleListItem) -> [String: Any] {
+    private func browsableExtras(browsableHint: Int = OTMediaLibrarySessionCallback.contentStyleGridItem,
+                                 playableHint: Int = OTMediaLibrarySessionCallback.contentStyleListItem) -> [String: Any] {
         [Self.extraContentStyleSupported: true,
          Self.extraContentStyleBrowsableHint: browsableHint,
          Self.extraContentStylePlayableHint: playableHint]
     }
-    private func playableExtras(playableHint: Int = contentStyleListItem) -> [String: Any] {
+    private func playableExtras(playableHint: Int = OTMediaLibrarySessionCallback.contentStyleListItem) -> [String: Any] {
         [Self.extraContentStyleSupported: true,
          Self.extraContentStylePlayableHint: playableHint]
     }
@@ -2751,18 +2754,18 @@ final class OTMediaLibrarySessionCallback {
             let allSongs = await database.songs()
             let songId = path.count > 1 ? path[1] : nil
             let index = allSongs.firstIndex { $0.id == songId } ?? 0
-            return (allSongs.map { $0.otToMediaItem() }, index)
+            return (allSongs.map { $0.otToMediaItem(musicVideoType: nil) }, index)
         case OTMusicService.artist:
             guard path.count > 1 else { return nil }
             let songs = await database.artistSongs(path[1])
             let songId = path.count > 2 ? path[2] : nil
-            return (songs.map { $0.otToMediaItem() },
+            return (songs.map { $0.otToMediaItem(musicVideoType: nil) },
                     songs.firstIndex { $0.id == songId } ?? 0)
         case OTMusicService.album:
             guard path.count > 1 else { return nil }
             let songs = await database.albumSongs(path[1])
             let songId = path.count > 2 ? path[2] : nil
-            return (songs.map { $0.otToMediaItem() },
+            return (songs.map { $0.otToMediaItem(musicVideoType: nil) },
                     songs.firstIndex { $0.id == songId } ?? 0)
         case OTMusicService.playlist:
             guard path.count > 1 else { return nil }
@@ -2773,22 +2776,22 @@ final class OTMediaLibrarySessionCallback {
             default: songs = await database.playlistSongs(path[1])
             }
             let songId = path.count > 2 ? path[2] : nil
-            return (songs.map { $0.otToMediaItem() },
+            return (songs.map { $0.otToMediaItem(musicVideoType: nil) },
                     songs.firstIndex { $0.id == songId } ?? 0)
         case Self.history:
             var seen = Set<String>()
             let songs = await database.historySongs().filter { seen.insert($0.id).inserted }
             let songId = path.count > 1 ? path[1] : nil
-            return (songs.map { $0.otToMediaItem() },
+            return (songs.map { $0.otToMediaItem(musicVideoType: nil) },
                     songs.firstIndex { $0.id == songId } ?? 0)
         case Self.ytSong:
             guard path.count > 1 else { return nil }
             let songId = path[1]
             if let cached = onlineSongCache[songId] {
-                return ([cached.otToMediaItem()], 0)
+                return ([cached.otToMediaItem(musicVideoType: nil)], 0)
             }
             let resolved = await database.onlineSearchSongs(songId).first { $0.id == songId }
-            return resolved.map { ([$0.otToMediaItem()], 0) }
+            return resolved.map { ([$0.otToMediaItem(musicVideoType: nil)], 0) }
         default:
             let query = (searchQuery ?? "").trimmingCharacters(in: .whitespaces)
             guard !query.isEmpty else { return nil }
@@ -2796,12 +2799,12 @@ final class OTMediaLibrarySessionCallback {
             if let first = matched.first {
                 let allSongs = await database.songs()
                 if let index = allSongs.firstIndex(where: { $0.id == first.id }) {
-                    return (allSongs.map { $0.otToMediaItem() }, index)
+                    return (allSongs.map { $0.otToMediaItem(musicVideoType: nil) }, index)
                 }
-                return (matched.map { $0.otToMediaItem() }, 0)
+                return (matched.map { $0.otToMediaItem(musicVideoType: nil) }, 0)
             }
             let online = await database.onlineSearchSongs(query)
-            return online.isEmpty ? nil : (online.map { $0.otToMediaItem() }, 0)
+            return online.isEmpty ? nil : (online.map { $0.otToMediaItem(musicVideoType: nil) }, 0)
         }
     }
 

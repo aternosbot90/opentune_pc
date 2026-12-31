@@ -52,6 +52,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Settings")
     }
 }
@@ -86,14 +87,19 @@ struct AppearanceSettingsView: View {
             Toggle("Haptic feedback", isOn: $haptics)
             VStack(alignment: .leading) {
                 Text("Thumbnail corner radius: \(Int(cornerRadius))")
+                    .fixedSize(horizontal: false, vertical: true)
                 Slider(value: $cornerRadius, in: 0...24, step: 1)
+                    .frame(minHeight: 44) // tap target
             }
+            // navigationLink: "Moods & genres" value truncates in a menu
+            // picker row on SE at large Dynamic Type.
             Picker("Default open tab", selection: $defaultTab) {
                 Text("Home").tag("home")
                 Text("Search").tag("search")
                 Text("Moods & genres").tag("mood_and_genres")
                 Text("Library").tag("library")
             }
+            .pickerStyle(.navigationLink)
         }
         .navigationTitle("Appearance")
     }
@@ -119,6 +125,7 @@ struct PlayerSettingsView: View {
                 Text("High").tag("HIGH")
                 Text("Low (data saver)").tag("LOW")
             }
+            .pickerStyle(.navigationLink)
             Toggle("Persistent queue", isOn: $persistentQueue)
             Toggle("Permanent shuffle", isOn: $permanentShuffle)
             Toggle("Skip silence", isOn: $skipSilence)
@@ -128,7 +135,10 @@ struct PlayerSettingsView: View {
             Toggle("Auto-download lyrics", isOn: $autoDownloadLyrics)
             Toggle("Auto-skip on error", isOn: $autoSkip)
             Toggle("Equalizer", isOn: $equalizer)
-            Stepper("Crossfade: \(crossfade)s", value: $crossfade, in: 0...12)
+            Stepper(value: $crossfade, in: 0...12) {
+                Text("Crossfade: \(crossfade)s")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("Note: iOS AVPlayer has no built-in EQ/crossfade/skip-silence like ExoPlayer; these toggles are stored and applied where the platform allows (normalization via loudness metadata).")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -204,7 +214,10 @@ struct IntegrationSettingsView: View {
             }
             Section("Music Together") {
                 TextField("Display name", text: $togetherName)
-                Stepper("Default port: \(togetherPort)", value: $togetherPort, in: 1024...65535)
+                Stepper(value: $togetherPort, in: 1024...65535) {
+                    Text("Default port: \(togetherPort)")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Section("Spotify") {
                 Text("Spotify library import needs the :spotify module (missing from app.zip) and a Spotify app client ID.")
@@ -224,9 +237,17 @@ struct StorageSettingsView: View {
     var body: some View {
         Form {
             Section("Downloads") {
-                LabeledContent("Songs", value: "\(downloads.downloadedIds.count)")
-                LabeledContent("Size", value: ByteCountFormatter.string(
-                    fromByteCount: downloads.totalSizeBytes, countStyle: .file))
+                LabeledContent("Songs") {
+                    Text("\(downloads.downloadedIds.count)")
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                LabeledContent("Size") {
+                    Text(ByteCountFormatter.string(
+                        fromByteCount: downloads.totalSizeBytes, countStyle: .file))
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Button("Delete all downloads", role: .destructive) {
                     downloads.downloadedIds.forEach { downloads.delete($0) }
                 }
@@ -308,7 +329,11 @@ struct AccountSettingsView: View {
                     Text("Not signed in. OpenTune works without an account; signing in syncs your YouTube Music library.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    LabeledContent("Account", value: name)
+                    LabeledContent("Account") {
+                        Text(name)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             Section {
@@ -335,13 +360,21 @@ struct AccountSettingsView: View {
 }
 
 struct AboutView: View {
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 64
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
     var body: some View {
         List {
             Section {
                 VStack(spacing: 8) {
                     Image(systemName: "music.note.circle.fill")
-                        .font(.system(size: 64)).foregroundStyle(Color.accentColor)
+                        // Scales with Dynamic Type; capped in landscape.
+                        .font(.system(size: verticalSizeClass == .compact
+                                      ? min(iconSize, 44) : iconSize))
+                        .foregroundStyle(Color.accentColor)
                     Text("OpenTune PC").font(.title2.bold())
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("Version 3.1.29 (iOS port)").foregroundStyle(.secondary)
                     Text("A YouTube Music client. iOS port of the Android app (com.throttlekillz.opentune.pc), GPL-3.0.")
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -352,7 +385,9 @@ struct AboutView: View {
             }
             Section {
                 Link("Source (Android)", destination: URL(string: "https://github.com/Arturo254/OpenTune")!)
+                    .frame(minHeight: 44)
                 Link("YouTube Music", destination: URL(string: "https://music.youtube.com")!)
+                    .frame(minHeight: 44)
             }
         }
         .navigationTitle("About")

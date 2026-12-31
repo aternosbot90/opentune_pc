@@ -22,6 +22,7 @@ struct OpenTuneApp: App {
                     OnboardingFullView()
                 }
             }
+            .dynamicTypeSize(.xSmall ... .xxxLarge)
             .preferredColorScheme(darkMode == "ON" ? .dark : darkMode == "OFF" ? .light : nil)
             .onAppear {
                 OTDiscordPresenceManager.shared.startIfEnabled()
@@ -53,6 +54,7 @@ struct OpenTuneApp: App {
             }
         }
         .tint(OTTheme.accent)
+        .foregroundStyle(.white)
         .font(.poppins(15))
     }
 
@@ -62,6 +64,7 @@ struct OpenTuneApp: App {
         NavigationStack { content().otBackground() }
             .opacity(selectedTab == route ? 1 : 0)
             .allowsHitTesting(selectedTab == route)
+            .accessibilityHidden(selectedTab != route)
             .safeAreaInset(edge: .bottom) {
                 Color.clear.frame(height: player.currentSong == nil ? 96 : 168)
             }

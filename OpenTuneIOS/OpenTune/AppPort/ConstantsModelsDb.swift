@@ -642,7 +642,7 @@ enum OTDBPreferredLyricsProvider: String, CaseIterable, Codable {
     case simpmusic = "SIMPMUSIC"
 }
 enum OTPlayerButtonsStyle: String, CaseIterable, Codable {
-    case default = "DEFAULT"
+    case `default` = "DEFAULT"
     case secondary = "SECONDARY"
 }
 enum OTDBPlayerDesignStyle: String, CaseIterable, Codable {
@@ -657,7 +657,7 @@ enum OTDBPlayerDesignStyle: String, CaseIterable, Codable {
     case spotify = "SPOTIFY"
 }
 enum OTDBPlayerBackgroundStyle: String, CaseIterable, Codable {
-    case default = "DEFAULT"
+    case `default` = "DEFAULT"
     case gradient = "GRADIENT"
     case custom = "CUSTOM"
     case blur = "BLUR"
@@ -668,7 +668,7 @@ enum OTDBPlayerBackgroundStyle: String, CaseIterable, Codable {
     case spotify = "SPOTIFY"
 }
 enum OTUiDesignStyle: String, CaseIterable, Codable {
-    case default = "DEFAULT"
+    case `default` = "DEFAULT"
     case liquidGlass = "LIQUID_GLASS"
     case hairline = "HAIRLINE"
     case spectral = "SPECTRAL"
@@ -685,7 +685,7 @@ enum OTLyricsAnimationStyle: String, CaseIterable, Codable {
     case apple = "APPLE"
 }
 enum OTLyricsFont: String, CaseIterable, Codable {
-    case default = "DEFAULT"
+    case `default` = "DEFAULT"
     case sansSerif = "SANS_SERIF"
     case serif = "SERIF"
     case monospace = "MONOSPACE"
@@ -912,7 +912,7 @@ struct OTDBMediaMetadata: Codable, Hashable, Identifiable {
 }
 
 private func OTResolveAlbum(
-    album: OTDBAlbum?,
+    album: OTAlbumEntity?,
     albumId: String?,
     albumName: String?
 ) -> OTDBMediaMetadata.Album? {
@@ -1784,7 +1784,7 @@ final class OTDatabaseDao {
         let weekAgo = Date(timeIntervalSince1970: Double(now - 86_400_000 * 7) / 1000)
         var recentPlay: [String: Int64] = [:]
         for e in events where e.timestamp > weekAgo { recentPlay[e.songId, default: 0] += e.playTime }
-        seedIds.formUnion(recentPlay.sorted { $0.value > $1.value }.prefix(5).map(\.key))
+        seedIds.formUnion(recentPlay.sorted { $0.value > $1.value }.prefix(5).map { $0.key })
         // top 10 by totalPlayTime
         seedIds.formUnion(all(OTSongEntity.self)
             .sorted { $0.totalPlayTime > $1.totalPlayTime }.prefix(10).map(\.id))
@@ -2284,21 +2284,25 @@ final class OTDatabaseDao {
         save()
     }
     func searchHistory(query: String = "") -> [OTSearchHistory] {
-        all(OTSearchHistory.self)
+        Array(all(OTSearchHistory.self)
             .filter { $0.query.hasPrefix(query) }
-            .reversed()
+            .reversed())
     }
     func clearSearchHistory() {
         all(OTSearchHistory.self).forEach { context.delete($0) }
         save()
     }
     func incrementTotalPlayTime(songId: String, playTime: Int64) {
-        all(OTSongEntity.self).first { $0.id == songId }?.totalPlayTime += playTime
+        if let song = all(OTSongEntity.self).first(where: { $0.id == songId }) {
+            song.totalPlayTime += playTime
+        }
         save()
     }
     func incrementPlayCount(songId: String, year: Int, month: Int) async {
-        all(OTPlayCountEntity.self)
-            .first { $0.song == songId && $0.year == year && $0.month == month }?.count += 1
+        if let playCount = all(OTPlayCountEntity.self)
+            .first(where: { $0.song == songId && $0.year == year && $0.month == month }) {
+            playCount.count += 1
+        }
         save()
     }
     /// Increment by one the play count with today's year and month.
@@ -2821,7 +2825,7 @@ enum OTMusicDatabase {
     }
 }
 
-extension OTDatabaseDao {
+@MainActor extension OTDatabaseDao {
     /// DatabaseCallback.cleanupDuplicatePlaylistsOnOpen: same browseId kept once
     /// (first wins), duplicates' song maps merged then duplicate deleted.
     func cleanupDuplicatePlaylistsOnOpen() {
@@ -2842,9 +2846,9 @@ extension OTDatabaseDao {
 
     /// MusicDatabase.query/transaction/withTransaction/awaitIdle equivalents:
     /// SwiftData ModelContext work is already serialized on the main actor.
-    func query(_ block: (OTDatabaseDao) -> Void) { block(self) }
-    func transaction(_ block: (OTDatabaseDao) -> Void) { block(self); save() }
-    func withTransaction<R>(_ block: (OTDatabaseDao) async -> R) async -> R {
+    func query(_ block: @MainActor (OTDatabaseDao) -> Void) { block(self) }
+    func transaction(_ block: @MainActor (OTDatabaseDao) -> Void) { block(self); save() }
+    func withTransaction<R>(_ block: @MainActor (OTDatabaseDao) async -> R) async -> R {
         let result = await block(self)
         save()
         return result

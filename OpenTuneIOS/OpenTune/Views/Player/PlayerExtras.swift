@@ -97,7 +97,7 @@ struct EqualizerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Toggle(isOn: $enabled) {
-                    Text("Equalizer").font(.poppins(16, weight: .semibold))
+                    Text("Equalizer").font(.poppinsScaled(16, weight: .semibold))
                 }
                 .tint(OTTheme.accent)
 
@@ -114,15 +114,17 @@ struct EqualizerView: View {
                 }
                 HStack {
                     Button("Save profile") { showSaveProfile = true }
-                        .font(.poppins(13, weight: .medium))
+                        .font(.poppinsScaled(13, weight: .medium))
                         .foregroundStyle(OTTheme.accent)
-                    Spacer()
+                        .frame(minHeight: 44)
+                    Spacer(minLength: 8)
                     Button("Reset") {
                         apply(EqProfile(id: "flat", name: "Flat",
                                         bandLevelsMb: [Int](repeating: 0, count: 5)))
                     }
-                    .font(.poppins(13, weight: .medium))
+                    .font(.poppinsScaled(13, weight: .medium))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                    .frame(minHeight: 44)
                 }
 
                 // EqSection: Bands (vertical sliders, -15 dB ... +15 dB)
@@ -131,8 +133,9 @@ struct EqualizerView: View {
                     ForEach(Array(EqualizerStore.bandFreqHz.enumerated()), id: \.offset) { index, freq in
                         VStack(spacing: 6) {
                             Text(String(format: "%+.0f", Double(bands[index]) / 100))
-                                .font(.poppins(11, weight: .medium))
+                                .font(.poppinsScaled(11, weight: .medium))
                                 .foregroundStyle(OTTheme.accent)
+                                .lineLimit(1).minimumScaleFactor(0.7)
                             Slider(
                                 value: Binding(
                                     get: { Double(bands[index]) },
@@ -148,9 +151,10 @@ struct EqualizerView: View {
                             .frame(width: 150, height: 28)
                             .frame(width: 44, height: 150)
                             Text(freq >= 1000 ? "\(freq / 1000)k" : "\(freq)")
-                                .font(.poppins(11))
+                                .font(.poppinsScaled(11))
                                 .foregroundStyle(OTTheme.onSurfaceVariant)
-                            Text("Hz").font(.poppins(9)).foregroundStyle(OTTheme.outline)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                            Text("Hz").font(.poppinsScaled(9)).foregroundStyle(OTTheme.outline)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -182,7 +186,7 @@ struct EqualizerView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 24))
 
                 Text("iOS note: AVPlayer has no system equalizer / bass-boost / virtualizer like Android AudioEffect, and there is no system EQ panel to open. Settings are saved with the same keys as Android and will apply once playback moves to an AVAudioEngine graph; they do not change sound yet.")
-                    .font(.poppins(12))
+                    .font(.poppinsScaled(12))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
             }
             .padding(16)
@@ -219,15 +223,16 @@ struct EqualizerView: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title).font(.poppins(15, weight: .semibold)).foregroundStyle(.white)
+        Text(title).font(.poppinsScaled(15, weight: .semibold)).foregroundStyle(.white)
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.poppins(13, weight: .medium))
+                .font(.poppinsScaled(13, weight: .medium))
+                .lineLimit(1)
                 .foregroundStyle(selected ? .white : OTTheme.onSurfaceVariant)
-                .padding(.horizontal, 14).padding(.vertical, 8)
+                .padding(.horizontal, 14).frame(minHeight: 40)
                 .background(selected ? OTTheme.accent : OTTheme.surfaceContainerHigh)
                 .clipShape(Capsule())
         }
@@ -237,14 +242,17 @@ struct EqualizerView: View {
     private func effectRow(title: String, isOn: Binding<Bool>, value: Binding<Double>,
                            range: ClosedRange<Double>, unit: String, scale: Double) -> some View {
         VStack(spacing: 6) {
-            HStack {
-                Text(title).font(.poppins(14)).foregroundStyle(.white)
-                Spacer()
+            HStack(spacing: 8) {
+                Text(title).font(.poppinsScaled(14)).foregroundStyle(.white)
+                    .layoutPriority(1)
+                Spacer(minLength: 8)
                 Text(unit.isEmpty
                      ? "\(Int(value.wrappedValue / scale))"
                      : String(format: "%+.0f %@", value.wrappedValue / scale, unit))
-                    .font(.poppins(12)).foregroundStyle(OTTheme.accent)
+                    .font(.poppinsScaled(12)).foregroundStyle(OTTheme.accent)
+                    .fixedSize()
                 Toggle("", isOn: isOn).labelsHidden().tint(OTTheme.accent)
+                    .frame(minHeight: 44)
             }
             Slider(value: value, in: range, step: scale)
                 .tint(OTTheme.accent)
@@ -290,16 +298,17 @@ struct SongMenuView: View {
                     ArtworkView(url: song.thumbnailURL, size: 56,
                                 cornerRadius: OTTheme.thumbnailCornerRadius)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(song.title).font(.poppins(16, weight: .semibold))
+                        Text(song.title).font(.poppinsScaled(16, weight: .semibold))
                             .foregroundStyle(.white).lineLimit(2)
-                        Text(song.artistNames).font(.poppins(13))
+                        Text(song.artistNames).font(.poppinsScaled(13))
                             .foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
                     }
-                    Spacer()
+                    .layoutPriority(1)
+                    Spacer(minLength: 8)
                     Button { toggleLike() } label: {
                         Image(systemName: isLiked ? "heart.fill" : "heart")
                             .foregroundStyle(isLiked ? OTTheme.accent : OTTheme.onSurfaceVariant)
-                            .font(.title3)
+                            .font(.title3).otMinTapTarget()
                     }
                     .buttonStyle(.plain)
                 }
@@ -333,13 +342,15 @@ struct SongMenuView: View {
                             downloads.delete(song.id); close("Download removed")
                         }
                     } else if downloads.downloading[song.id] != nil {
-                        HStack {
+                        HStack(spacing: 8) {
                             Label("Downloading…", systemImage: "arrow.down.circle")
-                                .font(.poppins(15)).foregroundStyle(.white)
-                            Spacer()
+                                .font(.poppinsScaled(15)).foregroundStyle(.white)
+                                .lineLimit(1).layoutPriority(1)
+                            Spacer(minLength: 8)
                             ProgressView(value: downloads.downloading[song.id] ?? 0)
-                                .frame(width: 70).tint(OTTheme.accent)
+                                .frame(minWidth: 44, maxWidth: 70).tint(OTTheme.accent)
                         }
+                        .frame(minHeight: 44)
                     } else {
                         action("Download", "arrow.down.circle") {
                             Task { await downloads.download(song) }
@@ -408,7 +419,7 @@ struct SongMenuView: View {
             }
             .overlay(alignment: .bottom) {
                 if let toast {
-                    Text(toast).font(.poppins(13, weight: .medium)).foregroundStyle(.white)
+                    Text(toast).font(.poppinsScaled(13, weight: .medium)).foregroundStyle(.white)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(OTTheme.surfaceContainerHigh)
                         .clipShape(Capsule())
@@ -445,8 +456,9 @@ struct SongMenuView: View {
 
     private func rowLabel(_ title: String, _ icon: String, destructive: Bool = false) -> some View {
         Label {
-            Text(title).font(.poppins(15))
+            Text(title).font(.poppinsScaled(15))
                 .foregroundStyle(destructive ? OTTheme.accent : .white)
+                .lineLimit(2)
         } icon: {
             Image(systemName: icon)
                 .foregroundStyle(destructive ? OTTheme.accent : OTTheme.onSurfaceVariant)
@@ -531,95 +543,125 @@ struct CarModeView: View {
     @State private var showQueue = false
 
     var body: some View {
-        ZStack {
-            OTTheme.background.ignoresSafeArea()
-            VStack(spacing: 24) {
-                HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 34)).foregroundStyle(OTTheme.onSurfaceVariant)
-                    }
-                    Spacer()
-                    Text("Car mode").font(.poppins(18, weight: .semibold)).foregroundStyle(.white)
-                    Spacer()
-                    Button { showQueue = true } label: {
-                        Image(systemName: "list.bullet.circle.fill")
-                            .font(.system(size: 34)).foregroundStyle(OTTheme.onSurfaceVariant)
-                    }
-                }
-
-                if let song = player.currentSong {
-                    ArtworkView(url: song.thumbnailURL, size: 240, cornerRadius: 24)
-                    VStack(spacing: 6) {
-                        Text(song.title).font(.poppins(26, weight: .bold))
-                            .foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(2)
-                        Text(song.artistNames).font(.poppins(19))
-                            .foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
-                    }
-                    .padding(.horizontal, 24)
-
-                    ProgressView(value: player.duration > 0
-                                 ? player.currentTime / player.duration : 0)
-                        .tint(OTTheme.accent)
-                        .scaleEffect(y: 2.2)
-                        .padding(.horizontal, 32)
-
-                    HStack(spacing: 28) {
-                        bigButton("backward.fill", size: 76) {
-                            Task { await player.previous() }
-                        }
-                        Button { player.togglePlayPause() } label: {
-                            ZStack {
-                                Circle().fill(OTTheme.accent).frame(width: 112, height: 112)
-                                if player.isBuffering {
-                                    ProgressView().tint(.white).scaleEffect(1.6)
-                                } else {
-                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 46)).foregroundStyle(.white)
-                                }
+        GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            let pad: CGFloat = geo.size.width < 400 ? 16 : 20
+            let available = geo.size.width - pad * 2
+            // Artwork shrinks to the height left after title/progress/
+            // controls instead of a fixed 240pt pushing controls off-screen.
+            let artworkSide = OTResponsive.artworkSide(
+                width: geo.size.width, height: geo.size.height, padding: pad,
+                maxSide: 240, heightFraction: landscape ? 0.62 : 0.36)
+            ZStack {
+                OTTheme.background.ignoresSafeArea()
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: landscape ? 14 : 24) {
+                        HStack(spacing: 8) {
+                            Button { dismiss() } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 34))
+                                    .foregroundStyle(OTTheme.onSurfaceVariant)
+                                    .otMinTapTarget()
+                            }
+                            Spacer(minLength: 8)
+                            Text("Car mode").font(.poppinsScaled(18, weight: .semibold))
+                                .foregroundStyle(.white).lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Spacer(minLength: 8)
+                            Button { showQueue = true } label: {
+                                Image(systemName: "list.bullet.circle.fill")
+                                    .font(.system(size: 34))
+                                    .foregroundStyle(OTTheme.onSurfaceVariant)
+                                    .otMinTapTarget()
                             }
                         }
-                        bigButton("forward.fill", size: 76) {
-                            Task { await player.next() }
-                        }
-                    }
 
-                    HStack(spacing: 20) {
-                        bigButton("gobackward.10", size: 60) {
-                            player.seek(to: max(0, player.currentTime - 10))
+                        if let song = player.currentSong {
+                            ArtworkView(url: song.thumbnailURL, size: artworkSide,
+                                        cornerRadius: 24)
+                            VStack(spacing: 6) {
+                                Text(song.title).font(.poppinsScaled(26, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .multilineTextAlignment(.center).lineLimit(2)
+                                    .minimumScaleFactor(0.75)
+                                Text(song.artistNames).font(.poppinsScaled(19))
+                                    .foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
+                            }
+                            .padding(.horizontal, 8)
+                            .frame(maxWidth: .infinity)
+
+                            ProgressView(value: player.duration > 0
+                                         ? player.currentTime / player.duration : 0)
+                                .tint(OTTheme.accent)
+                                .scaleEffect(y: 2.2)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 24)
+
+                            // 76 + 112 + 76 fixed; spacing absorbs small widths.
+                            HStack(spacing: min(28, max(12, (available - 264) / 2))) {
+                                bigButton("backward.fill", size: 76) {
+                                    Task { await player.previous() }
+                                }
+                                Button { player.togglePlayPause() } label: {
+                                    ZStack {
+                                        Circle().fill(OTTheme.accent)
+                                            .frame(width: 112, height: 112)
+                                        if player.isBuffering {
+                                            ProgressView().tint(.white).scaleEffect(1.6)
+                                        } else {
+                                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                                .font(.system(size: 46)).foregroundStyle(.white)
+                                        }
+                                    }
+                                }
+                                bigButton("forward.fill", size: 76) {
+                                    Task { await player.next() }
+                                }
+                            }
+
+                            let secondary = min(60, max(52, (available - 60) / 4))
+                            HStack(spacing: min(20, max(10, (available - secondary * 4) / 3))) {
+                                bigButton("gobackward.10", size: secondary) {
+                                    player.seek(to: max(0, player.currentTime - 10))
+                                }
+                                bigButton("goforward.10", size: secondary) {
+                                    player.seek(to: player.currentTime + 10)
+                                }
+                                bigButton(player.shuffleEnabled ? "shuffle.circle.fill" : "shuffle",
+                                          size: secondary,
+                                          tint: player.shuffleEnabled ? OTTheme.accent : .white) {
+                                    player.shuffleEnabled.toggle()
+                                }
+                                bigButton(player.repeatMode == .one ? "repeat.1" : "repeat",
+                                          size: secondary,
+                                          tint: player.repeatMode == .off ? .white : OTTheme.accent) {
+                                    player.repeatMode =
+                                        RepeatMode(rawValue: (player.repeatMode.rawValue + 1) % 3) ?? .off
+                                }
+                            }
+                        } else {
+                            Spacer(minLength: 0)
+                            Image(systemName: "car.fill").font(.system(size: 72))
+                                .foregroundStyle(OTTheme.outline)
+                            Text("Nothing playing").font(.poppinsScaled(22, weight: .semibold))
+                                .foregroundStyle(.white).multilineTextAlignment(.center)
+                            Text("Play a song first, then come back to car mode.")
+                                .font(.poppinsScaled(15)).foregroundStyle(OTTheme.onSurfaceVariant)
+                                .multilineTextAlignment(.center)
+                            Spacer(minLength: 0)
                         }
-                        bigButton("goforward.10", size: 60) {
-                            player.seek(to: player.currentTime + 10)
-                        }
-                        bigButton(player.shuffleEnabled ? "shuffle.circle.fill" : "shuffle",
-                                  size: 60,
-                                  tint: player.shuffleEnabled ? OTTheme.accent : .white) {
-                            player.shuffleEnabled.toggle()
-                        }
-                        bigButton(player.repeatMode == .one ? "repeat.1" : "repeat",
-                                  size: 60,
-                                  tint: player.repeatMode == .off ? .white : OTTheme.accent) {
-                            player.repeatMode =
-                                RepeatMode(rawValue: (player.repeatMode.rawValue + 1) % 3) ?? .off
-                        }
+                        Spacer(minLength: 0)
                     }
-                } else {
-                    Spacer()
-                    Image(systemName: "car.fill").font(.system(size: 72))
-                        .foregroundStyle(OTTheme.outline)
-                    Text("Nothing playing").font(.poppins(22, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Text("Play a song first, then come back to car mode.")
-                        .font(.poppins(15)).foregroundStyle(OTTheme.onSurfaceVariant)
-                    Spacer()
+                    .padding(pad)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: geo.size.height)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(20)
         }
         .sheet(isPresented: $showQueue) {
             NavigationStack { QueueView() }
-                .presentationDetents([.large])
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -647,6 +689,8 @@ struct CarModeView: View {
 struct AlwaysOnDisplayView: View {
     @ObservedObject private var player = PlayerEngine.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    private var compact: Bool { verticalSizeClass == .compact }
     @State private var savedBrightness: CGFloat = UIScreen.main.brightness
     @State private var offsetTick = 0
 
@@ -655,42 +699,51 @@ struct AlwaysOnDisplayView: View {
             Color.black.ignoresSafeArea()
             // Slow pixel-shift (burn-in protection, like Android AOD drift).
             TimelineView(.periodic(from: .now, by: 60)) { context in
-                VStack(spacing: 18) {
+                VStack(spacing: compact ? 8 : 18) {
                     Text(context.date, format: .dateTime.hour().minute())
-                        .font(.poppins(76, weight: .semibold))
+                        .font(.poppinsScaled(compact ? 48 : 76, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1).minimumScaleFactor(0.6)
                     Text(context.date, format: .dateTime.weekday(.wide).day().month(.wide))
-                        .font(.poppins(17))
+                        .font(.poppinsScaled(17))
                         .foregroundStyle(.white.opacity(0.45))
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     if let song = player.currentSong {
                         VStack(spacing: 6) {
-                            ArtworkView(url: song.thumbnailURL, size: 120, cornerRadius: 24)
+                            ArtworkView(url: song.thumbnailURL,
+                                        size: compact ? 72 : 120, cornerRadius: 24)
                                 .opacity(0.75)
-                            Text(song.title).font(.poppins(19, weight: .semibold))
+                            Text(song.title).font(.poppinsScaled(19, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                            Text(song.artistNames).font(.poppins(15))
+                                .multilineTextAlignment(.center)
+                            Text(song.artistNames).font(.poppinsScaled(15))
                                 .foregroundStyle(.white.opacity(0.45)).lineLimit(1)
-                            HStack(spacing: 36) {
+                                .multilineTextAlignment(.center)
+                            HStack(spacing: 28) {
                                 Button { Task { await player.previous() } } label: {
                                     Image(systemName: "backward.fill")
                                         .font(.title2).foregroundStyle(.white.opacity(0.7))
+                                        .otMinTapTarget()
                                 }
                                 Button { player.togglePlayPause() } label: {
                                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                                         .font(.title).foregroundStyle(OTTheme.accent.opacity(0.9))
+                                        .otMinTapTarget()
                                 }
                                 Button { Task { await player.next() } } label: {
                                     Image(systemName: "forward.fill")
                                         .font(.title2).foregroundStyle(.white.opacity(0.7))
+                                        .otMinTapTarget()
                                 }
                             }
-                            .padding(.top, 6)
+                            .padding(.top, 2)
                         }
-                        .padding(.top, 24)
+                        .padding(.top, compact ? 8 : 24)
+                        .padding(.horizontal, 24)
                     }
                     Text("Tap anywhere to exit")
-                        .font(.poppins(12)).foregroundStyle(.white.opacity(0.25))
-                        .padding(.top, 28)
+                        .font(.poppinsScaled(12)).foregroundStyle(.white.opacity(0.25))
+                        .padding(.top, compact ? 10 : 28)
                 }
                 .offset(x: CGFloat((offsetTick % 5) - 2) * 3,
                         y: CGFloat(((offsetTick / 5) % 5) - 2) * 3)
@@ -722,8 +775,10 @@ struct MusicRecognitionView: View {
     #endif
 
     var body: some View {
+        GeometryReader { geo in
+        ScrollView(showsIndicators: false) {
         VStack(spacing: 26) {
-            Spacer()
+            Spacer(minLength: 0)
             #if canImport(ShazamKit)
             Button {
                 recognizer.isListening ? recognizer.stop() : recognizer.start()
@@ -745,32 +800,21 @@ struct MusicRecognitionView: View {
             .buttonStyle(.plain)
 
             Text(recognizer.isListening ? "Listening…" : "Tap to listen")
-                .font(.poppins(20, weight: .semibold)).foregroundStyle(.white)
+                .font(.poppinsScaled(20, weight: .semibold)).foregroundStyle(.white)
             Text("Play music nearby and OpenTune will identify it with Shazam.")
-                .font(.poppins(14)).foregroundStyle(OTTheme.onSurfaceVariant)
-                .multilineTextAlignment(.center).padding(.horizontal, 36)
+                .font(.poppinsScaled(14)).foregroundStyle(OTTheme.onSurfaceVariant)
+                .multilineTextAlignment(.center).padding(.horizontal, 24)
 
             if let result = recognizer.result, !result.isEmpty {
                 VStack(spacing: 12) {
-                    Text(result).font(.poppins(18, weight: .semibold))
+                    Text(result).font(.poppinsScaled(18, weight: .semibold))
                         .foregroundStyle(.white).multilineTextAlignment(.center)
-                    HStack(spacing: 12) {
-                        Button {
-                            Task { await playResult(result) }
-                        } label: {
-                            Label(searching ? "Searching…" : "Play in OpenTune",
-                                  systemImage: "play.fill")
-                                .font(.poppins(14, weight: .semibold))
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(OTTheme.accent)
-                        .disabled(searching)
-                        Button("Listen again") { recognizer.start() }
-                            .font(.poppins(14, weight: .medium))
-                            .foregroundStyle(OTTheme.accent)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { resultButtons(result) }
+                        VStack(spacing: 12) { resultButtons(result) }
                     }
                     if let status {
-                        Text(status).font(.poppins(13))
+                        Text(status).font(.poppinsScaled(13))
                             .foregroundStyle(OTTheme.onSurfaceVariant)
                     }
                 }
@@ -783,16 +827,42 @@ struct MusicRecognitionView: View {
             EmptyPlaceholder(icon: "shazam.logo.fill", title: "Music recognition",
                              message: "ShazamKit is not available in this build.")
             #endif
-            Spacer()
+            Spacer(minLength: 0)
             Text("iOS note: native ShazamKit needs the ShazamKit capability / MusicKit identifier on the App ID; without it recognition returns no match. Android used a reverse-engineered Shazam signature instead.")
-                .font(.poppins(11)).foregroundStyle(OTTheme.outline)
-                .multilineTextAlignment(.center).padding(.horizontal, 28)
+                .font(.poppinsScaled(11)).foregroundStyle(OTTheme.outline)
+                .multilineTextAlignment(.center).padding(.horizontal, 24)
         }
         .padding(.vertical, 20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: geo.size.height)
+        }
+        }
         .background(OTTheme.background)
         .navigationTitle("Music recognition")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private func resultButtons(_ result: String) -> some View {
+        Button {
+            Task { await playResult(result) }
+        } label: {
+            Label(searching ? "Searching…" : "Play in OpenTune",
+                  systemImage: "play.fill")
+                .font(.poppinsScaled(14, weight: .semibold))
+                .lineLimit(1)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(OTTheme.accent)
+        .disabled(searching)
+        Button("Listen again") {
+            #if canImport(ShazamKit)
+            recognizer.start()
+            #endif
+        }
+            .font(.poppinsScaled(14, weight: .medium))
+            .foregroundStyle(OTTheme.accent)
+            .frame(minHeight: 44)
     }
 
     private func playResult(_ result: String) async {
@@ -843,10 +913,22 @@ struct LyricsShareCardView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    card
-                        .frame(width: 340, height: 425)
+                    // Display scales down on SE / in a medium detent; the
+                    // rendered PNG (renderCard) stays 340x425 @3x.
+                    Color.clear
+                        .aspectRatio(340 / 425, contentMode: .fit)
+                        .frame(maxWidth: 340)
+                        .overlay {
+                            GeometryReader { geo in
+                                card
+                                    .scaleEffect(geo.size.width / 340)
+                                    .frame(width: geo.size.width,
+                                           height: geo.size.height)
+                            }
+                        }
                         .clipShape(RoundedRectangle(cornerRadius: 24))
-                        .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
+                        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+                        .frame(maxWidth: .infinity)
 
                     Picker("Style", selection: $styleIndex) {
                         Text("Dark").tag(0)
@@ -858,7 +940,7 @@ struct LyricsShareCardView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Select lines (max 6)")
-                            .font(.poppins(14, weight: .semibold)).foregroundStyle(.white)
+                            .font(.poppinsScaled(14, weight: .semibold)).foregroundStyle(.white)
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             Button {
                                 if selected.contains(index) {
@@ -872,11 +954,12 @@ struct LyricsShareCardView: View {
                                           ? "checkmark.circle.fill" : "circle")
                                         .foregroundStyle(selected.contains(index)
                                                          ? OTTheme.accent : OTTheme.outline)
-                                    Text(line).font(.poppins(14))
+                                    Text(line).font(.poppinsScaled(14))
                                         .foregroundStyle(.white).multilineTextAlignment(.leading)
-                                    Spacer()
+                                        .layoutPriority(1)
+                                    Spacer(minLength: 8)
                                 }
-                                .padding(.vertical, 7)
+                                .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -887,7 +970,7 @@ struct LyricsShareCardView: View {
                     if let shareURL {
                         ShareLink(item: shareURL) {
                             Label("Share lyrics card", systemImage: "square.and.arrow.up")
-                                .font(.poppins(15, weight: .semibold))
+                                .font(.poppinsScaled(15, weight: .semibold))
                                 .frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
                         .buttonStyle(.borderedProminent)
@@ -907,7 +990,8 @@ struct LyricsShareCardView: View {
             }
             .task(id: "\(selected.sorted())-\(styleIndex)") { renderCard() }
         }
-        .presentationDetents([.large])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     /// The card itself (also the ImageRenderer source, 4:5 like Android).
@@ -933,12 +1017,13 @@ struct LyricsShareCardView: View {
                 HStack(spacing: 12) {
                     ArtworkView(url: song.thumbnailURL, size: 54, cornerRadius: 10)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(song.title).font(.poppins(16, weight: .bold))
+                        Text(song.title).font(.poppinsScaled(16, weight: .bold))
                             .foregroundStyle(.white).lineLimit(1)
-                        Text(song.artistNames).font(.poppins(13))
+                        Text(song.artistNames).font(.poppinsScaled(13))
                             .foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     }
-                    Spacer()
+                    .layoutPriority(1)
+                    Spacer(minLength: 8)
                     Image(systemName: "music.note")
                         .foregroundStyle(styleIndex == 1 ? .white : OTTheme.accent)
                 }
@@ -946,14 +1031,15 @@ struct LyricsShareCardView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(selectedLines.enumerated()), id: \.offset) { _, line in
                         Text(line)
-                            .font(.poppins(23, weight: .bold))
+                            .font(.poppinsScaled(23, weight: .bold))
                             .foregroundStyle(.white)
+                            .minimumScaleFactor(0.6)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer()
                 Text("OpenTune")
-                    .font(.poppins(13, weight: .semibold))
+                    .font(.poppinsScaled(13, weight: .semibold))
                     .foregroundStyle(styleIndex == 1 ? .white.opacity(0.9) : OTTheme.accent)
             }
             .padding(26)
@@ -992,10 +1078,10 @@ struct WidgetSettingsView: View {
                                 cornerRadius: 10)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(player.currentSong?.title ?? "No song playing")
-                            .font(.poppins(15, weight: .semibold)).foregroundStyle(.white)
+                            .font(.poppinsScaled(15, weight: .semibold)).foregroundStyle(.white)
                             .lineLimit(1)
                         Text(player.currentSong?.artistNames ?? "OpenTune")
-                            .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                            .font(.poppinsScaled(13)).foregroundStyle(OTTheme.onSurfaceVariant)
                             .lineLimit(1)
                         if showProgress {
                             ProgressView(value: player.duration > 0
@@ -1003,7 +1089,8 @@ struct WidgetSettingsView: View {
                                 .tint(OTTheme.accent)
                         }
                     }
-                    Spacer()
+                    .layoutPriority(1)
+                    Spacer(minLength: 8)
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .foregroundStyle(OTTheme.accent).font(.title3)
                 }
@@ -1024,19 +1111,19 @@ struct WidgetSettingsView: View {
                 }
                 VStack(alignment: .leading) {
                     Text("Corner radius: \(Int(cornerRadius))")
-                        .font(.poppins(14)).foregroundStyle(.white)
+                        .font(.poppinsScaled(14)).foregroundStyle(.white)
                     Slider(value: $cornerRadius, in: 0...36, step: 2).tint(OTTheme.accent)
                 }
                 VStack(alignment: .leading) {
                     Text("Scrim intensity: \(Int(scrim * 100))%")
-                        .font(.poppins(14)).foregroundStyle(.white)
+                        .font(.poppinsScaled(14)).foregroundStyle(.white)
                     Slider(value: $scrim, in: 0...1).tint(OTTheme.accent)
                 }
                 Toggle("Show progress bar", isOn: $showProgress).tint(OTTheme.accent)
             }
             Section {
                 Text("iOS widgets need a WidgetKit extension target + App Group entitlement; settings above are saved and ready for it. Blur background uses system material in the widget (no live artwork blur like Android Glance).")
-                    .font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
+                    .font(.poppinsScaled(12)).foregroundStyle(OTTheme.onSurfaceVariant)
             }
         }
         .scrollContentBackground(.hidden)

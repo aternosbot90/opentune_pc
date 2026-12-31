@@ -25,6 +25,8 @@
 import Foundation
 import AVFoundation
 import Combine
+import CoreMedia
+import AudioToolbox
 // MARK: - playback/CrossfadeAudio.kt + CrossfadeAudioProcessor.kt + EqualizerModels.kt
 //         + DownloadUtil.kt + ExoDownloadService.kt  (literal replica, iOS 17)
 //
@@ -199,10 +201,10 @@ final class OTCrossfadeAVPlayerAdapter: OTCrossfadePlayer {
 /// injects the equivalent preference read here.
 @MainActor
 final class OTCrossfadeAudio {
-    static let indexUnset = -1                 // C.INDEX_UNSET
-    static let timeUnset: Int64 = Int64.min + 1 // C.TIME_UNSET
-    static let minDurationSeconds = 0          // MIN_DURATION_SECONDS
-    static let maxDurationSeconds = 12         // MAX_DURATION_SECONDS
+    nonisolated static let indexUnset = -1                 // C.INDEX_UNSET
+    nonisolated static let timeUnset: Int64 = Int64.min + 1 // C.TIME_UNSET
+    nonisolated static let minDurationSeconds = 0          // MIN_DURATION_SECONDS
+    nonisolated static let maxDurationSeconds = 12         // MAX_DURATION_SECONDS
 
     private let player: any OTCrossfadePlayer
     private let crossfadeDurationMs: CurrentValueSubject<Int, Never>
@@ -269,7 +271,7 @@ final class OTCrossfadeAudio {
     }
 
     /// SystemClock.elapsedRealtime()
-    private static func elapsedRealtimeMs() -> Int64 {
+    nonisolated private static func elapsedRealtimeMs() -> Int64 {
         Int64(ProcessInfo.processInfo.systemUptime * 1000)
     }
 
@@ -570,15 +572,15 @@ final class OTCrossfadeAudio {
 
     // MARK: companion object (exact math)
 
-    static func clampCrossfadeDuration(seconds: Int) -> Int {
+    nonisolated static func clampCrossfadeDuration(seconds: Int) -> Int {
         min(max(seconds, minDurationSeconds), maxDurationSeconds)
     }
-    static func clampCrossfadeDuration(seconds: Float) -> Float {
+    nonisolated static func clampCrossfadeDuration(seconds: Float) -> Float {
         min(max(seconds, Float(minDurationSeconds)), Float(maxDurationSeconds))
     }
 
     /// Outgoing cos(t*pi/2), incoming sin(t*pi/2); cos^2+sin^2 = 1 (no -3 dB dip).
-    static func calculateEqualPowerVolumes(t: Float) -> (Float, Float) {
+    nonisolated static func calculateEqualPowerVolumes(t: Float) -> (Float, Float) {
         let clamped = min(max(t, 0), 1)
         let radians = Double(clamped) * (Double.pi / 2.0)
         let outgoing = Float(min(max(cos(radians), 0), 1))
@@ -586,7 +588,7 @@ final class OTCrossfadeAudio {
         return (outgoing, incoming)
     }
 
-    static func calculateActiveCrossfadeDuration(configuredFadeMs: Int, remainingMs: Int64,
+    nonisolated static func calculateActiveCrossfadeDuration(configuredFadeMs: Int, remainingMs: Int64,
                                                  trackDurationMs: Int64 = OTCrossfadeAudio.timeUnset,
                                                  incomingDurationMs: Int64 = OTCrossfadeAudio.timeUnset) -> Int {
         if configuredFadeMs <= 0 { return 0 }
@@ -598,13 +600,13 @@ final class OTCrossfadeAudio {
     }
 
     /// Linear 450 ms handoff ramp: main 0->1, overlap 1->0.
-    static func calculateHandoffVolumes(elapsedMs: Int64, handoffDurationMs: Int = 450) -> (Float, Float) {
+    nonisolated static func calculateHandoffVolumes(elapsedMs: Int64, handoffDurationMs: Int = 450) -> (Float, Float) {
         let denom = max(1, handoffDurationMs)
         let t = min(max(Float(elapsedMs) / Float(denom), 0), 1)
         return (t, 1 - t)
     }
 
-    static func isGaplessAlbumTransition(current: OTCrossfadeItem, target: OTCrossfadeItem,
+    nonisolated static func isGaplessAlbumTransition(current: OTCrossfadeItem, target: OTCrossfadeItem,
                                          isGaplessAlbumEnabled: Bool) -> Bool {
         if !isGaplessAlbumEnabled { return false }
         func album(_ item: OTCrossfadeItem) -> String? {
@@ -620,7 +622,7 @@ final class OTCrossfadeAudio {
     /// fetchNormalizeFactorForMediaId math: loudness = loudnessDb ?? perceptualLoudnessDb,
     /// factor = 10^(-loudness/20); if factor > 1, factor = min(factor, maxSafeGainFactor).
     /// (No lower clamp in Kotlin.) Returns 1 when normalization off / loudness unknown.
-    static func normalizeFactor(enabled: Bool, loudnessDb: Double?,
+    nonisolated static func normalizeFactor(enabled: Bool, loudnessDb: Double?,
                                 perceptualLoudnessDb: Double?, maxSafeGainFactor: Float) -> Float {
         if !enabled { return 1 }
         guard let loudness = loudnessDb ?? perceptualLoudnessDb else { return 1 }
@@ -966,7 +968,6 @@ final class OTCrossfadeAudioProcessor {
 // This is the only iOS path with true PCM-level mixing/EQ. Streamed tracks must
 // use OTCrossfadeAudio over two AVPlayers (volume ramps, no EQ) — see caption.
 
-@MainActor
 final class OTCrossfadeLocalFileEngine {
     let engine = AVAudioEngine()
     let outgoingNode = AVAudioPlayerNode()
@@ -1303,7 +1304,7 @@ final class OTDownloadUtil: ObservableObject {
     let downloadsSubject = CurrentValueSubject<[String: OTDownload], Never>([:])
     private(set) var downloadsPaused = false // DownloadManager.downloadsPaused
 
-    static let maxParallelDownloads = 10
+    nonisolated static let maxParallelDownloads = 10
     let maxDownloadRetries = 4 // MAX_DOWNLOAD_RETRIES (declared in Kotlin; the retry
                                // paths below never actually enforce it — ported as-is)
     /// Android: opus avoided only if MediaCodecList lacks audio/opus.
@@ -1744,7 +1745,7 @@ final class OTDownloadUtil: ObservableObject {
         return downloadsDirectory.appendingPathComponent(safe).appendingPathExtension("m4a")
     }
 
-    private static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+    nonisolated private static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 }
 
 // MARK: - ExoDownloadService.kt (actions + notification model; no iOS service)
@@ -1758,16 +1759,16 @@ final class OTDownloadUtil: ObservableObject {
 
 @MainActor
 final class OTDownloadService {
-    static let channelId = "download"          // CHANNEL_ID
-    static let notificationId = 1              // NOTIFICATION_ID
-    static let jobId = 1                       // JOB_ID
-    static let removeAllPendingDownloads = "REMOVE_ALL_PENDING_DOWNLOADS"
-    static let removeDownloadAction = "REMOVE_DOWNLOAD"
-    static let pauseDownloadsAction = "PAUSE_DOWNLOADS"
-    static let resumeDownloadsAction = "RESUME_DOWNLOADS"
-    static let extraDownloadId = "EXTRA_DOWNLOAD_ID"
-    static let actionDownloadQueue = "com.arturo254.opentune.action.DOWNLOAD_QUEUE"
-    static let notificationUpdateIntervalMs: Int64 = 1000
+    nonisolated static let channelId = "download"          // CHANNEL_ID
+    nonisolated static let notificationId = 1              // NOTIFICATION_ID
+    nonisolated static let jobId = 1                       // JOB_ID
+    nonisolated static let removeAllPendingDownloads = "REMOVE_ALL_PENDING_DOWNLOADS"
+    nonisolated static let removeDownloadAction = "REMOVE_DOWNLOAD"
+    nonisolated static let pauseDownloadsAction = "PAUSE_DOWNLOADS"
+    nonisolated static let resumeDownloadsAction = "RESUME_DOWNLOADS"
+    nonisolated static let extraDownloadId = "EXTRA_DOWNLOAD_ID"
+    nonisolated static let actionDownloadQueue = "com.arturo254.opentune.action.DOWNLOAD_QUEUE"
+    nonisolated static let notificationUpdateIntervalMs: Int64 = 1000
 
     private let downloadUtil: OTDownloadUtil
     /// TerminalStateNotificationHelper: called once per STATE_FAILED download
@@ -1817,7 +1818,7 @@ final class OTDownloadService {
     /// getForegroundNotification title: active = first DOWNLOADING/RESTARTING,
     /// else first; "<songName> (+<n-1>)" when more than one, else songName,
     /// else the "downloading" string (passed in; R.string.downloading).
-    static func notificationTitle(downloads: [OTDownload], downloadingString: String) -> String {
+    nonisolated static func notificationTitle(downloads: [OTDownload], downloadingString: String) -> String {
         let active = downloads.first { $0.state == .downloading || $0.state == .restarting }
             ?? downloads.first
         guard let active else { return downloadingString }
@@ -1826,14 +1827,14 @@ final class OTDownloadService {
     }
 
     /// Pause/Resume button state: downloadsPaused, or every download QUEUED/RESTARTING.
-    static func isPaused(downloads: [OTDownload], downloadsPaused: Bool) -> Bool {
+    nonisolated static func isPaused(downloads: [OTDownload], downloadsPaused: Bool) -> Bool {
         downloadsPaused || downloads.allSatisfy { $0.state == .queued || $0.state == .restarting }
     }
 
     /// The three notification actions, in order: pause-or-resume, cancel active
     /// (if any), cancel all. Labels are R.string keys in Kotlin
     /// (exo_download_resume / exo_download_pause / action_cancel / action_cancel_all).
-    static func notificationActions(downloads: [OTDownload], downloadsPaused: Bool)
+    nonisolated static func notificationActions(downloads: [OTDownload], downloadsPaused: Bool)
         -> [(action: String, downloadId: String?)] {
         var actions: [(String, String?)] = [
             (isPaused(downloads: downloads, downloadsPaused: downloadsPaused)
@@ -1882,7 +1883,7 @@ final class OTDownloadService {
 /// Stored offline analysis for one track, in that track's own timeline seconds.
 /// Contract between the analyzer and the transition policy; every field is
 /// optional in effect — an all-defaults instance is a legitimate input.
-struct OTTrackAnalysis: Equatable, Hashable, Codable {
+public struct OTTrackAnalysis: Equatable, Hashable, Codable {
     /// Blank means "no status was reported", which counts as ready. Any other
     /// value must be `statusReady` for the planner to trust the rest.
     var status: String = ""
@@ -1933,21 +1934,22 @@ struct OTTrackAnalysis: Equatable, Hashable, Codable {
     static let statusReady = "ready"
 }
 
+
 /// One point on an energy curve. `energy` is in whatever scale the analyzer chose.
-struct OTEnergySample: Equatable, Hashable, Codable {
+public struct OTEnergySample: Equatable, Hashable, Codable {
     var time: Double
     var energy: Double
 }
 
 /// A candidate point for a transition to enter or leave on.
-struct OTMixCandidate: Equatable, Hashable, Codable {
+public struct OTMixCandidate: Equatable, Hashable, Codable {
     var time: Double
     var score: Double
     var type: String
 }
 
 /// A ranked `OTMixCandidate`, carrying the score the policy actually ordered it by.
-struct OTRankedMixCandidate: Equatable, Hashable, Codable {
+public struct OTRankedMixCandidate: Equatable, Hashable, Codable {
     var time: Double
     var score: Double
     var type: String
@@ -1959,7 +1961,7 @@ struct OTRankedMixCandidate: Equatable, Hashable, Codable {
 }
 
 /// Where a transition should end on the outgoing track, and what it costs to end there.
-struct OTMixOutAnchor: Equatable, Hashable, Codable {
+public struct OTMixOutAnchor: Equatable, Hashable, Codable {
     var time: Double
     var type: String
     var discardedMusicSeconds: Double
@@ -3508,7 +3510,7 @@ enum OTAudioDecoder {
             try? FileManager.default.removeItem(at: url)
             return nil
         }
-        return (AVURLAsset(url: url), { try? FileManager.default.removeItem(at: url) })
+        return (AVURLAsset(url: url), { _ = try? FileManager.default.removeItem(at: url) })
     }
 
     /// Runs the decode loop, handing each 16-bit PCM output buffer to
@@ -3529,9 +3531,9 @@ enum OTAudioDecoder {
 
         var outputChannels = 1
         var outputRate = 0
-        if let description = track.formatDescriptions.first,
+        if let description = track.formatDescriptions.first as? CMAudioFormatDescription,
            let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(
-               description as! CMAudioFormatDescription)?.pointee {
+               description)?.pointee {
             if asbd.mChannelsPerFrame > 0 { outputChannels = Int(asbd.mChannelsPerFrame) }
             if asbd.mSampleRate > 0 { outputRate = Int(asbd.mSampleRate) }
         }
@@ -4231,8 +4233,8 @@ final class OTMixAnalyzer {
             audibleStartTime: features.audibleStartTime,
             pickupTime: features.pickupTime,
             introEndTime: features.introEndTime,
-            outroStartTime: features.outroStartTime,
             contentEndTime: features.contentEndTime > 0 ? features.contentEndTime : duration,
+            outroStartTime: features.outroStartTime,
             mixInTime: features.mixInTime,
             mixOutTime: features.mixOutTime,
             mixInCandidates: features.mixInCandidates,
@@ -4344,7 +4346,7 @@ enum OTVersionAligner {
 // MARK: - TrackAnalysis.kt tier types (referenced by TransitionPolicy part)
 
 /// The degradation ladder (TransitionTier in TrackAnalysis.kt).
-enum OTTransitionTier: Equatable, Hashable, Codable {
+public enum OTTransitionTier: Equatable, Hashable, Codable, Sendable {
     /// Both grids trusted and tempi within transparent stretch window.
     case beatmatched
     /// Beat-quantized anchors and EQ handoffs allowed; time-stretching not.
@@ -4355,7 +4357,7 @@ enum OTTransitionTier: Equatable, Hashable, Codable {
 
 /// TransitionPolicyVerdict in TrackAnalysis.kt. Reasons ordered
 /// most-disqualifying first, so reasons.first is the routing verdict.
-struct OTTransitionPolicyVerdict: Equatable, Hashable, Codable {
+public struct OTTransitionPolicyVerdict: Equatable, Hashable, Codable {
     var tier: OTTransitionTier
     var reasons: [String]
     var beatConfidence: Double
@@ -5447,7 +5449,7 @@ public enum OTTransitionPlanner {
     /// every playback tick. `albumSequential` is true only for an album
     /// genuinely played through in order (sole gapless case). `currentTime`
     /// is the outgoing playhead in seconds.
-    public static func planTransition(
+    static func planTransition(
         analysis: OTTrackAnalysis = OTTrackAnalysis(),
         nextAnalysis: OTTrackAnalysis = OTTrackAnalysis(),
         currentTrack: OTTransitionTrackInfo? = nil,

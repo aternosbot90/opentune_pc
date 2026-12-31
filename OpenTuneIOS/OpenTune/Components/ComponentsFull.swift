@@ -51,11 +51,14 @@ struct OTToastOverlay: ViewModifier {
             .overlay(alignment: .bottom) {
                 if let message {
                     Text(message)
-                        .font(.poppins(13, weight: .medium))
+                        .font(.poppinsScaled(13, weight: .medium))
                         .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(OTTheme.surfaceContainerHigh.opacity(0.95))
-                        .clipShape(Capsule())
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .padding(.horizontal, 20)
                         .padding(.bottom, 110)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -124,7 +127,7 @@ enum OTItemSubtitle {
 
 struct OTExplicitBadge: View {
     var body: some View {
-        Text("E").font(.poppins(9, weight: .bold))
+        Text("E").font(.poppinsScaled(9, weight: .bold))
             .padding(.horizontal, 3).padding(.vertical, 1)
             .background(Color.white.opacity(0.25))
             .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -143,23 +146,28 @@ struct OTItemListRow: View {
                                                : OTTheme.thumbnailCornerRadius)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    if isExplicit { OTExplicitBadge() }
-                    Text(item.title).font(.poppins(15, weight: .medium)).lineLimit(1)
+                    if isExplicit { OTExplicitBadge().fixedSize() }
+                    Text(item.title).font(.poppinsScaled(15, weight: .medium)).lineLimit(1)
                         .foregroundStyle(isPlaying ? OTTheme.accent : .white)
                 }
                 Text(OTItemSubtitle.text(for: item))
-                    .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                    .font(.poppinsScaled(13)).foregroundStyle(OTTheme.onSurfaceVariant)
                     .lineLimit(1)
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 8)
             if isPlaying {
                 Image(systemName: "waveform").foregroundStyle(OTTheme.accent)
+                    .fixedSize()
             }
             if let trailingText {
-                Text(trailingText).font(.poppins(12)).foregroundStyle(.secondary)
+                Text(trailingText).font(.poppinsScaled(12)).foregroundStyle(.secondary)
+                    .fixedSize()
             }
         }
-        .frame(height: OTTheme.listItemHeight)
+        .padding(.vertical, 6)
+        // minHeight, not height: row grows with Dynamic Type.
+        .frame(minHeight: OTTheme.listItemHeight)
         .contentShape(Rectangle())
     }
     private var isArtist: Bool { if case .artist = item { return true }; return false }
@@ -176,20 +184,33 @@ struct OTItemListRow: View {
 struct OTItemGridCell: View {
     var item: YTItem
     var width: CGFloat = OTTheme.gridThumbnailHeight
+    /// In a LazyVGrid the artwork fills the adaptive column (128 fixed
+    /// overflowed 123pt Pro Max columns and wasted 164pt SE columns).
+    /// Set false for fixed-width carousel use.
+    var fillsColumn: Bool = true
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ArtworkView(url: item.thumbnailURL, size: width,
-                        cornerRadius: isArtist ? width / 2 : OTTheme.gridThumbnailCornerRadius)
+            if fillsColumn {
+                ArtworkView(url: item.thumbnailURL, size: width,
+                            cornerRadius: isArtist ? 999
+                                                   : OTTheme.gridThumbnailCornerRadius,
+                            fillsWidth: true)
+            } else {
+                ArtworkView(url: item.thumbnailURL, size: width,
+                            cornerRadius: isArtist ? width / 2
+                                                   : OTTheme.gridThumbnailCornerRadius)
+            }
             HStack(spacing: 4) {
-                if isExplicit { OTExplicitBadge() }
-                Text(item.title).font(.poppins(14, weight: .medium)).lineLimit(2)
+                if isExplicit { OTExplicitBadge().fixedSize() }
+                Text(item.title).font(.poppinsScaled(14, weight: .medium))
+                    .lineLimit(2, reservesSpace: true)
                     .foregroundStyle(.white)
             }
             Text(OTItemSubtitle.text(for: item))
-                .font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
+                .font(.poppinsScaled(12)).foregroundStyle(OTTheme.onSurfaceVariant)
                 .lineLimit(1)
         }
-        .frame(width: width, alignment: .leading)
+        .frame(maxWidth: fillsColumn ? .infinity : width, alignment: .leading)
     }
     private var isArtist: Bool { if case .artist = item { return true }; return false }
     private var isExplicit: Bool {
@@ -209,24 +230,28 @@ struct OTCompactSongRow: View {
     var body: some View {
         HStack(spacing: 10) {
             if let index {
-                Text("\(index + 1)").font(.poppins(13, weight: .medium))
+                Text("\(index + 1)").font(.poppinsScaled(13, weight: .medium))
                     .foregroundStyle(isPlaying ? OTTheme.accent : .secondary)
-                    .frame(width: 24)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(minWidth: 24)
             }
             ArtworkView(url: song.thumbnailURL, size: 40,
                         cornerRadius: OTTheme.gridThumbnailCornerRadius)
             VStack(alignment: .leading, spacing: 1) {
-                Text(song.title).font(.poppins(14, weight: .medium)).lineLimit(1)
+                Text(song.title).font(.poppinsScaled(14, weight: .medium)).lineLimit(1)
                     .foregroundStyle(isPlaying ? OTTheme.accent : .white)
-                Text(song.artistNames).font(.poppins(12))
+                Text(song.artistNames).font(.poppinsScaled(12))
                     .foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 8)
             if !song.durationText.isEmpty {
-                Text(song.durationText).font(.poppins(12)).foregroundStyle(.secondary)
+                Text(song.durationText).font(.poppinsScaled(12)).foregroundStyle(.secondary)
+                    .fixedSize()
             }
         }
         .padding(.vertical, 4)
+        .frame(minHeight: 48)
         .contentShape(Rectangle())
     }
 }
@@ -292,14 +317,15 @@ struct OTMenuHeader: View {
             ArtworkView(url: thumbnailURL, size: 64,
                         cornerRadius: isArtist ? 32 : OTTheme.thumbnailCornerRadius)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.poppins(17, weight: .semibold))
+                Text(title).font(.poppinsScaled(17, weight: .semibold))
                     .foregroundStyle(.white).lineLimit(2)
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.poppins(13))
+                    Text(subtitle).font(.poppinsScaled(13))
                         .foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
                 }
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 8)
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
     }
@@ -328,11 +354,14 @@ struct OTBottomSheetMenu: View {
                                 Image(systemName: action.icon)
                                     .font(.system(size: 18))
                                     .frame(width: 26)
-                                Text(action.title).font(.poppins(15))
-                                Spacer()
+                                Text(action.title).font(.poppinsScaled(15))
+                                    .lineLimit(2).multilineTextAlignment(.leading)
+                                    .layoutPriority(1)
+                                Spacer(minLength: 8)
                             }
                             .foregroundStyle(action.destructive ? Color.red : .white)
-                            .padding(.horizontal, 20).padding(.vertical, 14)
+                            .padding(.horizontal, 20).padding(.vertical, 10)
+                            .frame(minHeight: 52)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -353,8 +382,10 @@ struct OTBottomSheetMenu: View {
 struct OTGridMenu: View {
     var actions: [OTMenuAction]
     @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .body) private var cellMinimum: CGFloat = 84
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: min(cellMinimum, 120)),
+                                     spacing: 12)], spacing: 12) {
             ForEach(actions) { action in
                 Button {
                     dismiss()
@@ -362,11 +393,12 @@ struct OTGridMenu: View {
                 } label: {
                     VStack(spacing: 8) {
                         Image(systemName: action.icon).font(.system(size: 22))
-                        Text(action.title).font(.poppins(11, weight: .medium))
+                        Text(action.title).font(.poppinsScaled(11, weight: .medium))
                             .lineLimit(2).multilineTextAlignment(.center)
                     }
                     .foregroundStyle(action.destructive ? Color.red : .white)
-                    .frame(maxWidth: .infinity).frame(height: 84)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity).frame(minHeight: 84)
                     .background(OTTheme.surfaceContainerHigh)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
@@ -388,9 +420,10 @@ struct OTChipsRowFull: View {
                 ForEach(titles, id: \.self) { title in
                     let isSelected = selected == title
                     Button { selected = title } label: {
-                        Text(title).font(.poppins(13, weight: .medium))
+                        Text(title).font(.poppinsScaled(13, weight: .medium))
+                            .lineLimit(1)
                             .foregroundStyle(isSelected ? .white : OTTheme.onSurfaceVariant)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .padding(.horizontal, 14).frame(minHeight: 40)
                             .background(isSelected ? OTTheme.accent : OTTheme.surfaceContainerHigh)
                             .clipShape(Capsule())
                     }
@@ -419,24 +452,25 @@ struct OTSortHeaderFull: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "arrow.up.arrow.down")
-                    Text(sortBy).font(.poppins(13, weight: .medium))
+                    Image(systemName: "arrow.up.arrow.down").fixedSize()
+                    Text(sortBy).font(.poppinsScaled(13, weight: .medium))
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 12).padding(.vertical, 8)
+                .padding(.horizontal, 12).frame(minHeight: 44)
                 .background(OTTheme.surfaceContainerHigh).clipShape(Capsule())
             }
             Button { descending.toggle() } label: {
                 Image(systemName: descending ? "arrow.down" : "arrow.up")
                     .foregroundStyle(.white)
-                    .padding(9)
+                    .otMinTapTarget()
                     .background(OTTheme.surfaceContainerHigh).clipShape(Circle())
             }
-            Spacer()
+            Spacer(minLength: 8)
             Button { isGrid.toggle() } label: {
                 Image(systemName: isGrid ? "list.bullet" : "square.grid.2x2")
                     .foregroundStyle(.white)
-                    .padding(9)
+                    .otMinTapTarget()
                     .background(OTTheme.surfaceContainerHigh).clipShape(Circle())
             }
         }
@@ -453,15 +487,18 @@ struct OTPreferenceRow: View {
             Image(systemName: icon).font(.system(size: 18))
                 .foregroundStyle(OTTheme.onSurfaceVariant).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.poppins(15)).foregroundStyle(.white)
+                Text(title).font(.poppinsScaled(15)).foregroundStyle(.white)
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.poppins(12)).foregroundStyle(.secondary)
+                    Text(subtitle).font(.poppinsScaled(12)).foregroundStyle(.secondary)
                 }
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 8)
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                .fixedSize()
         }
         .padding(.vertical, 6)
+        .frame(minHeight: 52)
         .contentShape(Rectangle())
     }
 }
@@ -476,15 +513,18 @@ struct OTPreferenceSwitchRow: View {
             Image(systemName: icon).font(.system(size: 18))
                 .foregroundStyle(OTTheme.onSurfaceVariant).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.poppins(15)).foregroundStyle(.white)
+                Text(title).font(.poppinsScaled(15)).foregroundStyle(.white)
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.poppins(12)).foregroundStyle(.secondary)
+                    Text(subtitle).font(.poppinsScaled(12)).foregroundStyle(.secondary)
                 }
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 8)
             Toggle("", isOn: $isOn).labelsHidden().tint(OTTheme.accent)
+                .frame(minHeight: 44)
         }
         .padding(.vertical, 6)
+        .frame(minHeight: 52)
     }
 }
 
@@ -498,7 +538,7 @@ struct OTShimmerPlaceholderBlock: View {
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius)
             .fill(OTTheme.surfaceContainerHigh)
-            .frame(width: width, height: height)
+            .frame(maxWidth: width ?? .infinity, minHeight: height, maxHeight: height)
             .overlay(
                 LinearGradient(colors: [.clear, Color.white.opacity(0.08), .clear],
                                startPoint: .leading, endPoint: .trailing)
@@ -521,11 +561,13 @@ struct OTShimmerListPlaceholder: View {
             ForEach(0..<rows, id: \.self) { _ in
                 HStack(spacing: 12) {
                     OTShimmerPlaceholderBlock(width: 48, height: 48, cornerRadius: 10)
+                        .frame(width: 48)
                     VStack(alignment: .leading, spacing: 6) {
                         OTShimmerPlaceholderBlock(width: 180, height: 14)
                         OTShimmerPlaceholderBlock(width: 120, height: 12)
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 0)
                 }
             }
         }
@@ -536,13 +578,20 @@ struct OTShimmerListPlaceholder: View {
 struct OTShimmerGridPlaceholder: View {
     var count: Int = 6
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 14)], spacing: 18) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 14)], spacing: 18) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 6) {
-                    OTShimmerPlaceholderBlock(width: 128, height: 128, cornerRadius: 8)
+                    // Square block fills the adaptive column.
+                    Color.clear.aspectRatio(1, contentMode: .fit)
+                        .overlay {
+                            OTShimmerPlaceholderBlock(width: nil, height: 400,
+                                                      cornerRadius: 8)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                     OTShimmerPlaceholderBlock(width: 110, height: 14)
                     OTShimmerPlaceholderBlock(width: 80, height: 12)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(16)
@@ -559,20 +608,21 @@ struct OTEmptyStateFull: View {
         VStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 48))
                 .foregroundStyle(OTTheme.onSurfaceVariant)
-            Text(title).font(.poppins(17, weight: .semibold)).foregroundStyle(.white)
+            Text(title).font(.poppinsScaled(17, weight: .semibold)).foregroundStyle(.white)
+                .multilineTextAlignment(.center)
             if !message.isEmpty {
-                Text(message).font(.poppins(13)).foregroundStyle(.secondary)
+                Text(message).font(.poppinsScaled(13)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .font(.poppins(14, weight: .semibold))
+                    .font(.poppinsScaled(14, weight: .semibold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .padding(.horizontal, 20).frame(minHeight: 44)
                     .background(OTTheme.accent).clipShape(Capsule())
             }
         }
-        .padding(32)
+        .padding(.horizontal, 24).padding(.vertical, 32)
         .frame(maxWidth: .infinity)
     }
 }
@@ -583,15 +633,29 @@ struct OTDialogCard<Content: View>: View {
     var title: String
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.poppins(19, weight: .semibold)).foregroundStyle(.white)
-            content
+        // Scrolls in landscape / at accessibility sizes instead of the
+        // card overflowing the screen height; centred when it fits.
+        GeometryReader { geo in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 20)
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(title).font(.poppinsScaled(19, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                        content
+                    }
+                    .padding(22)
+                    .frame(maxWidth: 560, alignment: .leading)
+                    .background(OTTheme.surfaceContainerHigh)
+                    .clipShape(RoundedRectangle(cornerRadius: 24))
+                    .padding(.horizontal, 20)
+                    Spacer(minLength: 20)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: geo.size.height)
+            }
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(OTTheme.surfaceContainerHigh)
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.55).ignoresSafeArea())
     }
@@ -610,12 +674,12 @@ struct CreatePlaylistDialogView: View {
     var body: some View {
         OTDialogCard(title: "Create playlist") {
             TextField("Playlist name", text: $name)
-                .font(.poppins(15)).foregroundStyle(.white)
+                .font(.poppinsScaled(15)).foregroundStyle(.white)
                 .padding(12)
                 .background(OTTheme.surfaceContainer)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             Toggle("Also create on YouTube Music", isOn: $alsoOnline)
-                .font(.poppins(14)).foregroundStyle(.white).tint(OTTheme.accent)
+                .font(.poppinsScaled(14)).foregroundStyle(.white).tint(OTTheme.accent)
             if alsoOnline {
                 Picker("Privacy", selection: $privacy) {
                     Text("Private").tag("PRIVATE")
@@ -624,14 +688,17 @@ struct CreatePlaylistDialogView: View {
                 }
                 .pickerStyle(.segmented)
             }
-            HStack {
-                Spacer()
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
                 Button("Cancel") { dismiss() }
-                    .font(.poppins(14, weight: .medium)).foregroundStyle(.secondary)
+                    .font(.poppinsScaled(14, weight: .medium)).foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
                 Button(creating ? "Creating…" : "Create") { Task { await create() } }
-                    .font(.poppins(14, weight: .semibold)).foregroundStyle(OTTheme.accent)
+                    .font(.poppinsScaled(14, weight: .semibold)).foregroundStyle(OTTheme.accent)
+                    .lineLimit(1)
+                    .frame(minHeight: 44)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || creating)
-                    .padding(.leading, 18)
+                    .padding(.leading, 10)
             }
         }
         .presentationBackground(.clear)
@@ -674,12 +741,13 @@ struct OTTagChip: View {
     var body: some View {
         Button { onTap?() } label: {
             HStack(spacing: 5) {
-                Image(systemName: "tag.fill").font(.system(size: 10))
-                Text(name).font(.poppins(12, weight: .medium))
-                if selected { Image(systemName: "checkmark").font(.system(size: 10)) }
+                Image(systemName: "tag.fill").font(.system(size: 10)).fixedSize()
+                Text(name).font(.poppinsScaled(12, weight: .medium)).lineLimit(1)
+                if selected { Image(systemName: "checkmark").font(.system(size: 10)).fixedSize() }
             }
             .foregroundStyle(selected ? .white : OTTheme.onSurfaceVariant)
-            .padding(.horizontal, 11).padding(.vertical, 7)
+            .padding(.horizontal, 11).frame(minHeight: 38)
+            .frame(maxWidth: 280, alignment: .leading)
             .background(selected ? OTTheme.accent : OTTheme.surfaceContainerHigh)
             .clipShape(Capsule())
         }
@@ -712,7 +780,7 @@ struct AssignTagsDialogView: View {
                 Section("Tags for \(playlist.name)") {
                     if tags.isEmpty {
                         Text("No tags yet — create one below.")
-                            .font(.poppins(13)).foregroundStyle(.secondary)
+                            .font(.poppinsScaled(13)).foregroundStyle(.secondary)
                     }
                     ForEach(tags) { tag in
                         Button {
@@ -732,7 +800,7 @@ struct AssignTagsDialogView: View {
                 }
                 Section("New tag") {
                     HStack {
-                        TextField("Tag name", text: $newTag).font(.poppins(14))
+                        TextField("Tag name", text: $newTag).font(.poppinsScaled(14))
                         Button("Add") {
                             let trimmed = newTag.trimmingCharacters(in: .whitespaces)
                             guard !trimmed.isEmpty else { return }
@@ -764,6 +832,8 @@ struct AssignTagsDialogView: View {
             }
             .onAppear { selected = Set(OTPlaylistTags.tagIds(for: playlist.id)) }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -778,7 +848,7 @@ struct TagsManagementDialogView: View {
             List {
                 Section {
                     HStack {
-                        TextField("New tag", text: $newTag).font(.poppins(14))
+                        TextField("New tag", text: $newTag).font(.poppinsScaled(14))
                         Button("Create") {
                             let trimmed = newTag.trimmingCharacters(in: .whitespaces)
                             guard !trimmed.isEmpty else { return }
@@ -813,6 +883,8 @@ struct TagsManagementDialogView: View {
                 }
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -829,12 +901,12 @@ struct ArtistSeparatorsDialogView: View {
             List {
                 Section {
                     Text("Symbols used to split multiple artists in song titles.")
-                        .font(.poppins(13)).foregroundStyle(.secondary)
+                        .font(.poppinsScaled(13)).foregroundStyle(.secondary)
                 }
                 Section("Separators") {
                     ForEach(separators, id: \.self) { symbol in
                         HStack {
-                            Text(symbol.isEmpty ? "(space)" : symbol).font(.poppins(15))
+                            Text(symbol.isEmpty ? "(space)" : symbol).font(.poppinsScaled(15))
                             Spacer()
                             Button(role: .destructive) {
                                 separators.removeAll { $0 == symbol }
@@ -842,7 +914,7 @@ struct ArtistSeparatorsDialogView: View {
                         }
                     }
                     HStack {
-                        TextField("New symbol", text: $newSymbol).font(.poppins(14))
+                        TextField("New symbol", text: $newSymbol).font(.poppinsScaled(14))
                         Button("Add") {
                             let trimmed = newSymbol.trimmingCharacters(in: .whitespaces)
                             guard !trimmed.isEmpty, !separators.contains(trimmed) else { return }
@@ -876,6 +948,8 @@ struct ArtistSeparatorsDialogView: View {
                     : saved.split(separator: "|").map(String.init)
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -907,10 +981,12 @@ struct LanguageSelectorView: View {
                     OTMenuToast.show("Language: \(language.name)")
                     dismiss()
                 } label: {
-                    HStack {
-                        Text(language.name).font(.poppins(15)).foregroundStyle(.white)
-                        Spacer()
-                        Text(language.code).font(.poppins(12)).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text(language.name).font(.poppinsScaled(15)).foregroundStyle(.white)
+                            .lineLimit(1).layoutPriority(1)
+                        Spacer(minLength: 8)
+                        Text(language.code).font(.poppinsScaled(12)).foregroundStyle(.secondary)
+                            .fixedSize()
                         if selected == language.code {
                             Image(systemName: "checkmark").foregroundStyle(OTTheme.accent)
                         }
@@ -930,6 +1006,8 @@ struct LanguageSelectorView: View {
             }
             .onAppear { selected = Prefs.string(preferenceKey, "en") }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private var filtered: [(code: String, name: String)] {
@@ -954,7 +1032,7 @@ struct OTSearchBarFull: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(OTTheme.onSurfaceVariant)
                 TextField(placeholder, text: $query)
-                    .font(.poppins(15)).foregroundStyle(.white)
+                    .font(.poppinsScaled(15)).foregroundStyle(.white)
                     .focused($focused)
                     .submitLabel(.search)
                     .onSubmit { submit(query) }
@@ -964,10 +1042,12 @@ struct OTSearchBarFull: View {
                         suggestions = []
                     } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            .otMinTapTarget()
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
+            .padding(.leading, 16).padding(.trailing, 4)
+            .frame(minHeight: 52)
             .background(OTTheme.surfaceContainerHigh)
             .clipShape(Capsule())
             .padding(.horizontal, 16)
@@ -978,18 +1058,21 @@ struct OTSearchBarFull: View {
                         Button { submit(suggestion) } label: {
                             HStack(spacing: 14) {
                                 Image(systemName: "magnifyingglass")
-                                    .foregroundStyle(.secondary)
-                                Text(suggestion).font(.poppins(14))
+                                    .foregroundStyle(.secondary).fixedSize()
+                                Text(suggestion).font(.poppinsScaled(14))
                                     .foregroundStyle(.white).lineLimit(1)
-                                Spacer()
+                                    .layoutPriority(1)
+                                Spacer(minLength: 8)
                                 Button {
                                     query = suggestion
                                 } label: {
                                     Image(systemName: "arrow.up.left")
                                         .foregroundStyle(.secondary)
+                                        .otMinTapTarget()
                                 }
                             }
-                            .padding(.horizontal, 20).padding(.vertical, 12)
+                            .padding(.leading, 20).padding(.trailing, 6)
+                            .frame(minHeight: 52)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -1417,16 +1500,16 @@ struct AddToPlaylistFullView: View {
                 Section {
                     Button { showCreate = true } label: {
                         Label("Create playlist", systemImage: "plus")
-                            .font(.poppins(15))
+                            .font(.poppinsScaled(15))
                     }
                     Button { showOnline = true } label: {
                         Label("YouTube Music playlists", systemImage: "cloud")
-                            .font(.poppins(15))
+                            .font(.poppinsScaled(15))
                     }
                 }
                 Section("Your playlists") {
                     if editable.isEmpty {
-                        Text("No playlists yet").font(.poppins(13))
+                        Text("No playlists yet").font(.poppinsScaled(13))
                             .foregroundStyle(.secondary)
                     }
                     ForEach(editable) { playlist in
@@ -1434,11 +1517,13 @@ struct AddToPlaylistFullView: View {
                             HStack(spacing: 12) {
                                 ArtworkView(url: playlist.thumbnailUrl.flatMap(URL.init(string:)),
                                             size: 48, cornerRadius: 10)
-                                Text(playlist.name).font(.poppins(15))
+                                Text(playlist.name).font(.poppinsScaled(15))
                                     .foregroundStyle(.white).lineLimit(1)
-                                Spacer()
+                                    .layoutPriority(1)
+                                Spacer(minLength: 8)
                                 Text("\(songCount(playlist))")
-                                    .font(.poppins(12)).foregroundStyle(.secondary)
+                                    .font(.poppinsScaled(12)).foregroundStyle(.secondary)
+                                    .fixedSize()
                             }
                         }
                         .buttonStyle(.plain)
@@ -1462,6 +1547,8 @@ struct AddToPlaylistFullView: View {
                 AddToPlaylistOnlineView(songs: songs)
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private func songCount(_ playlist: PlaylistEntity) -> Int {
@@ -1520,7 +1607,7 @@ struct AddToPlaylistOnlineView: View {
                 Section {
                     Button { showCreate = true } label: {
                         Label("Create online playlist", systemImage: "plus")
-                            .font(.poppins(15))
+                            .font(.poppinsScaled(15))
                     }
                 }
                 if loading {
@@ -1553,6 +1640,8 @@ struct AddToPlaylistOnlineView: View {
             }
             .task { await load() }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private func load() async {
@@ -1618,20 +1707,20 @@ struct ImportPlaylistDialogView: View {
             Form {
                 Section {
                     TextField("Playlist URL or ID", text: $input, axis: .vertical)
-                        .font(.poppins(14))
+                        .font(.poppinsScaled(14))
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     Text("Paste a YouTube Music / YouTube playlist link, e.g. music.youtube.com/playlist?list=PL…")
-                        .font(.poppins(12)).foregroundStyle(.secondary)
+                        .font(.poppinsScaled(12)).foregroundStyle(.secondary)
                 }
                 if let error {
-                    Section { Text(error).font(.poppins(13)).foregroundStyle(.red) }
+                    Section { Text(error).font(.poppinsScaled(13)).foregroundStyle(.red) }
                 }
                 Section {
                     Button(importing ? "Importing…" : "Import") {
                         Task { await importPlaylist() }
                     }
-                    .font(.poppins(15, weight: .semibold))
+                    .font(.poppinsScaled(15, weight: .semibold))
                     .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || importing)
                 }
                 if let imported {
@@ -1663,6 +1752,8 @@ struct ImportPlaylistDialogView: View {
                 }
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private func importPlaylist() async {
@@ -1788,12 +1879,12 @@ struct LyricsMenuFullView: View {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             ForEach(lines) { line in
                                 Text(display(line))
-                                    .font(.poppins(16, weight: .medium))
+                                    .font(.poppinsScaled(16, weight: .medium))
                                     .foregroundStyle(.white)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        .padding(20)
+                        .padding(.horizontal, 20).padding(.vertical, 16)
                     }
                 }
             }
@@ -1821,6 +1912,8 @@ struct LyricsMenuFullView: View {
             }
             .task { await reload(clearCache: false) }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private func display(_ line: LyricsLine) -> String {

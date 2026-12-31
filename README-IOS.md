@@ -65,3 +65,20 @@ PORTING_CHECKLIST.md header (wake word, CarPlay entitlement, PCM tap on streams,
 signatureCipher/PoToken BotGuard, APK updater, device media scan, Discord Social SDK).
 Not compile-verified (Linux VM, no Xcode): first GitHub Actions run surfaces Swift errors;
 send the log for fixes. Playback rule preserved: mp4a-only streams for AVPlayer.
+
+## v3 fixes (2026-12-31, after GitHub run 52908325115 failed + device test)
+- Compile audit/fixes in the 11 files named from the failed run (missing braces in
+  SettingsBRoot, unescaped quotes in SettingsFull, ViewBuilder 10-child limits,
+  ambiguous Font.poppins, @MainActor isolation, numeric type mismatches, etc.).
+- Playback root causes fixed: login cookie no longer sent to no-auth clients,
+  empty visitorData/dataSyncId omitted, stale hardcoded signatureTimestamp removed,
+  client chain = Android exact presets/order, AVURLAsset carries client User-Agent
+  (googlevideo 403 fix), item-status observation + one re-resolve + error cap 5.
+  mp4a-only rule kept. Downloads get same UA header.
+- UI responsive all screens: player artwork height-budgeted (no clipping SE..Pro Max,
+  landscape side-by-side), solid seek bar, adaptive grids/carousels, 44pt targets,
+  Dynamic Type via Font.poppins relativeTo, sheets detents.
+- Theme: accent respects customThemeColor pref, dark bg consistent, no white leaks.
+- App logo: proper AppIcon set (18 entries) recomposed from Android adaptive layers.
+- Workflow: Debug build, build.log always uploaded as artifact.
+Still not compile/playback-verified here (no Xcode); next GitHub run + device test decides.

@@ -767,7 +767,7 @@ enum OTDiscordImageResolver {
     }
 
     // withTimeoutOrNull(ms) { ... } — nil on timeout, cancels the block.
-    private static func otDiscordWithTimeoutOrNull<T>(
+    private static func otDiscordWithTimeoutOrNull<T: Sendable>(
         _ millis: Int64, _ operation: @escaping () async -> T
     ) async -> T? {
         await withTaskGroup(of: T?.self) { group in
@@ -827,11 +827,11 @@ enum OTDiscordImageResolver {
             // async { resolveImageUrl(...) } for whichever side is missing,
             // awaited in parallel (async let).
             async let newThumbnailResolved: String? =
-                (initialThumbnailResolved == nil && thumbnailUrl != nil)
-                    ? resolveImageUrl(thumbnailUrl!) : nil
+                resolveImageUrlIfNeeded(existing: initialThumbnailResolved,
+                                        url: thumbnailUrl)
             async let newArtistResolved: String? =
-                (initialArtistResolved == nil && artistUrl != nil)
-                    ? resolveImageUrl(artistUrl!) : nil
+                resolveImageUrlIfNeeded(existing: initialArtistResolved,
+                                        url: artistUrl)
 
             var thumbnail = initialThumbnailResolved
             var artist = initialArtistResolved
@@ -876,6 +876,14 @@ enum OTDiscordImageResolver {
                                + "artist=\(result.artistResolvedId.map { String($0.prefix(30)) } ?? "null")")
 
         return result
+    }
+
+    // async { resolveImageUrl(...) } for whichever side is missing:
+    // nil when an id is already resolved or there is no URL to resolve.
+    private static func resolveImageUrlIfNeeded(existing: String?,
+                                                url: String?) async -> String? {
+        guard existing == nil, let url else { return nil }
+        return await resolveImageUrl(url)
     }
 
     // private suspend fun resolveImageUrl(url: String): String?
@@ -1349,8 +1357,8 @@ final class OTDiscordRPC: OTKizzyRPC {
 
             func otDiscordImageDescription(_ image: OTRpcImage?) -> String {
                 switch image {
-                case OTRpcImage.discordImage(let value): return "discord:\(value.prefix(30))"
-                case OTRpcImage.externalImage(let value): return "external:\(value.prefix(30))"
+                case .some(.discordImage(let value)): return "discord:\(value.prefix(30))"
+                case .some(.externalImage(let value)): return "external:\(value.prefix(30))"
                 case nil: return "null"
                 }
             }
@@ -2856,10 +2864,10 @@ enum OTUtilResolveImages {
 
         // Determine which saved field to use based on the small image source
         let isSmallFromArtist = smallPrefLower == "artist"
-        let resolvedSmallFromSaved: String? = allowSavedSmall ? {
+        let resolvedSmallFromSaved: String? = allowSavedSmall ? ({
             let candidate = isSmallFromArtist ? asHttp(saved?.artist) : asHttp(saved?.thumbnail)
             return candidate.flatMap { $0 != pauseImageUrl ? $0 : nil }
-        }() : nil
+        })() : nil
 
         var finalLarge: String?
         var finalSmall: String?

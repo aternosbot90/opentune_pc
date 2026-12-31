@@ -6,40 +6,49 @@ import SwiftData
 struct MiniPlayerView: View {
     @ObservedObject var player = PlayerEngine.shared
     @State private var showPlayer = false
+    @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = 46
 
     var body: some View {
         if let song = player.currentSong {
             VStack(spacing: 0) {
                 ProgressView(value: player.duration > 0 ? player.currentTime / player.duration : 0)
                     .progressViewStyle(.linear)
-                HStack(spacing: 12) {
-                    ArtworkView(url: song.thumbnailURL, size: 46)
+                HStack(spacing: 8) {
+                    ArtworkView(url: song.thumbnailURL, size: min(artworkSize, 56))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(song.title).font(.subheadline.weight(.medium)).lineLimit(1)
                         Text(song.artistNames).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    Spacer()
-                    if player.isBuffering { ProgressView() }
+                    .layoutPriority(1)   // truncates; controls never squeezed
+                    Spacer(minLength: 4)
+                    if player.isBuffering {
+                        ProgressView().frame(width: 20)
+                    }
                     Button { player.togglePlayPause() } label: {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.title3)
+                            .font(.title3).otMinTapTarget()
                     }
                     Button { Task { await player.next() } } label: {
-                        Image(systemName: "forward.fill").font(.title3)
+                        Image(systemName: "forward.fill").font(.title3).otMinTapTarget()
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.vertical, 4)
             }
-            .frame(height: OTTheme.miniPlayerHeight)
+            // minHeight: bar grows at large Dynamic Type instead of clipping.
+            .frame(minHeight: OTTheme.miniPlayerHeight)
             .background(.ultraThinMaterial.opacity(0.9))
             .background(OTTheme.surfaceContainerHigh.opacity(0.8))
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16)
                 .stroke(OTTheme.outline.opacity(0.5), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.4), radius: 14, y: 5)
+            .contentShape(Rectangle())
             .onTapGesture { showPlayer = true }
-            .sheet(isPresented: $showPlayer) { PlayerFullView() }
+            .sheet(isPresented: $showPlayer) {
+                // Full player is intentionally full-height (not a peek sheet).
+                PlayerFullView().presentationDetents([.large])
+            }
         }
     }
 }
@@ -112,17 +121,61 @@ struct PlayerView: View {
 
     @ViewBuilder private var playerBody: some View {
         if let song = player.currentSong {
+            GeometryReader { geo in
+                let landscape = geo.size.width > geo.size.height
+                let pad = OTResponsive.playerPadding(width: geo.size.width,
+                                                     landscape: landscape)
+                let side = OTResponsive.artworkSide(
+                    width: geo.size.width, height: geo.size.height,
+                    padding: pad, maxSide: landscape ? 280 : 300,
+                    heightFraction: landscape ? 0.72 : 0.42)
+                // Scrollable so landscape / accessibility text sizes can
+                // never push controls off-screen.
+                ScrollView(showsIndicators: false) {
+                    Group {
+                        if landscape {
+                            HStack(alignment: .center, spacing: 24) {
+                                ArtworkView(url: song.thumbnailURL, size: side,
+                                            cornerRadius: 16)
+                                    .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+                                controlsColumn(song: song, availableWidth: geo.size.width - side - pad * 2 - 24)
+                            }
+                        } else {
+                            VStack(spacing: 18) {
+                                ArtworkView(url: song.thumbnailURL, size: side,
+                                            cornerRadius: 16)
+                                    .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+                                controlsColumn(song: song, availableWidth: geo.size.width - pad * 2)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, pad)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: geo.size.height)
+                }
+            }
+        } else {
+            EmptyPlaceholder(title: "Nothing playing")
             Spacer()
-            ArtworkView(url: song.thumbnailURL, size: 300, cornerRadius: 16)
-                .shadow(radius: 20)
+        }
+    }
+
+    @ViewBuilder private func controlsColumn(song: SongItem,
+                                             availableWidth: CGFloat) -> some View {
+        // 72pt play button + four 44pt targets; spacing absorbs the rest
+        // (34 on Pro Max, ~20 on SE) instead of overflowing.
+        let controlSpacing = min(34, max(8, (availableWidth - 248) / 4))
+        VStack(spacing: 18) {
             VStack(spacing: 4) {
                 Text(song.title).font(.title3.bold()).multilineTextAlignment(.center)
-                    .padding(.horizontal)
+                    .lineLimit(2).minimumScaleFactor(0.8)
                 Text(song.artistNames).foregroundStyle(.secondary)
+                    .lineLimit(1).multilineTextAlignment(.center)
             }
             if let error = player.errorMessage {
                 Text(error).font(.caption).foregroundStyle(.red)
-                    .multilineTextAlignment(.center).padding(.horizontal)
+                    .multilineTextAlignment(.center)
             }
             VStack(spacing: 4) {
                 Slider(
@@ -136,26 +189,27 @@ struct PlayerView: View {
                             scrubbing = nil
                         }
                     })
+                    .frame(minHeight: 44)
                 HStack {
-                    Text(format(scrubbing ?? player.currentTime))
-                    Spacer()
+                    Text(format(scrubbing ?? player.currentTime)).fixedSize()
+                    Spacer(minLength: 8)
                     if let end = player.sleepTimerEnd {
-                        Text(end, style: .timer).font(.caption)
-                        Spacer()
+                        Text(end, style: .timer).font(.caption).lineLimit(1)
+                        Spacer(minLength: 8)
                     }
-                    Text(format(player.duration))
+                    Text(format(player.duration)).fixedSize()
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 24)
 
-            HStack(spacing: 34) {
+            HStack(spacing: controlSpacing) {
                 Button { player.shuffleEnabled.toggle() } label: {
                     Image(systemName: "shuffle")
                         .foregroundStyle(player.shuffleEnabled ? Color.accentColor : .secondary)
+                        .otMinTapTarget()
                 }
                 Button { Task { await player.previous() } } label: {
-                    Image(systemName: "backward.fill").font(.title)
+                    Image(systemName: "backward.fill").font(.title).otMinTapTarget()
                 }
                 Button { player.togglePlayPause() } label: {
                     ZStack {
@@ -169,27 +223,26 @@ struct PlayerView: View {
                     }
                 }
                 Button { Task { await player.next() } } label: {
-                    Image(systemName: "forward.fill").font(.title)
+                    Image(systemName: "forward.fill").font(.title).otMinTapTarget()
                 }
                 Button {
                     player.repeatMode = RepeatMode(rawValue: (player.repeatMode.rawValue + 1) % 3) ?? .off
                 } label: {
                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
                         .foregroundStyle(player.repeatMode == .off ? .secondary : Color.accentColor)
+                        .otMinTapTarget()
                 }
             }
             .foregroundStyle(.primary)
-            Spacer()
-        } else {
-            EmptyPlaceholder(title: "Nothing playing")
-            Spacer()
         }
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var lyricsView: some View {
         VStack {
             if lyrics.contains(where: { HinglishTransliterator.containsDevanagari($0.text) }) {
-                Toggle("Hinglish", isOn: $hinglish).padding(.horizontal)
+                Toggle("Hinglish", isOn: $hinglish)
+                    .frame(minHeight: 44).padding(.horizontal, 20)
             }
             if lyricsLoading {
                 ProgressView().frame(maxHeight: .infinity)
@@ -210,7 +263,7 @@ struct PlayerView: View {
                                     }
                             }
                         }
-                        .padding(24)
+                        .padding(.horizontal, 20).padding(.vertical, 24)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .onChange(of: currentLineId) { _, id in

@@ -34,6 +34,10 @@ final class PlayerEngine: ObservableObject {
     private var player = AVPlayer()
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    private var failObserver: NSObjectProtocol?
+    private var statusObservation: NSKeyValueObservation?
+    private var consecutiveErrors = 0
+    private var loadGeneration = 0
     private var sleepTask: Task<Void, Never>?
     private var playStartDate: Date?
     private var accumulatedPlayMs: Int64 = 0
@@ -168,6 +172,7 @@ final class PlayerEngine: ObservableObject {
     func play() {
         guard currentSong != nil else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
+        player.play()
         player.rate = playbackRate
         isPlaying = true
         playStartDate = .now
@@ -238,8 +243,10 @@ final class PlayerEngine: ObservableObject {
 
     // MARK: Loading
 
-    private func loadCurrent(autoplay: Bool) async {
+    private func loadCurrent(autoplay: Bool, isRetry: Bool = false) async {
         guard let song = currentSong else { return }
+        loadGeneration += 1
+        let generation = loadGeneration
         isBuffering = true
         errorMessage = nil
         currentTime = 0
@@ -247,28 +254,66 @@ final class PlayerEngine: ObservableObject {
         accumulatedPlayMs = 0
         do {
             let url: URL
+            var userAgent: String?
             if let local = song.localFilePath, FileManager.default.fileExists(atPath: local) {
                 url = URL(fileURLWithPath: local)
             } else if let downloaded = DownloadManager.shared.localFileURL(for: song.id) {
                 url = downloaded
             } else if let stream = try? await InnerTube.shared.playerStream(videoId: song.id) {
                 url = stream.url
+                userAgent = stream.userAgent
                 if Prefs.bool(PrefKey.audioNormalization), let db = stream.loudnessDb {
                     player.volume = Float(min(1.0, pow(10.0, -db / 20.0)))
                 } else { player.volume = 1.0 }
             } else if let fallback = await JossRed.streamURL(videoId: song.id) {
-                // :jossredconnect fallback when every Innertube client fails
                 url = fallback
                 player.volume = 1.0
             } else {
                 throw InnerTubeError.noStream
             }
-            let item = AVPlayerItem(url: url)
+            guard generation == loadGeneration else { return }
+            // googlevideo URLs are bound to the requesting client's
+            // User-Agent; AVPlayer's default UA gets 403 and silently
+            // never plays. Pass the stream client's UA on the asset.
+            let asset: AVURLAsset
+            if let userAgent, !userAgent.isEmpty, url.isFileURL == false {
+                asset = AVURLAsset(url: url, options: [
+                    "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent],
+                ])
+            } else {
+                asset = AVURLAsset(url: url)
+            }
+            let item = AVPlayerItem(asset: asset)
+            item.preferredForwardBufferDuration = 10
             if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+            if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
             endObserver = NotificationCenter.default.addObserver(
                 forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in await self?.next(auto: true) }
+            }
+            failObserver = NotificationCenter.default.addObserver(
+                forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+            ) { [weak self] note in
+                let err = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+                Task { @MainActor in
+                    await self?.handleItemFailure(generation: generation, isRetry: isRetry, error: err)
+                }
+            }
+            statusObservation?.invalidate()
+            statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+                if item.status == .failed {
+                    let err = item.error
+                    Task { @MainActor in
+                        await self?.handleItemFailure(generation: generation, isRetry: isRetry, error: err)
+                    }
+                } else if item.status == .readyToPlay {
+                    Task { @MainActor in
+                        guard let self, generation == self.loadGeneration else { return }
+                        self.consecutiveErrors = 0
+                        self.isBuffering = false
+                    }
+                }
             }
             player.replaceCurrentItem(with: item)
             if autoplay { play() }
@@ -276,14 +321,30 @@ final class PlayerEngine: ObservableObject {
             if let modelContext { LibraryStore.upsert(song: song, context: modelContext) }
             ScrobbleManager.shared.nowPlaying(song)
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            isBuffering = false
-            if Prefs.bool(PrefKey.autoSkipNextOnError, true), currentIndex + 1 < queue.count {
-                try? await Task.sleep(for: .seconds(1))
-                await next()
-            }
+            await handleItemFailure(generation: generation, isRetry: isRetry, error: error)
         }
+        if generation == loadGeneration { isBuffering = false }
+    }
+
+    /// Item/stream failure: re-resolve once (expired/403 URL), then surface
+    /// the error and auto-skip — capped like Android MAX_CONSECUTIVE_ERR=5
+    /// so a broken queue does not skip every song instantly.
+    private func handleItemFailure(generation: Int, isRetry: Bool, error: Error?) async {
+        guard generation == loadGeneration, currentSong != nil else { return }
+        if !isRetry, currentSong?.localFilePath == nil {
+            await loadCurrent(autoplay: true, isRetry: true)
+            return
+        }
+        consecutiveErrors += 1
+        isPlaying = false
         isBuffering = false
+        errorMessage = (error as? LocalizedError)?.errorDescription
+            ?? error?.localizedDescription ?? InnerTubeError.noStream.errorDescription
+        if Prefs.bool(PrefKey.autoSkipNextOnError, true),
+           consecutiveErrors < 5, currentIndex + 1 < queue.count {
+            try? await Task.sleep(for: .seconds(1))
+            await next()
+        }
     }
 
     private func accumulatePlayTime(record: Bool = false) {

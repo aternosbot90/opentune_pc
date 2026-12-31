@@ -60,6 +60,12 @@ enum OTAppTogetherJson {
         guard let data = try? encoder().encode(value) else { return "{}" }
         return String(data: data, encoding: .utf8) ?? "{}"
     }
+    // Concrete overload so call sites can use leading-dot message cases
+    // (encode(.serverError(...))); T cannot be inferred from a leading dot.
+    static func encode(_ message: OTAppTogetherMessage) -> String {
+        guard let data = try? encoder().encode(message) else { return "{}" }
+        return String(data: data, encoding: .utf8) ?? "{}"
+    }
     static func decodeMessage(_ text: String) -> OTAppTogetherMessage? {
         try? decoder().decode(OTAppTogetherMessage.self, from: Data(text.utf8))
     }
@@ -2247,7 +2253,7 @@ final class OTAppSpotifyPlaylistViewModel: ObservableObject {
                 let playlist = try await self.repository.playlist(self.playlistId)
                 let tracks = try await self.repository.playlistTracks(self.playlistId)
                 self.uiState = OTAppSpotifyPlaylistUiState(
-                    isLoading: false, playlist: playlist, tracks: tracks)
+                    playlist: playlist, tracks: tracks, isLoading: false)
             } catch {
                 self.uiState.isLoading = false
                 self.uiState.errorMessage = error.localizedDescription
@@ -2992,7 +2998,7 @@ enum OTAppOpenTuneAiService {
                 if !methods.contains("generateContent") { return nil }
                 let lower = id.lowercased()
                 if ["embedding", "imagen", "veo", "tts", "aqa"]
-                    .contains(where: lower.contains) { return nil }
+                    .contains(where: { lower.contains($0) }) { return nil }
                 return OTAppAiModelOption(
                     id: id, name: m["displayName"] as? String ?? id,
                     subtitle: m["description"] as? String ?? "")
@@ -3705,9 +3711,11 @@ final class OTAppGlobalWakeWordController: NSObject, ObservableObject {
         activeEngine = offline ? "offline" : "cloud"
         let session = AVAudioSession.sharedInstance()
         do {
+            // .allowBluetooth (HFP) — the .allowBluetoothHFP spelling only
+            // exists in the iOS 26 SDK; this name compiles on every SDK.
             try session.setCategory(.playAndRecord, mode: .default,
                                     options: [.duckOthers, .defaultToSpeaker,
-                                              .allowBluetoothHFP])
+                                              .allowBluetooth])
             try session.setActive(true)
         } catch {
             statusText = "Mic unavailable"
@@ -4239,7 +4247,7 @@ final class OTAppGlobalWakeWordController: NSObject, ObservableObject {
 
     private func parseSeekSeconds(_ c: String, forward: Bool) -> TimeInterval? {
         let words = forward ? ["forward", "aage"] : ["backward", "back", "peeche"]
-        guard words.contains(where: c.contains) else { return nil }
+        guard words.contains(where: { c.contains($0) }) else { return nil }
         let regex = try? NSRegularExpression(pattern: #"(\d+)"#)
         let ns = c as NSString
         guard let match = regex?.firstMatch(

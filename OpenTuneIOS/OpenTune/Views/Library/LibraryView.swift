@@ -7,13 +7,26 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @State private var filter: LibraryFilter = .songs
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Filter", selection: $filter) {
-                ForEach(LibraryFilter.allCases) { Text($0.rawValue).tag($0) }
+            // Segmented labels truncate at accessibility sizes on SE;
+            // fall back to a menu picker there.
+            if dynamicTypeSize >= .accessibility1 {
+                Picker("Filter", selection: $filter) {
+                    ForEach(LibraryFilter.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+            } else {
+                Picker("Filter", selection: $filter) {
+                    ForEach(LibraryFilter.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+                .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            .pickerStyle(.segmented)
-            .padding()
             switch filter {
             case .songs: LibrarySongsView()
             case .albums: LibraryAlbumsView()
@@ -87,11 +100,15 @@ struct LibraryAlbumsView: View {
                     HStack(spacing: 12) {
                         ArtworkView(url: album.thumbnailUrl.flatMap(URL.init(string:)))
                         VStack(alignment: .leading) {
-                            Text(album.title).lineLimit(1)
+                            Text(album.title).lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             if let year = album.year {
                                 Text(String(year)).font(.subheadline).foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
                     }
                 }
             }
@@ -111,7 +128,10 @@ struct LibraryArtistsView: View {
                 NavigationLink { ArtistView(browseId: artist.id, name: artist.name) } label: {
                     HStack(spacing: 12) {
                         ArtworkView(url: artist.thumbnailUrl.flatMap(URL.init(string:)), cornerRadius: 28)
-                        Text(artist.name).lineLimit(1)
+                        Text(artist.name).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .layoutPriority(1)
                     }
                 }
             }
@@ -130,12 +150,17 @@ struct LibraryPlaylistsView: View {
         List {
             Button { showCreate = true } label: {
                 Label("Create playlist", systemImage: "plus")
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             ForEach(playlists) { playlist in
                 NavigationLink { LocalPlaylistView(playlist: playlist) } label: {
                     HStack(spacing: 12) {
                         ArtworkView(url: playlist.thumbnailUrl.flatMap(URL.init(string:)))
-                        Text(playlist.name).lineLimit(1)
+                        Text(playlist.name).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .layoutPriority(1)
                     }
                 }
             }
@@ -176,11 +201,17 @@ struct LocalPlaylistView: View {
                 HStack {
                     Button {
                         Task { await PlayerEngine.shared.play(songs: songs) }
-                    } label: { Label("Play", systemImage: "play.fill") }
-                    Spacer()
+                    } label: {
+                        Label("Play", systemImage: "play.fill")
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    Spacer(minLength: 8)
                     Button {
                         Task { await PlayerEngine.shared.play(songs: songs, shuffle: true) }
-                    } label: { Label("Shuffle", systemImage: "shuffle") }
+                    } label: {
+                        Label("Shuffle", systemImage: "shuffle")
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
                 }
             }
             if songs.isEmpty {
@@ -298,9 +329,11 @@ struct DownloadQueueView: View {
                 Section("Downloading") {
                     ForEach(Array(downloads.downloading.keys), id: \.self) { id in
                         VStack(alignment: .leading) {
-                            Text(songTitle(id)).lineLimit(1)
+                            Text(songTitle(id)).lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             ProgressView(value: downloads.downloading[id] ?? 0)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -310,7 +343,8 @@ struct DownloadQueueView: View {
                         SongRow(song: song)
                             .onTapGesture { Task { await PlayerEngine.shared.play(songs: [song]) } }
                     } else {
-                        Text(id)
+                        Text(id).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .onDelete { offsets in
@@ -343,6 +377,8 @@ struct LocalSongsView: View {
         List {
             Button { showImporter = true } label: {
                 Label("Import audio files", systemImage: "folder.badge.plus")
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             if localSongs.isEmpty {
                 EmptyPlaceholder(icon: "folder", title: "No local files",

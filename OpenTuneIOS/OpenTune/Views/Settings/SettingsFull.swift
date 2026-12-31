@@ -47,6 +47,9 @@ struct SettingsPickerRow: View {
                 Text(option.1).tag(option.0)
             }
         }
+        // Responsive: menu-style rows truncate long title/value pairs on
+        // iPhone SE at large Dynamic Type; navigationLink wraps/pushes.
+        .pickerStyle(.navigationLink)
     }
 }
 
@@ -58,13 +61,17 @@ struct SettingsSliderRow: View {
     var unit: String = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(title)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Text("\(value, specifier: value == value.rounded() ? "%.0f" : "%.2f")\(unit)")
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
             }
             Slider(value: $value, in: range, step: step)
+                .frame(minHeight: 44) // tap target
         }
     }
 }
@@ -75,9 +82,11 @@ struct SettingsTextRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
             TextField(title, text: $text)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .frame(minHeight: 44) // tap target
         }
     }
 }
@@ -88,7 +97,9 @@ struct SettingsDisabledRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Text(caption).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .disabled(true)
     }
@@ -148,17 +159,21 @@ struct AppearanceSettingsFullView: View {
     var body: some View {
         Form {
             Section("Theme") {
+                Group {
                 Toggle("Enable dynamic theme", isOn: $dynamicTheme)
                 Toggle("Random theme on startup", isOn: $randomTheme)
                 SettingsPickerRow(title: "Dark theme", selection: $darkMode, options: [("AUTO", "Follow system"), ("ON", "On"), ("OFF", "Off")])
                 Toggle("Pure black", isOn: $pureBlack)
                 SettingsTextRow(title: "Custom theme color (hex)", text: $customThemeColor)
                 SettingsPickerRow(title: "UI design style", selection: $uiDesignStyle, options: [("DEFAULT", "Default"), ("LIQUID_GLASS", "Liquid Glass"), ("HAIRLINE", "Hairline"), ("SPECTRAL", "Spectral"), ("IMPECCABLE", "Impeccable"), ("BITCHORD", "Bitchord"), ("STUDIO", "Studio")])
+                }
+                Group {
                 Toggle("Liquid frosted glass", isOn: $liquidGlass)
                 Toggle("Liquid glass navigation bar", isOn: $liquidGlassNav)
                 Toggle("Disable blur effects", isOn: $disableBlur)
                 SettingsSliderRow(title: "Blur radius", value: $blurRadius, range: 0.0...50.0, step: 1.0, unit: "")
                 Toggle("Use system font", isOn: $useSystemFont)
+                }
             }
             Section("Player") {
                 SettingsPickerRow(title: "Player design & aesthetic", selection: $playerDesign, options: [("V1", "Classic Studio"), ("V2", "Modern Flow"), ("V3", "Pure Minimal"), ("V4", "Cinematic Immersion"), ("V5", "Compact Essential"), ("V6", "Expressive Dynamic"), ("V7", "Immersive"), ("V8", "V8"), ("SPOTIFY", "Spotify Aesthetic")])
@@ -184,6 +199,7 @@ struct AppearanceSettingsFullView: View {
                 Toggle("Lyrics line blur", isOn: $lyricsLineBlur)
             }
             Section("Library & navigation") {
+                Group {
                 SettingsPickerRow(title: "Default open tab", selection: $defaultTab, options: [("HOME", "Home"), ("SEARCH", "Search"), ("MOOD_AND_GENRES", "Moods & genres"), ("LIBRARY", "Library")])
                 SettingsPickerRow(title: "Default library chip", selection: $chipSort, options: [("LIBRARY", "Library"), ("SONGS", "Songs"), ("ALBUMS", "Albums"), ("ARTISTS", "Artists"), ("PLAYLISTS", "Playlists")])
                 SettingsPickerRow(title: "Grid cell size", selection: $gridSize, options: [("BIG", "Big"), ("SMALL", "Small")])
@@ -191,15 +207,18 @@ struct AppearanceSettingsFullView: View {
                 Toggle("New library design", isOn: $newLibrary)
                 Toggle("New mini player design", isOn: $newMiniPlayer)
                 Toggle("Swipe song to add to queue", isOn: $swipeToSong)
-                Toggle("Show "Liked" playlist", isOn: $showLiked)
-                Toggle("Show "Downloaded" playlist", isOn: $showDownloaded)
-                Toggle("Show "Top" playlist", isOn: $showTop)
-                Toggle("Show "Cached" playlist", isOn: $showCached)
+                }
+                Group {
+                Toggle("Show \"Liked\" playlist", isOn: $showLiked)
+                Toggle("Show \"Downloaded\" playlist", isOn: $showDownloaded)
+                Toggle("Show \"Top\" playlist", isOn: $showTop)
+                Toggle("Show \"Cached\" playlist", isOn: $showCached)
                 Toggle("Show local playlist", isOn: $showLocal)
                 Toggle("Show tags in library", isOn: $showTags)
                 Toggle("Show home category chips", isOn: $showHomeChips)
                 SettingsSliderRow(title: "Thumbnail corner radius", value: $cornerRadius, range: 0.0...24.0, step: 1.0, unit: "")
                 Toggle("Crop thumbnails to 1:1", isOn: $cropSquare)
+                }
             }
             Section("Misc") {
                 Toggle("Haptic feedback", isOn: $haptics)
@@ -239,6 +258,7 @@ struct PlayerSettingsFullView: View {
     var body: some View {
         Form {
             Section("Playback") {
+                Group {
                 SettingsPickerRow(title: "Audio quality", selection: $quality, options: [("AUTO", "Auto"), ("LOW", "Low"), ("HIGH", "High"), ("HIGHEST", "Max (beta)")])
                 SettingsPickerRow(title: "Playback client", selection: $streamClient, options: [("ANDROID_VR", "Android VR"), ("WEB_REMIX", "Web Remix"), ("IOS", "iOS"), ("TVHTML5", "TV HTML5"), ("ANDROID_MUSIC", "Android Music")])
                 Toggle("Treat network as metered", isOn: $metered)
@@ -247,12 +267,15 @@ struct PlayerSettingsFullView: View {
                 Toggle("Skip silence", isOn: $skipSilence)
                 Toggle("Audio normalization", isOn: $normalization)
                 Toggle("Loudness & clarity booster", isOn: $loudness)
+                }
+                Group {
                 SettingsDisabledRow(title: "Audio offload", caption: "Android hardware audio offload has no iOS equivalent; AVPlayer handles low-power playback itself.")
                 Toggle("Auto-load more (radio)", isOn: $autoLoadMore)
                 Toggle("Auto skip to next song when error occurs", isOn: $autoSkip)
                 SettingsSliderRow(title: "Fast seek jump duration", value: $fastSeek, range: 5.0...60.0, step: 5.0, unit: "s")
                 Toggle("Progressive seek", isOn: $seekExtra)
                 SettingsTextRow(title: "Symbols to split artists", text: $artistSeparators)
+                }
             }
             Section("Mixing & transitions") {
                 SettingsSliderRow(title: "Crossfade duration", value: $crossfade, range: 0.0...12.0, step: 1.0, unit: "s")
@@ -315,18 +338,22 @@ struct ContentSettingsFullView: View {
                 SettingsPickerRow(title: "Quick picks", selection: $quickPicks, options: [("QUICK_PICKS", "Quick picks"), ("LAST_LISTEN", "Based on last song listened")])
             }
             Section("Lyrics") {
+                Group {
                 SettingsPickerRow(title: "Preferred lyrics provider", selection: $preferredProvider, options: [("LRCLIB", "LRCLIB"), ("KUGOU", "KuGou"), ("BETTER_LYRICS", "BetterLyrics"), ("SIMPMUSIC", "SimpMusic")])
                 SettingsTextRow(title: "Lyrics provider order", text: $providerOrder)
                 Toggle("Enable LrcLib lyrics provider", isOn: $enableLrclib)
                 Toggle("Enable KuGou lyrics provider", isOn: $enableKugou)
                 Toggle("Enable BetterLyrics", isOn: $enableBetter)
                 Toggle("Enable SimpMusic lyrics", isOn: $enableSimp)
+                }
+                Group {
                 Toggle("Romanize Japanese lyrics", isOn: $romanizeJa)
                 Toggle("Romanize Korean lyrics", isOn: $romanizeKo)
                 Toggle("Translate lyrics", isOn: $translateLyrics)
                 Toggle("Preload queue lyrics", isOn: $preloadLyrics)
                 SettingsSliderRow(title: "Number of songs to preload", value: $preloadCount, range: 1.0...10.0, step: 1.0, unit: "")
                 SettingsSliderRow(title: "Lyrics sync offset", value: $lyricsOffset, range: -2000.0...2000.0, step: 100.0, unit: "ms")
+                }
             }
             Section("Playback") {
                 Toggle("Use alternative source (JossRed fallback)", isOn: $jossRed)
@@ -467,6 +494,7 @@ struct AlwaysOnDisplaySettingsFullView: View {
     var body: some View {
         Form {
             Section {
+                Group {
                 Text("iOS has no app-controlled always-on display. All Android AOD options are shown disabled; values are stored for parity.").font(.caption).foregroundStyle(.secondary)
                 SettingsPickerRow(title: "AOD style", selection: $aodStyle, options: [("CLASSIC", "Classic"), ("BACKGROUND", "Background"), ("MINIMAL", "Minimal"), ("LARGE", "Large"), ("SPOTLIGHT", "Spotlight")])
                 SettingsPickerRow(title: "Artwork shape", selection: $aodShape, options: [("ROUNDED", "Rounded"), ("CIRCLE", "Circle"), ("SQUIRCLE", "Squircle"), ("DIAMOND", "Diamond"), ("HEXAGON", "Hexagon"), ("STAR", "Star"), ("ARCH", "Arch"), ("PETAL", "Petal")])
@@ -477,6 +505,8 @@ struct AlwaysOnDisplaySettingsFullView: View {
                 Toggle("Show time", isOn: $aodTime)
                 Toggle("Show progress bar", isOn: $aodProgress)
                 Toggle("Show controls", isOn: $aodControls)
+                }
+                Group {
                 SettingsPickerRow(title: "Button style", selection: $aodControlStyle, options: [("ROUNDED", "Rounded"), ("SQUARE", "Square"), ("ACCENT", "Accent"), ("MINIMAL_FLAT", "Flat")])
                 SettingsSliderRow(title: "Automatic activation (s, 0 = never)", value: $aodAuto, range: 0.0...120.0, step: 15.0, unit: "s")
                 Toggle("Immersive mode", isOn: $aodFullscreen)
@@ -486,6 +516,7 @@ struct AlwaysOnDisplaySettingsFullView: View {
                 SettingsSliderRow(title: "Text size", value: $aodTextScale, range: 0.7...1.5, step: 0.1, unit: "x")
                 Toggle("Show clock", isOn: $aodClock)
                 Toggle("24-hour format", isOn: $aod24h)
+                }
             }
         .disabled(true)
         }
@@ -509,6 +540,7 @@ struct AndroidAutoSettingsFullView: View {
     var body: some View {
         Form {
             Section {
+                Group {
                 Text("Android Auto does not exist on iOS; the equivalent is CarPlay, which needs an Apple entitlement. All options shown disabled; values stored.").font(.caption).foregroundStyle(.secondary)
                 Toggle("Enable Android Auto", isOn: $aaEnabled)
                 Toggle("Show liked songs", isOn: $aaLiked)
@@ -516,10 +548,13 @@ struct AndroidAutoSettingsFullView: View {
                 Toggle("Show YouTube playlists", isOn: $aaYtPlaylists)
                 Toggle("Show history", isOn: $aaHistory)
                 Toggle("Simplified mode", isOn: $aaSimplified)
+                }
+                Group {
                 SettingsPickerRow(title: "Song sort order", selection: $aaSongSort, options: [("CREATE_DATE", "Create Date"), ("NAME", "Name"), ("ARTIST", "Artist"), ("PLAY_TIME", "Play Time")])
                 SettingsPickerRow(title: "Album sort order", selection: $aaAlbumSort, options: [("CREATE_DATE", "Create Date"), ("NAME", "Name"), ("ARTIST", "Artist"), ("YEAR", "Year"), ("SONG_COUNT", "Song Count"), ("LENGTH", "Length"), ("PLAY_TIME", "Play Time")])
                 SettingsPickerRow(title: "Artist sort order", selection: $aaArtistSort, options: [("CREATE_DATE", "Create Date"), ("NAME", "Name"), ("SONG_COUNT", "Song Count"), ("PLAY_TIME", "Play Time")])
                 SettingsSliderRow(title: "Item limit", value: $aaItemLimit, range: 50.0...2000.0, step: 50.0, unit: "")
+                }
             }
         .disabled(true)
         }
@@ -852,20 +887,27 @@ struct PalettePickerFullView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Selected theme color", value: customThemeColor.isEmpty ? "Default" : customThemeColor)
+                LabeledContent("Selected theme color") {
+                    Text(customThemeColor.isEmpty ? "Default" : customThemeColor)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Section("Color palette") {
                 ForEach(palettes, id: \.self) { name in
                     Button {
                         customThemeColor = name == "Default" ? "" : name
                     } label: {
-                        HStack {
+                        HStack(spacing: 12) {
                             Text(name).foregroundStyle(.primary)
-                            Spacer()
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
                             if customThemeColor == name || (name == "Default" && customThemeColor.isEmpty) {
                                 Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                             }
                         }
+                        .frame(minHeight: 44) // tap target
+                        .contentShape(Rectangle())
                     }
                 }
             }

@@ -13,22 +13,33 @@ jobs:
       - name: Generate Xcode project
         working-directory: OpenTuneIOS
         run: xcodegen generate
-      - name: Build (unsigned)
+      # Pehla build Debug (-Onone) rakha hai: 136k lines ka code Release (-O)
+      # me compile hone me bahut der lagata hai. Debug IPA test ke liye kaafi
+      # hai; sab theek chale to configuration Release kar dena.
+      - name: Build (unsigned, Debug)
         working-directory: OpenTuneIOS
         run: |
+          set -o pipefail
           xcodebuild -project OpenTune.xcodeproj -scheme OpenTune \
-            -configuration Release -sdk iphoneos \
+            -configuration Debug -sdk iphoneos \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            build
+            build 2>&1 | tee build.log
       - name: Package IPA
         working-directory: OpenTuneIOS
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/OpenTune.app Payload/
+          cp -R build/Build/Products/Debug-iphoneos/OpenTune.app Payload/
           zip -qry OpenTune-unsigned.ipa Payload
           ls -lh OpenTune-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: OpenTune-unsigned-ipa
           path: OpenTuneIOS/OpenTune-unsigned.ipa
+      - name: Upload build log (fail ho to bhi)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: OpenTuneIOS/build.log
+          if-no-files-found: ignore

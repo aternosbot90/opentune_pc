@@ -150,12 +150,12 @@ struct OTCBLyricsConfig: Equatable {
     func resolvedFont(size: Double, weight: Font.Weight) -> Font {
         switch font {
         case .default:
-            return useSystemFont ? .system(size: size, weight: weight)
-                                 : .poppins(size, weight: weight)
-        case .sansSerif: return .system(size: size, weight: weight, design: .default)
-        case .serif: return .system(size: size, weight: weight, design: .serif)
-        case .monospace: return .system(size: size, weight: weight, design: .monospaced)
-        case .cursive: return .system(size: size, weight: weight).italic()
+            return useSystemFont ? .system(size: CGFloat(size), weight: weight)
+                                 : .poppins(CGFloat(size), weight: weight)
+        case .sansSerif: return .system(size: CGFloat(size), weight: weight, design: .default)
+        case .serif: return .system(size: CGFloat(size), weight: weight, design: .serif)
+        case .monospace: return .system(size: CGFloat(size), weight: weight, design: .monospaced)
+        case .cursive: return .system(size: CGFloat(size), weight: weight).italic()
         }
     }
 }
@@ -214,8 +214,8 @@ enum OTCBLyricsUtils {
     }
     private static func parseTtmlTime(_ value: String) -> Double {
         // "mm:ss.mmm" / "hh:mm:ss.mmm" / "12.34s"
-        if value.hasSuffix("s"), let v = Double(value.dropLast()) { return v }
-        let parts = value.split(separator: ":").map { Double($0) ?? 0 }
+        if value.hasSuffix("s"), let v = Double(String(value.dropLast())) { return v }
+        let parts = value.split(separator: ":").map { Double(String($0)) ?? 0 }
         if parts.count == 3 { return parts[0] * 3600 + parts[1] * 60 + parts[2] }
         if parts.count == 2 { return parts[0] * 60 + parts[1] }
         return parts.first ?? 0
@@ -295,10 +295,10 @@ func otcbRtlAwareHorizontalGradient(isRtl: Bool,
 
 struct OTCBFlowLayout: Layout {
     var alignment: HorizontalAlignment = .leading
-    var verticalSpacing: Double = 0
+    var verticalSpacing: CGFloat = 0
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
-        var x: Double = 0, y: Double = 0, rowHeight: Double = 0, widest: Double = 0
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
         for sub in subviews {
             let size = sub.sizeThatFits(.unspecified)
             if x > 0 && x + size.width > maxWidth {
@@ -312,7 +312,7 @@ struct OTCBFlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
                        subviews: Subviews, cache: inout ()) {
         var rows: [[(Subviews.Element, CGSize)]] = [[]]
-        var x: Double = 0
+        var x: CGFloat = 0
         for sub in subviews {
             let size = sub.sizeThatFits(.unspecified)
             if x > 0 && x + size.width > bounds.width { rows.append([]); x = 0 }
@@ -320,7 +320,7 @@ struct OTCBFlowLayout: Layout {
         }
         var y = bounds.minY
         for row in rows {
-            let rowWidth = row.reduce(0.0) { $0 + $1.1.width }
+            let rowWidth = row.reduce(CGFloat(0)) { $0 + $1.1.width }
             let rowHeight = row.map { $0.1.height }.max() ?? 0
             var rowX = bounds.minX
             if alignment == .center { rowX += (bounds.width - rowWidth) / 2 }
@@ -354,7 +354,7 @@ struct OTCBKaraokeWord: View {
     var config: OTCBLyricsConfig = OTCBLyricsConfig()
 
     private var duration: Int64 { endTime - startTime }
-    private let glowPadding: Double = 10 // 10.dp
+    private let glowPadding: CGFloat = 10 // 10.dp
 
     /// Nudge: maxShift 5f, attack 120ms linear up, decay 250ms linear down,
     /// translationX negated for RTL.
@@ -423,23 +423,23 @@ struct OTCBKaraokeWord: View {
                             let totalWidth = geo.size.width
                             let paddingPx = glowPadding
                             let textWidth = totalWidth - paddingPx * 2
-                            let fillWidth = textWidth * progress
+                            let fillWidth = textWidth * CGFloat(progress)
                             let fadeWidth = 20.0
                             if !isRtl {
                                 let solidFraction = (paddingPx + fillWidth) / totalWidth
                                 let endFraction = (paddingPx + fillWidth + fadeWidth) / totalWidth
                                 LinearGradient(stops: [
                                     .init(color: .black, location: 0),
-                                    .init(color: .black, location: max(solidFraction, 0)),
-                                    .init(color: .clear, location: min(endFraction, 1)),
+                                    .init(color: .black, location: Double(max(solidFraction, 0))),
+                                    .init(color: .clear, location: Double(min(endFraction, 1))),
                                 ], startPoint: .leading, endPoint: .trailing)
                             } else {
-                                let solidStartX = otcbClamp(paddingPx + (textWidth - fillWidth), 0, totalWidth)
-                                let fadeStartX = otcbClamp(solidStartX - fadeWidth, 0, totalWidth)
+                                let solidStartX = otcbClamp(Double(paddingPx + (textWidth - fillWidth)), 0, Double(totalWidth))
+                                let fadeStartX = otcbClamp(solidStartX - fadeWidth, 0, Double(totalWidth))
                                 LinearGradient(stops: [
                                     .init(color: .clear, location: 0),
-                                    .init(color: .clear, location: otcbClamp(fadeStartX / totalWidth, 0, 1)),
-                                    .init(color: .black, location: otcbClamp(solidStartX / totalWidth, 0, 1)),
+                                    .init(color: .clear, location: otcbClamp(fadeStartX / Double(totalWidth), 0, 1)),
+                                    .init(color: .black, location: otcbClamp(solidStartX / Double(totalWidth), 0, 1)),
                                     .init(color: .black, location: 1),
                                 ], startPoint: .leading, endPoint: .trailing)
                             }
@@ -449,7 +449,7 @@ struct OTCBKaraokeWord: View {
             }
         }
         .padding(-glowPadding)
-        .offset(x: isRtl ? -shift : shift)
+        .offset(x: CGFloat(isRtl ? -shift : shift))
     }
 }
 
@@ -608,8 +608,8 @@ struct OTCBLyricsLineContent: View {
     private var hasRomanization: Bool { romanizedText != nil }
     private var reduceMotionDuringScroll: Bool { isSelectionModeActive }
     private var lineIsRtl: Bool { otcbIsRtlText(item.text) }
-    private var lineSpacingPoints: Double {
-        max(0, config.textSize * (config.lineSpacing - 1))
+    private var lineSpacingPoints: CGFloat {
+        CGFloat(max(0, config.textSize * (config.lineSpacing - 1)))
     }
     private func font(_ weight: Font.Weight, scale: Double = 1) -> Font {
         config.resolvedFont(size: config.textSize * scale, weight: weight)
@@ -689,7 +689,7 @@ struct OTCBLyricsLineContent: View {
             else {
                 let glow = glowWordsAttributed()
                 styledTextView(glow.text)
-                    .shadow(color: glow.shadowColor, radius: glow.shadowRadius)
+                    .shadow(color: glow.shadowColor, radius: CGFloat(glow.shadowRadius))
             }
         } else if hasWordTimings && style == .slide {
             slideWordsView
@@ -743,7 +743,7 @@ struct OTCBLyricsLineContent: View {
         return OTCBFlowLayout(
             alignment: config.textPosition == .center ? .center
                 : (config.textPosition == .right ? .trailing : .leading),
-            verticalSpacing: verticalLineSpacing
+            verticalSpacing: CGFloat(verticalLineSpacing)
         ) {
             ForEach(Array(wordsToRender.enumerated()), id: \.offset) { _, word in
                 OTCBKaraokeWord(
@@ -1510,8 +1510,8 @@ struct OTCBLyricsView: View {
                 .mask {
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .black, location: min(72 / max(geo.size.height, 1), 0.5)),
-                        .init(color: .black, location: max(1 - 72 / max(geo.size.height, 1), 0.5)),
+                        .init(color: .black, location: Double(min(72 / max(geo.size.height, 1), 0.5))),
+                        .init(color: .black, location: Double(max(1 - 72 / max(geo.size.height, 1), 0.5))),
                         .init(color: .clear, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
                 }
@@ -1560,7 +1560,7 @@ struct OTCBLyricsView: View {
                     if config.textPosition != .left { Spacer(minLength: 0) }
                     RoundedRectangle(cornerRadius: 6)
                         .fill(OTTheme.surfaceContainerHigh)
-                        .frame(width: 280 * widths[i], height: 20)
+                        .frame(width: CGFloat(280 * widths[i]), height: 20)
                         .opacity(shimmerOpacity)
                     if config.textPosition != .right { Spacer(minLength: 0) }
                 }
@@ -1629,9 +1629,9 @@ struct OTCBLyricsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .padding(.horizontal, 24)
         .padding(.vertical, 8)
-        .blur(radius: config.lineBlur ? targetBlur : 0) // BlurredEdgeTreatment.Unbounded
+        .blur(radius: CGFloat(config.lineBlur ? targetBlur : 0)) // BlurredEdgeTreatment.Unbounded
         .opacity(targetAlpha)
-        .scaleEffect(targetScale)
+        .scaleEffect(CGFloat(targetScale))
         .animation(otcbSmoothDecelerateEasing(duration: 0.4), value: targetAlpha)
         .animation(otcbSpring(stiffness: 200, dampingRatio: 1), value: targetScale)
         .animation(otcbFastOutSlowInEasing(duration: 0.3), value: targetBlur)
@@ -2052,19 +2052,19 @@ struct OTCBLiquidGlassSurfaceView: View {
             tint
             // drawWithContent rects, in Kotlin order.
             if let surfaceTintOpaque {
-                surfaceTintOpaque.opacity(surfaceAlpha)
+                surfaceTintOpaque.opacity(Double(surfaceAlpha))
             }
             if let overlayColorOpaque {
-                overlayColorOpaque.opacity(overlayAlpha)
+                overlayColorOpaque.opacity(Double(overlayAlpha))
             }
             // glassEdge highlight.
             RoundedRectangle(cornerRadius: clipCornerRadius)
                 .stroke(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(edge),
-                            Color.white.opacity(edge * 0.25),
-                            Color.white.opacity(edge * 0.6),
+                            Color.white.opacity(Double(edge)),
+                            Color.white.opacity(Double(edge * 0.25)),
+                            Color.white.opacity(Double(edge * 0.6)),
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -2072,8 +2072,8 @@ struct OTCBLiquidGlassSurfaceView: View {
                     lineWidth: 1
                 )
         }
-        .saturation(saturation)
-        .contrast(contrast)
+        .saturation(Double(saturation))
+        .contrast(Double(contrast))
         .clipShape(RoundedRectangle(cornerRadius: clipCornerRadius))
     }
 }
@@ -2259,9 +2259,9 @@ struct OTCBGlassCardLayoutView: View {
                 // Darkening gradient: dim*0.8 / dim / dim*1.2.
                 LinearGradient(
                     colors: [
-                        Color.black.opacity(min(glassStyle.backgroundDimAlpha * 0.8, 1)),
-                        Color.black.opacity(min(glassStyle.backgroundDimAlpha, 1)),
-                        Color.black.opacity(min(glassStyle.backgroundDimAlpha * 1.2, 1)),
+                        Color.black.opacity(Double(min(glassStyle.backgroundDimAlpha * 0.8, 1))),
+                        Color.black.opacity(Double(min(glassStyle.backgroundDimAlpha, 1))),
+                        Color.black.opacity(Double(min(glassStyle.backgroundDimAlpha * 1.2, 1))),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -3975,7 +3975,7 @@ enum OTCBLyricsUtilsV2 {
             for tm in timeRe.matches(in: times, range: NSRange(times.startIndex..., in: times)) {
                 func group(_ i: Int) -> Int64 {
                     guard let r = Range(tm.range(at: i), in: times) else { return 0 }
-                    return Int64(times[r]) ?? 0
+                    return Int64(String(times[r])) ?? 0
                 }
                 var mil = group(3)
                 if let r = Range(tm.range(at: 3), in: times), times[r].count == 2 { mil *= 10 }
@@ -3986,9 +3986,9 @@ enum OTCBLyricsUtilsV2 {
     }
     private static func ttmlTime(_ s: String) -> Double {
         // "00:01:23.456" | "01:23.456" | "83.456s" | "83456ms"
-        if s.hasSuffix("ms"), let v = Double(s.dropLast(2)) { return v / 1000 }
-        if s.hasSuffix("s"), let v = Double(s.dropLast()) { return v }
-        let parts = s.split(separator: ":").map { Double($0) ?? 0 }
+        if s.hasSuffix("ms"), let v = Double(String(s.dropLast(2))) { return v / 1000 }
+        if s.hasSuffix("s"), let v = Double(String(s.dropLast())) { return v }
+        let parts = s.split(separator: ":").map { Double(String($0)) ?? 0 }
         return parts.reduce(0) { $0 * 60 + $1 }
     }
     static func parseTtml(_ lyrics: String) -> [OTCBLyricsEntryV2] {
@@ -4717,8 +4717,8 @@ struct OTCBAnimatedWordV2View: View {
                                 let edgeWidth: CGFloat = 8
                                 let center = (geo.size.width + edgeWidth * 2) * CGFloat(progress) - edgeWidth
                                 LinearGradient(stops: [
-                                    .init(color: .black, location: max((center - edgeWidth) / max(geo.size.width, 1), 0)),
-                                    .init(color: .clear, location: min((center + edgeWidth) / max(geo.size.width, 1), 1)),
+                                    .init(color: .black, location: Double(max((center - edgeWidth) / max(geo.size.width, 1), 0))),
+                                    .init(color: .clear, location: Double(min((center + edgeWidth) / max(geo.size.width, 1), 1))),
                                 ], startPoint: .leading, endPoint: .trailing)
                             }
                         } else { Color.black }
@@ -4746,7 +4746,7 @@ struct OTCBMarkdownTextView: View {
     var isTextSelectable: Bool = false
     var body: some View {
         let size = fontSize > 0 ? fontSize : 16
-        Group {
+        let styled = Group {
             if let attributed = try? AttributedString(
                 markdown: markdown,
                 options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)) {
@@ -4758,7 +4758,13 @@ struct OTCBMarkdownTextView: View {
         .font(.poppins(CGFloat(size), weight: fontWeight))
         .foregroundStyle(color)
         .tint(linkColor)
-        .textSelection(isTextSelectable ? .enabled : .disabled)
+        // .enabled/.disabled are different TextSelectability types, so a
+        // ternary argument does not type-check; branch instead.
+        if isTextSelectable {
+            styled.textSelection(.enabled)
+        } else {
+            styled.textSelection(.disabled)
+        }
     }
 }
 
@@ -5699,9 +5705,9 @@ struct OTCBPlayingIndicator: View {
                     //               size = (w, value*h), CornerRadius(cornerRadius))
                     let rect = CGRect(
                         x: 0,
-                        y: size.height * (1 - value),
+                        y: size.height * CGFloat(1 - value),
                         width: size.width,
-                        height: value * size.height
+                        height: CGFloat(value) * size.height
                     )
                     context.fill(
                         Path(roundedRect: rect, cornerRadius: cornerRadius),
@@ -6335,7 +6341,7 @@ struct OTCBSquigglySlider: View {
                         wave.move(to: CGPoint(x: 0, y: midY))
                         while x <= activeWidth {
                             let y = midY + amplitude
-                                * sin(2 * CGFloat.pi * x / wavelength)
+                                * CGFloat(sin(2 * Double.pi * Double(x / wavelength)))
                             wave.addLine(to: CGPoint(x: x, y: y))
                             x += 2
                         }
@@ -7464,13 +7470,21 @@ struct OTCBReleaseNotesMarkdownText: View {
     var isTextSelectable: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let content = VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(markdown.components(separatedBy: "\n").enumerated()),
                     id: \.offset) { _, line in
                 lineView(line)
             }
         }
-        .textSelection(isTextSelectable ? .enabled : .disabled)
+        // .enabled/.disabled are different TextSelectability types, so a
+        // ternary argument does not type-check; branch instead.
+        Group {
+            if isTextSelectable {
+                content.textSelection(.enabled)
+            } else {
+                content.textSelection(.disabled)
+            }
+        }
         .tint(linkColor)
     }
 
@@ -8211,8 +8225,8 @@ enum OTCBSpotifyLibraryItems {
         sec %= 60
         if day > 0 { return "\(day)d \(hour)h \(minute)m \(sec)s" }
         if hour > 0 { return "\(hour)h \(minute)m \(sec)s" }
-        if minute > 0 { return String(format: "%d:%02d", minute, sec) }
-        return String(format: "%d:%02d", 0, sec)
+        if minute > 0 { return String(format: "%d:%02d", Int(minute), Int(sec)) }
+        return String(format: "%d:%02d", 0, Int(sec))
     }
 
     /// utils/StringUtils.kt joinByBullet(vararg str: String?)

@@ -16,7 +16,9 @@ struct LoginWebView: View {
             VStack(spacing: 0) {
                 Text(status)
                     .font(.subheadline).foregroundStyle(.secondary)
-                    .padding(10)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
                 WebViewRepresentable(webView: webView)
             }
             .navigationTitle("Sign in")
@@ -33,6 +35,10 @@ struct LoginWebView: View {
                 webView.load(URLRequest(url: URL(string: "https://music.youtube.com")!))
             }
         }
+        // Web sign-in needs full height, especially landscape / with
+        // keyboard up; never present as a half sheet.
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 
     private func extractCookies() async {

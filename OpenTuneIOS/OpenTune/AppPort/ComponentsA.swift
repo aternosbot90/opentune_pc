@@ -39,6 +39,7 @@
 import SwiftUI
 import Foundation
 import AVFoundation
+import Combine // ObservableObject/@Published, NotificationCenter.publisher
 
 // Batch 6A Part 1 — line-by-line port of ui/component:
 // AnimatedAiBotIcon, AppleDeviceSelector, ArtistSeparatorsDialog,
@@ -350,7 +351,7 @@ struct OTDeviceSelectionBottomSheet: View {
 
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(device.displayName)
-                                    .font(.poppins(16)) // bodyLarge
+                                    .font(.poppins(16, weight: .regular)) // bodyLarge
                                     .foregroundStyle(isActive ? textBackgroundColor
                                                      : textBackgroundColor.opacity(0.7))
                                     .lineLimit(1)
@@ -386,7 +387,7 @@ struct OTDeviceSelectionBottomSheet: View {
                     onDismiss()
                 } label: {
                     Text("Close") // R.string.close
-                        .font(.poppins(16)) // bodyLarge
+                        .font(.poppins(16, weight: .regular)) // bodyLarge
                         .foregroundStyle(Color.white) // onSecondaryContainer
                         .frame(maxWidth: .infinity)
                         .padding(12)
@@ -538,7 +539,7 @@ struct OTArtistSeparatorsDialog: View {
         ZStack {
             OTComponentDialogCard(onDismiss: onDismiss) {
                 Text("Symbols to split artists") // R.string.artist_separators
-                    .font(.poppins(24)) // headlineSmall
+                    .font(.poppins(24, weight: .regular)) // headlineSmall
                     .foregroundStyle(Color.white)
 
                 Spacer().frame(height: 16)
@@ -587,7 +588,7 @@ struct OTArtistSeparatorsDialog: View {
                 // AlertDialog(title = add_symbol, OutlinedTextField(enter_symbol))
                 OTComponentDialogCard(onDismiss: { showAddSymbolDialog = false }) {
                     Text("Add symbol") // R.string.add_symbol
-                        .font(.poppins(24)) // headlineSmall
+                        .font(.poppins(24, weight: .regular)) // headlineSmall
                         .foregroundStyle(Color.white)
 
                     Spacer().frame(height: 16)
@@ -595,10 +596,10 @@ struct OTArtistSeparatorsDialog: View {
                     // OutlinedTextField, singleLine, input capped at 1 char
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Enter symbol") // R.string.enter_symbol (field label)
-                            .font(.poppins(12))
+                            .font(.poppins(12, weight: .regular))
                             .foregroundStyle(OTTheme.onSurfaceVariant)
                         TextField("", text: $newSymbolInput)
-                            .font(.poppins(16))
+                            .font(.poppins(16, weight: .regular))
                             .foregroundStyle(Color.white)
                             .focused($symbolFieldFocused)
                             .autocorrectionDisabled()
@@ -656,7 +657,7 @@ struct OTSeparatorChip: View {
     var body: some View {
         HStack(spacing: 0) {
             Text("\"\(symbol)\"")
-                .font(.poppins(14)) // bodyMedium
+                .font(.poppins(14, weight: .regular)) // bodyMedium
                 .foregroundStyle(OTTheme.onSurfaceVariant)
 
             Spacer().frame(width: 4)
@@ -736,7 +737,7 @@ struct OTTagAssignChip: View {
                     }
                 }
                 Text(tag.name)
-                    .font(.poppins(14)) // bodyMedium
+                    .font(.poppins(14, weight: .regular)) // bodyMedium
                     .foregroundStyle(tag.color)
             }
             .padding(.leading, 8)
@@ -769,7 +770,7 @@ struct OTAssignTagsDialog: View {
     /// database.transaction { addTagsToPlaylists(playlistIds, tagIds) }
     var onSaveToPlaylists: ([String], [String]) -> Void = { _, _ in }
     /// TagsManagementDialog.kt lives in another batch; parent wires it here.
-    var manageTagsDialog: (() -> AnyView)?
+    var manageTagsDialog: (() -> AnyView)? = nil
 
     @State private var selectedTagIds: Set<String> = []
     @State private var showManageTagsDialog = false
@@ -779,14 +780,14 @@ struct OTAssignTagsDialog: View {
         ZStack {
             OTComponentDialogCard(onDismiss: onDismiss) {
                 Text("Assign tags") // R.string.assign_tags
-                    .font(.poppins(24)) // headlineSmall
+                    .font(.poppins(24, weight: .regular)) // headlineSmall
                     .foregroundStyle(Color.white)
 
                 Spacer().frame(height: 16)
 
                 if allTags.isEmpty {
                     Text("No tags available") // R.string.no_tags_available
-                        .font(.poppins(14)) // bodyMedium
+                        .font(.poppins(14, weight: .regular)) // bodyMedium
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                         .padding(.vertical, 16)
                 } else {
@@ -877,14 +878,14 @@ struct OTAssignTagsToPlaylistsDialog: View {
     var body: some View {
         OTComponentDialogCard(onDismiss: onDismiss) {
             Text("Assign tags to playlists") // R.string.assign_tags_to_playlists
-                .font(.poppins(24)) // headlineSmall
+                .font(.poppins(24, weight: .regular)) // headlineSmall
                 .foregroundStyle(Color.white)
 
             Spacer().frame(height: 16)
 
             if allTags.isEmpty {
                 Text("No tags available")
-                    .font(.poppins(14))
+                    .font(.poppins(14, weight: .regular))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
                     .padding(.vertical, 16)
             } else {
@@ -923,7 +924,7 @@ struct OTAssignTagsToPlaylistsDialog: View {
                                                 cornerRadius: OTTheme.thumbnailCornerRadius)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(playlist.title)
-                                            .font(.poppins(16))
+                                            .font(.poppins(16, weight: .regular))
                                             .foregroundStyle(Color.white)
                                             .lineLimit(1)
                                         let subtitle = [playlist.author?.name, playlist.songCountText]
@@ -931,7 +932,7 @@ struct OTAssignTagsToPlaylistsDialog: View {
                                             .joined(separator: " • ")
                                         if !subtitle.isEmpty {
                                             Text(subtitle)
-                                                .font(.poppins(14))
+                                                .font(.poppins(14, weight: .regular))
                                                 .foregroundStyle(OTTheme.onSurfaceVariant)
                                                 .lineLimit(1)
                                         }
@@ -1041,7 +1042,7 @@ struct OTAutoResizeText: View {
     var letterSpacing: CGFloat = 0
     var textDecoration: OTTextDecoration = .none
     var textAlign: TextAlignment = .leading
-    var lineHeight: CGFloat? // TextUnit.Unspecified when nil
+    var lineHeight: CGFloat? = nil // TextUnit.Unspecified when nil
     var truncationMode: Text.TruncationMode = .clip // TextOverflow.Clip default
     var softWrap: Bool = true
     var maxLines: Int = Int.max
@@ -1058,10 +1059,10 @@ struct OTAutoResizeText: View {
         Text(text)
             .font(.poppins(fontSize, weight: fontWeight))
             .italic(italic)
-            .foregroundStyle(color)
             .tracking(letterSpacing)
             .underline(textDecoration == .underline)
             .strikethrough(textDecoration == .lineThrough)
+            .foregroundStyle(color)
             .multilineTextAlignment(textAlign)
             .lineSpacing(lineHeight.map { max(0, $0 - fontSize) } ?? 0)
             .truncationMode(truncationMode)
@@ -1487,7 +1488,7 @@ struct OTBottomSheetMenuStateKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var otFrostedGlass: OTFrostedGlassTokens {
+    var otComponentFrostedGlass: OTFrostedGlassTokens {
         get { self[OTFrostedGlassKey.self] }
         set { self[OTFrostedGlassKey.self] = newValue }
     }
@@ -1508,7 +1509,7 @@ struct OTBottomSheetMenuHost: View {
     @ObservedObject var state: OTBottomSheetMenuState
     var background: Color = OTTheme.surface
 
-    @Environment(\.otFrostedGlass) private var frostedGlass
+    @Environment(\.otComponentFrostedGlass) private var frostedGlass
 
     private var effectiveBackground: Color {
         if frostedGlass.isEnabled {
@@ -1610,7 +1611,7 @@ struct OTBottomSheetPageView: View {
     @ObservedObject var state: OTBottomSheetPageState
     var background: Color = OTTheme.surfaceContainer // surfaceColorAtElevation(3dp)
 
-    @Environment(\.otFrostedGlass) private var frostedGlass
+    @Environment(\.otComponentFrostedGlass) private var frostedGlass
     @State private var dragOffset: CGFloat = 0
 
     var body: some View {
@@ -1692,7 +1693,7 @@ struct OTFilterChip: View {
     var label: String
     var selected: Bool
     var containerColor: Color = OTTheme.surfaceContainer
-    var leadingIconName: String? // SF Symbol name; nil = no leading icon
+    var leadingIconName: String? = nil // SF Symbol name; nil = no leading icon
     var action: () -> Void
 
     var body: some View {
@@ -1940,7 +1941,7 @@ struct OTCreatePlaylistDialog: View {
             },
             title: {
                 Text("Create playlist") // R.string.create_playlist
-                    .font(.poppins(24))
+                    .font(.poppins(24, weight: .regular))
             },
             placeholder: "Playlist name", // R.string.playlist_name
             isInputValid: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
@@ -1992,7 +1993,7 @@ struct OTCreatePlaylistDialog: View {
                     .font(.poppins(16, weight: .medium))
                     .foregroundStyle(.white)
                 Text(syncDescription)
-                    .font(.poppins(12))
+                    .font(.poppins(12, weight: .regular))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2064,11 +2065,11 @@ struct OTDebugPanelItem: View {
                 .foregroundStyle(isHighlighted ? OTTheme.accent : OTTheme.onSurfaceVariant)
             VStack(alignment: .leading, spacing: 2) {
                 title
-                    .font(.poppins(16))
+                    .font(.poppins(16, weight: .regular))
                     .foregroundStyle(.white)
                 if let description {
                     description
-                        .font(.poppins(14))
+                        .font(.poppins(14, weight: .regular))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                 }
             }
@@ -2135,7 +2136,7 @@ struct OTDialogTextField: View {
 
     var body: some View {
         TextField(placeholder, text: $text, axis: singleLine ? .horizontal : .vertical)
-            .font(.poppins(16))
+            .font(.poppins(16, weight: .regular))
             .foregroundStyle(.white)
             .tint(OTTheme.accent)
             .lineLimit(singleLine ? 1 : maxLines)
@@ -2242,7 +2243,7 @@ struct OTDefaultDialog<Icon: View, Title: View, Buttons: View, Content: View>: V
             }
             if hasTitle {
                 title()
-                    .font(.poppins(24)) // headlineSmall
+                    .font(.poppins(24, weight: .regular)) // headlineSmall
                     .foregroundStyle(OTAlertDialogDefaults.titleContentColor)
                     .frame(maxWidth: .infinity,
                            alignment: hasIcon ? .center : .leading)
@@ -2322,7 +2323,7 @@ struct OTActionPromptDialog<TitleBar: View, ConfirmButton: View, Content: View>:
                         HStack(spacing: 0) { titleBar() }
                     } else if let title {
                         Text(title)
-                            .font(.poppins(24)) // headlineSmall
+                            .font(.poppins(24, weight: .regular)) // headlineSmall
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -2362,7 +2363,7 @@ extension OTActionPromptDialog where TitleBar == EmptyView, ConfirmButton == Emp
          onConfirm: @escaping () -> Void,
          onReset: (() -> Void)? = nil,
          onCancel: (() -> Void)? = nil,
-         @ViewBuilder content: @escaping () -> Content = { EmptyView() }) {
+         @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.onDismiss = onDismiss
         self.onConfirm = onConfirm
@@ -2410,7 +2411,7 @@ struct OTInfoLabel: View {
                 .foregroundStyle(OTTheme.onSurfaceVariant) // colorScheme.secondary approx
                 .padding(4)
             Text(text)
-                .font(.poppins(12)) // bodySmall
+                .font(.poppins(12, weight: .regular)) // bodySmall
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4)
         }
@@ -2672,7 +2673,7 @@ struct OTEditPlaylistDialog: View {
             },
             title: {
                 Text("Edit playlist") // R.string.edit_playlist
-                    .font(.poppins(24))
+                    .font(.poppins(24, weight: .regular))
             },
             buttons: {
                 OTDialogTextButtonM3(text: "Cancel", action: onDismiss)
@@ -2950,7 +2951,7 @@ struct OTDragDropLyricsProviderDialog: View {
 
             Text("Press and hold, then drag to change the priority order")
                 // R.string.reorder_lyrics_providers_description
-                .font(.poppins(14)) // bodyMedium
+                .font(.poppins(14, weight: .regular)) // bodyMedium
                 .foregroundStyle(OTTheme.onSurfaceVariant)
 
             Spacer().frame(height: 20)
@@ -3962,7 +3963,7 @@ struct OTFloatingToolbarOverflowAction: View {
                 }
                 .frame(width: 40, height: 40)
                 Text(text)
-                    .font(.poppins(16))
+                    .font(.poppins(16, weight: .regular))
                     .foregroundStyle(
                         enabled
                             ? (pureBlack ? Color.white : Color.white)
@@ -4158,7 +4159,7 @@ struct OTLanguageSelectorBottomSheet: View {
                 .font(.system(size: 24))
                 .foregroundStyle(OTTheme.onSurfaceVariant)
             TextField(searchPlaceholder, text: $query)
-                .font(.poppins(16))
+                .font(.poppins(16, weight: .regular))
                 .foregroundStyle(.white)
                 .tint(OTTheme.accent)
                 .submitLabel(.search)
@@ -4210,7 +4211,7 @@ struct OTLanguageSelectorBottomSheet: View {
                 if filteredLanguages.isEmpty
                     && !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     Text("Sin resultados")
-                        .font(.poppins(14)) // bodyMedium
+                        .font(.poppins(14, weight: .regular)) // bodyMedium
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 32)
@@ -4376,7 +4377,7 @@ struct OTLibraryListRow<Trailing: View>: View {
                 }
                 if !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.poppins(14))
+                        .font(.poppins(14, weight: .regular))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -4438,7 +4439,7 @@ struct OTLibraryGridCell: View {
                 }
             }
             Text(subtitle)
-                .font(.poppins(14)) // bodyMedium, secondary
+                .font(.poppins(14, weight: .regular)) // bodyMedium, secondary
                 .foregroundStyle(OTTheme.onSurfaceVariant)
                 .lineLimit(2)
                 .truncationMode(.tail)
@@ -4654,7 +4655,7 @@ struct OTLibraryPlaylistListItem: View {
                     .lineLimit(2)
                     .truncationMode(.tail)
                 Text(subtitleText)
-                    .font(.poppins(14)) // bodyMedium
+                    .font(.poppins(14, weight: .regular)) // bodyMedium
                     .foregroundStyle(OTTheme.onSurfaceVariant)
                     .lineLimit(2)
                     .truncationMode(.tail)
@@ -5016,7 +5017,7 @@ struct OTItemsListItemText<Badges: View, Thumbnail: View, Trailing: View>: View 
             badges()
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.poppins(12)) // bodySmall
+                    .font(.poppins(12, weight: .regular)) // bodySmall
                     .foregroundStyle(OTItemsTokens.secondary)
                     .lineLimit(1).truncationMode(.tail)
             }
@@ -5074,7 +5075,7 @@ struct OTItemsGridItemText<Badges: View, Thumbnail: View>: View {
             },
             subtitle: {
                 Text(subtitle)
-                    .font(.poppins(14)) // bodyMedium
+                    .font(.poppins(14, weight: .regular)) // bodyMedium
                     .foregroundStyle(OTItemsTokens.secondary)
                     .lineLimit(1).truncationMode(.tail)
             },
@@ -5146,7 +5147,7 @@ struct OTItemsLibraryPlaylistFeatureCard<Trailing: View>: View {
                     .lineLimit(2).truncationMode(.tail)
                 Text(OTItemsPlaylistText.countText(playlist: playlist,
                                                    autoPlaylist: autoPlaylist))
-                    .font(.poppins(14)) // bodyMedium
+                    .font(.poppins(14, weight: .regular)) // bodyMedium
                     .foregroundStyle(OTTheme.onSurfaceVariant)
                     .lineLimit(2).truncationMode(.tail)
             }
@@ -5207,7 +5208,7 @@ struct OTItemsLibraryAlbumSpotlightCard: View {
                     .lineLimit(1).truncationMode(.tail)
                     .multilineTextAlignment(.center)
                 Text(OTItemsTokens.songCountText(album.album.songCount))
-                    .font(.poppins(12)) // bodySmall
+                    .font(.poppins(12, weight: .regular)) // bodySmall
                     .foregroundStyle(OTTheme.onSurfaceVariant)
                     .lineLimit(1).truncationMode(.tail)
                     .multilineTextAlignment(.center)
@@ -5244,7 +5245,7 @@ struct OTItemsLibraryArtistSpotlightCard<Trailing: View>: View {
                     .font(.poppins(16, weight: .medium)) // titleMedium
                     .lineLimit(2).truncationMode(.tail)
                 Text(OTItemsTokens.songCountText(artist.songCount))
-                    .font(.poppins(14)) // bodyMedium
+                    .font(.poppins(14, weight: .regular)) // bodyMedium
                     .foregroundStyle(OTTheme.onSurfaceVariant)
                     .lineLimit(1).truncationMode(.tail)
             }
@@ -5513,7 +5514,7 @@ struct OTItemsSongGridItem: View {
                     song.artists.map(\.name).joined(separator: ", "),
                     OTItemsTokens.makeTimeString(seconds: song.song.duration),
                 ]))
-                .font(.poppins(14))
+                .font(.poppins(14, weight: .regular))
                 .foregroundStyle(OTItemsTokens.secondary)
                 .lineLimit(2).truncationMode(.tail)
             },
@@ -5651,7 +5652,7 @@ struct OTItemsAlbumListItem: View {
             subtitle: OTItemsTokens.joinByBullet([
                 album.artists.map(\.name).joined(separator: ", "),
                 OTItemsTokens.songCountText(album.album.songCount),
-                album.album.year.map(String.init),
+                album.album.year.map { String($0) },
             ]),
             badges: { if let badges { badges() } else { defaultBadges } },
             thumbnailContent: {
@@ -5707,7 +5708,7 @@ struct OTItemsAlbumGridItem: View {
             },
             subtitle: {
                 Text(album.artists.map(\.name).joined(separator: ", "))
-                    .font(.poppins(14))
+                    .font(.poppins(14, weight: .regular))
                     .foregroundStyle(OTItemsTokens.secondary)
                     .lineLimit(2).truncationMode(.tail)
             },
@@ -5789,7 +5790,7 @@ struct OTItemsListItemScaffold: View {
                     badges()
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.poppins(12)) // bodySmall
+                            .font(.poppins(12, weight: .regular)) // bodySmall
                             .foregroundStyle(OTTheme.onSurfaceVariant) // secondary
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -6110,7 +6111,7 @@ struct OTOverlayPlaylistListItem: View {
                         .truncationMode(.tail)
                     Spacer().frame(height: 4)
                     Text(OTItemsPlaylistCountText(playlist: playlist, autoPlaylist: autoPlaylist))
-                        .font(.poppins(14)) // bodyMedium
+                        .font(.poppins(14, weight: .regular)) // bodyMedium
                         .foregroundStyle(OTTheme.onSurfaceVariant) // secondary
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -6150,7 +6151,7 @@ struct OTPlaylistGridItem: View {
             },
             subtitle: {
                 AnyView(Text(OTItemsPlaylistCountText(playlist: playlist, autoPlaylist: autoPlaylist))
-                    .font(.poppins(14)) // bodyMedium
+                    .font(.poppins(14, weight: .regular)) // bodyMedium
                     .foregroundStyle(OTTheme.onSurfaceVariant) // secondary
                     .lineLimit(2)
                     .truncationMode(.tail))
@@ -6479,7 +6480,7 @@ struct OTYouTubeGridItem: View {
                 AnyView(Group {
                     if let subtitle {
                         Text(subtitle)
-                            .font(.poppins(14)) // bodyMedium
+                            .font(.poppins(14, weight: .regular)) // bodyMedium
                             .foregroundStyle(OTTheme.onSurfaceVariant) // secondary
                             .lineLimit(2)
                             .truncationMode(.tail)
@@ -6632,7 +6633,7 @@ private func OTItemsGridTitleText(_ title: String) -> some View {
 
 private func OTItemsGridSubtitleText(_ subtitle: String) -> some View {
     Text(subtitle)
-        .font(.poppins(14))
+        .font(.poppins(14, weight: .regular))
         .foregroundStyle(OTTheme.onSurfaceVariant)
         .lineLimit(2)
         .truncationMode(.tail)

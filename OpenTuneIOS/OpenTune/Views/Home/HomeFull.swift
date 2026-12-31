@@ -57,6 +57,39 @@ import SwiftData
 
 // MARK: - Shared bits (NavigationTitle.kt / ChipsRow.kt / Items.kt)
 
+// Responsive helpers (SE 375pt -> Pro Max 430pt, portrait + landscape):
+// visual size stays Android-sized, hit area grows to the 44pt minimum.
+extension View {
+    func otMinTapTarget() -> some View {
+        frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    }
+}
+
+/// Artwork that fills whatever frame it is given (AsyncImage scaledToFill,
+/// same placeholder as ArtworkView) instead of a fixed square size.
+struct OTArtworkFill: View {
+    var url: URL?
+    var cornerRadius: CGFloat = OTTheme.gridThumbnailCornerRadius
+    var body: some View {
+        Color.clear
+            .overlay {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        ZStack {
+                            OTTheme.surfaceContainerHigh
+                            Image(systemName: "music.note")
+                                .foregroundStyle(OTTheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+    }
+}
+
 struct OTNavigationTitle: View {
     var title: String
     var label: String? = nil
@@ -77,17 +110,23 @@ struct OTNavigationTitle: View {
                     Text(label.uppercased())
                         .font(.poppins(11, weight: .semibold))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Text(title)
                     .font(.poppins(20, weight: .bold))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
+                    .lineLimit(2).minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let subtitle {
                     Text(subtitle).font(.poppins(12))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            Spacer(minLength: 4)
             Image(systemName: "chevron.right")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(OTTheme.onSurfaceVariant)
@@ -95,6 +134,7 @@ struct OTNavigationTitle: View {
         .padding(.horizontal, 16)
         .padding(.top, 20)
         .padding(.bottom, 10)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 }
@@ -109,9 +149,11 @@ struct OTSectionTitle: View {
                 Text(label.uppercased())
                     .font(.poppins(11, weight: .semibold))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
             Text(title).font(.poppins(20, weight: .bold))
-                .foregroundStyle(.white).lineLimit(1)
+                .foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
@@ -152,12 +194,13 @@ struct HomeCategoryChipsRow: View {
                             .padding(.vertical, 8)
                             .background(isSelected ? OTTheme.accent : OTTheme.surfaceContainerHigh)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .otMinTapTarget()
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.vertical, 2)
         }
     }
 }
@@ -165,15 +208,24 @@ struct HomeCategoryChipsRow: View {
 /// Items.kt YouTubeGridItem / SongGridItem: 128 thumb, radius 8 (artist = circle).
 struct OTGridItemFull: View {
     var item: YTItem
-    var width: CGFloat = OTTheme.gridThumbnailHeight
+    /// nil = fill the grid cell / container width (adaptive grids);
+    /// a value = fixed carousel card width.
+    var width: CGFloat? = OTTheme.gridThumbnailHeight
     @ObservedObject private var player = PlayerEngine.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .bottomTrailing) {
-                ArtworkView(url: item.thumbnailURL, size: width,
-                            cornerRadius: isArtist ? width / 2
-                                : OTTheme.gridThumbnailCornerRadius)
+                if let width {
+                    ArtworkView(url: item.thumbnailURL, size: width,
+                                cornerRadius: isArtist ? width / 2
+                                    : OTTheme.gridThumbnailCornerRadius)
+                } else {
+                    OTArtworkFill(url: item.thumbnailURL,
+                                  cornerRadius: isArtist ? 999
+                                      : OTTheme.gridThumbnailCornerRadius)
+                        .aspectRatio(1, contentMode: .fit)
+                }
                 if isActive && player.isPlaying {
                     Image(systemName: "speaker.wave.2.fill")
                         .font(.system(size: 11))
@@ -187,13 +239,17 @@ struct OTGridItemFull: View {
             Text(item.title)
                 .font(.poppins(14, weight: .medium))
                 .foregroundStyle(isActive ? OTTheme.accent : .white)
-                .lineLimit(2)
+                .lineLimit(2).minimumScaleFactor(0.9)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(subtitle)
                 .font(.poppins(12))
                 .foregroundStyle(OTTheme.onSurfaceVariant)
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: width, alignment: .leading)
+        .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
     }
 
     private var isArtist: Bool { if case .artist = item { return true }; return false }
@@ -217,6 +273,7 @@ struct OTGridItemFull: View {
 struct OTListItemFull: View {
     var song: SongItem
     var rank: Int? = nil
+    @ScaledMetric private var rowHeight: CGFloat = 64 // OTTheme.listItemHeight
     @ObservedObject private var player = PlayerEngine.shared
     @Environment(\.modelContext) private var context
 
@@ -226,7 +283,8 @@ struct OTListItemFull: View {
                 Text("\(rank)")
                     .font(.poppins(16, weight: .bold))
                     .foregroundStyle(rank <= 3 ? OTTheme.accent : OTTheme.onSurfaceVariant)
-                    .frame(width: 28)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(minWidth: 28)
             }
             ArtworkView(url: song.thumbnailURL, size: OTTheme.listThumbnailSize,
                         cornerRadius: OTTheme.thumbnailCornerRadius)
@@ -241,14 +299,16 @@ struct OTListItemFull: View {
                     Text(song.title)
                         .font(.poppins(15, weight: .medium))
                         .foregroundStyle(isActive ? OTTheme.accent : .white)
-                        .lineLimit(1)
+                        .lineLimit(1).minimumScaleFactor(0.9)
                 }
                 Text(song.artistNames)
                     .font(.poppins(13))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
-                    .lineLimit(1)
+                    .lineLimit(1).minimumScaleFactor(0.85)
             }
-            Spacer(minLength: 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
             if isActive && player.isPlaying {
                 Image(systemName: "speaker.wave.2.fill")
                     .font(.system(size: 13)).foregroundStyle(OTTheme.accent)
@@ -275,10 +335,10 @@ struct OTListItemFull: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundStyle(OTTheme.onSurfaceVariant)
-                    .padding(6)
+                    .otMinTapTarget()
             }
         }
-        .frame(height: OTTheme.listItemHeight)
+        .frame(minHeight: rowHeight)
         .padding(.horizontal, 12)
         .contentShape(Rectangle())
     }
@@ -337,19 +397,23 @@ struct OTShimmerBlock: View {
 struct HomeLoadingFullShimmer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            OTShimmerBlock(width: 250, height: 36)
+            OTShimmerBlock(height: 36)
+                .frame(maxWidth: 250, alignment: .leading)
                 .padding(.horizontal, 12)
-            HStack(spacing: 12) {
-                ForEach(0..<4, id: \.self) { _ in
-                    VStack(alignment: .leading, spacing: 8) {
-                        OTShimmerBlock(width: OTTheme.gridThumbnailHeight,
-                                       height: OTTheme.gridThumbnailHeight)
-                        OTShimmerBlock(width: 100, height: 14)
-                        OTShimmerBlock(width: 64, height: 12)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 8) {
+                            OTShimmerBlock(width: OTTheme.gridThumbnailHeight,
+                                           height: OTTheme.gridThumbnailHeight)
+                            OTShimmerBlock(width: 100, height: 14)
+                            OTShimmerBlock(width: 64, height: 12)
+                        }
                     }
                 }
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
+            .scrollDisabled(true)
         }
         .padding(.vertical, 12)
     }
@@ -404,12 +468,21 @@ struct HomeMeshGradientBackground: View {
 struct QuickPicksFullSection: View {
     var songs: [SongItem]
     @ObservedObject private var player = PlayerEngine.shared
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// 290 portrait (Android), shorter in landscape so the hero does not
+    /// swallow the whole compact-height viewport.
+    private var cardHeight: CGFloat { verticalSizeClass == .compact ? 216 : 290 }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 8) {
                 ForEach(distinct) { song in
                     heroCard(song)
+                        // ~66% of screen: 248 SE / 284 Pro Max, capped landscape.
+                        .containerRelativeFrame(.horizontal) { length, _ in
+                            min(300, max(220, length * 0.66))
+                        }
                         .scrollTransition { content, phase in
                             content
                                 .scaleEffect(phase.isIdentity ? 1 : 0.94)
@@ -421,7 +494,7 @@ struct QuickPicksFullSection: View {
             .padding(.horizontal, 16)
         }
         .scrollTargetBehavior(.viewAligned)
-        .frame(height: 290)
+        .frame(height: cardHeight)
     }
 
     private var distinct: [SongItem] {
@@ -432,9 +505,7 @@ struct QuickPicksFullSection: View {
     private func heroCard(_ song: SongItem) -> some View {
         let isActive = player.currentSong?.id == song.id
         return ZStack(alignment: .bottomLeading) {
-            ArtworkView(url: song.thumbnailURL, size: 290, cornerRadius: 0)
-                .frame(width: 250, height: 290)
-                .clipped()
+            OTArtworkFill(url: song.thumbnailURL, cornerRadius: 0)
             LinearGradient(colors: [.clear, .clear, .black.opacity(0.7)],
                            startPoint: .top, endPoint: .bottom)
             if isActive && player.isPlaying {
@@ -455,14 +526,17 @@ struct QuickPicksFullSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .font(.poppins(16, weight: .semibold))
-                    .foregroundStyle(.white).lineLimit(1)
+                    .foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(song.artistNames)
                     .font(.poppins(14))
                     .foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
         }
-        .frame(width: 250, height: 290)
+        .frame(height: cardHeight)
         .clipShape(RoundedRectangle(cornerRadius: 28))
         .overlay(RoundedRectangle(cornerRadius: 28)
             .stroke(OTTheme.outline.opacity(0.5), lineWidth: 1))
@@ -479,12 +553,17 @@ struct SpeedDialFullSection: View {
     @ObservedObject private var player = PlayerEngine.shared
     @State private var page = 0
 
-    private let tileSize: CGFloat = 130
     private let spacing: CGFloat = 10
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// 130 portrait (SE + Pro Max, Android size), 150 landscape-regular.
+    private var tileSize: CGFloat { horizontalSizeClass == .regular ? 150 : 130 }
 
     var body: some View {
         let distinct = Array(distinctSongs.prefix(24))
-        let rowCount = max(1, min(3, distinct.count + 1))
+        let maxRows = verticalSizeClass == .compact ? 2 : 3
+        let rowCount = max(1, min(maxRows, distinct.count + 1))
         let gridHeight = tileSize * CGFloat(rowCount) + spacing * CGFloat(rowCount - 1)
         let pages = max(1, Int(ceil(Double(distinct.count) / 8.0)))
 
@@ -496,7 +575,7 @@ struct SpeedDialFullSection: View {
                     spacing: spacing
                 ) {
                     ForEach(Array(distinct.enumerated()), id: \.element.id) { index, song in
-                        tile(song, index: index, all: distinct)
+                        tile(song, index: index, all: distinct, tileSize: tileSize)
                     }
                     // speed_dial_random casino tile
                     Button {
@@ -542,7 +621,8 @@ struct SpeedDialFullSection: View {
         Task { await player.play(songs: all, startIndex: start) }
     }
 
-    private func tile(_ song: SongItem, index: Int, all: [SongItem]) -> some View {
+    private func tile(_ song: SongItem, index: Int, all: [SongItem],
+                      tileSize: CGFloat) -> some View {
         let isActive = player.currentSong?.id == song.id
         return ZStack(alignment: .bottomLeading) {
             ArtworkView(url: song.thumbnailURL, size: tileSize, cornerRadius: 16)
@@ -550,7 +630,9 @@ struct SpeedDialFullSection: View {
                            startPoint: .top, endPoint: .bottom)
             Text(song.title)
                 .font(.poppins(15, weight: .medium))
-                .foregroundStyle(.white).lineLimit(1)
+                .foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 10)
             if isActive && player.isPlaying {
                 VStack {
@@ -580,17 +662,22 @@ struct SpeedDialFullSection: View {
 /// KeepListeningSection: horizontal grid, 128 thumbs, 2 rows when > 6 items.
 struct KeepListeningFullSection: View {
     var items: [YTItem]
+    @ScaledMetric private var textHeight: CGFloat = 58
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
+        // 128 portrait (Android), 148 landscape-regular.
+        let itemWidth: CGFloat = horizontalSizeClass == .regular ? 148 : 128
         let rows = items.count > 6 ? 2 : 1
-        let cellHeight = OTTheme.gridThumbnailHeight + 52
+        let cellHeight = itemWidth + textHeight
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHGrid(
-                rows: Array(repeating: GridItem(.fixed(cellHeight), spacing: 12), count: rows),
+                rows: Array(repeating: GridItem(.fixed(cellHeight), spacing: 12),
+                            count: rows),
                 spacing: 12
             ) {
                 ForEach(items) { item in
-                    OTGridItemFull(item: item).otItemTap(item)
+                    OTGridItemFull(item: item, width: itemWidth).otItemTap(item)
                 }
             }
             .padding(.horizontal, 16)
@@ -602,15 +689,16 @@ struct KeepListeningFullSection: View {
 /// ForgottenFavoritesSection: 4-row horizontal list grid, snap scrolling.
 struct ForgottenFavoritesFullSection: View {
     var songs: [SongItem]
+    @ScaledMetric private var rowHeight: CGFloat = 64 // OTTheme.listItemHeight
 
     var body: some View {
         GeometryReader { geo in
             let factor: CGFloat = geo.size.width * 0.475 >= 320 ? 0.475 : 0.9
-            let itemWidth = geo.size.width * factor
+            let itemWidth = min(420, geo.size.width * factor)
             let rows = max(1, min(4, songs.count))
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHGrid(
-                    rows: Array(repeating: GridItem(.fixed(OTTheme.listItemHeight), spacing: 0),
+                    rows: Array(repeating: GridItem(.fixed(rowHeight), spacing: 0),
                                 count: rows),
                     spacing: 0
                 ) {
@@ -624,7 +712,7 @@ struct ForgottenFavoritesFullSection: View {
             }
             .scrollTargetBehavior(.viewAligned)
         }
-        .frame(height: OTTheme.listItemHeight * CGFloat(max(1, min(4, songs.count))))
+        .frame(height: rowHeight * CGFloat(max(1, min(4, songs.count))))
     }
 
     private var distinct: [SongItem] {
@@ -654,6 +742,13 @@ struct HomeHeroPlaylist: Identifiable {
 /// HomeHeroPlaylistsCarousel: 216 cards, radius 24, 2x2 / 2 / 1 collage.
 struct HomeHeroPlaylistsFullCarousel: View {
     var playlists: [HomeHeroPlaylist]
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// 216 portrait (Android); smaller in landscape-compact height.
+    private var cardSize: CGFloat {
+        if verticalSizeClass == .compact { return 180 }
+        return horizontalSizeClass == .regular ? 240 : 216
+    }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -690,7 +785,7 @@ struct HomeHeroPlaylistsFullCarousel: View {
     private func card(_ item: HomeHeroPlaylist) -> some View {
         ZStack(alignment: .bottomLeading) {
             collage(item.thumbnails)
-                .frame(width: 216, height: 216)
+                .frame(width: cardSize, height: cardSize)
                 .background(OTTheme.surfaceContainerHigh)
             LinearGradient(
                 stops: [.init(color: .clear, location: 0.45),
@@ -698,10 +793,12 @@ struct HomeHeroPlaylistsFullCarousel: View {
                 startPoint: .top, endPoint: .bottom)
             Text(item.title)
                 .font(.poppins(16, weight: .bold))
-                .foregroundStyle(.white).lineLimit(1)
+                .foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14).padding(.vertical, 12)
         }
-        .frame(width: 216, height: 216)
+        .frame(width: cardSize, height: cardSize)
         .clipShape(RoundedRectangle(cornerRadius: 24))
     }
 
@@ -710,28 +807,28 @@ struct HomeHeroPlaylistsFullCarousel: View {
         if thumbs.count >= 4 {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    ArtworkView(url: thumbs[0], size: 108, cornerRadius: 0)
-                    ArtworkView(url: thumbs[1], size: 108, cornerRadius: 0)
+                    ArtworkView(url: thumbs[0], size: cardSize / 2, cornerRadius: 0)
+                    ArtworkView(url: thumbs[1], size: cardSize / 2, cornerRadius: 0)
                 }
                 HStack(spacing: 0) {
-                    ArtworkView(url: thumbs[2], size: 108, cornerRadius: 0)
-                    ArtworkView(url: thumbs[3], size: 108, cornerRadius: 0)
+                    ArtworkView(url: thumbs[2], size: cardSize / 2, cornerRadius: 0)
+                    ArtworkView(url: thumbs[3], size: cardSize / 2, cornerRadius: 0)
                 }
             }
         } else if thumbs.count >= 2 {
             HStack(spacing: 0) {
-                ArtworkView(url: thumbs[0], size: 216, cornerRadius: 0)
-                    .frame(width: 108).clipped()
-                ArtworkView(url: thumbs[1], size: 216, cornerRadius: 0)
-                    .frame(width: 108).clipped()
+                ArtworkView(url: thumbs[0], size: cardSize, cornerRadius: 0)
+                    .frame(width: cardSize / 2).clipped()
+                ArtworkView(url: thumbs[1], size: cardSize, cornerRadius: 0)
+                    .frame(width: cardSize / 2).clipped()
             }
         } else if thumbs.count == 1 {
-            ArtworkView(url: thumbs[0], size: 216, cornerRadius: 0)
+            ArtworkView(url: thumbs[0], size: cardSize, cornerRadius: 0)
         } else {
             Image(systemName: "music.note")
                 .font(.system(size: 56))
                 .foregroundStyle(OTTheme.onSurfaceVariant)
-                .frame(width: 216, height: 216)
+                .frame(width: cardSize, height: cardSize)
         }
     }
 }
@@ -744,7 +841,11 @@ struct HomeSectionRowFull: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(items) { item in
-                    OTGridItemFull(item: item).otItemTap(item)
+                    OTGridItemFull(item: item, width: nil).otItemTap(item)
+                        // 128 SE / 146 Pro Max, capped in landscape.
+                        .containerRelativeFrame(.horizontal) { length, _ in
+                            min(148, max(112, length * 0.34))
+                        }
                 }
             }
             .padding(.horizontal, 16)
@@ -755,14 +856,18 @@ struct HomeSectionRowFull: View {
 /// Ranked 4-row list grid (ChartsScreen / ExploreScreen chart shelves).
 struct ChartShelfFull: View {
     var songs: [SongItem]
+    @ScaledMetric private var rowHeight: CGFloat = 64 // OTTheme.listItemHeight
+
+    private var rows: Int { max(1, min(4, distinct.count)) }
+
     var body: some View {
         GeometryReader { geo in
             let factor: CGFloat = geo.size.width * 0.475 >= 320 ? 0.475 : 0.9
-            let itemWidth = geo.size.width * factor
+            let itemWidth = min(420, geo.size.width * factor)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHGrid(
-                    rows: Array(repeating: GridItem(.fixed(OTTheme.listItemHeight), spacing: 0),
-                                count: 4),
+                    rows: Array(repeating: GridItem(.fixed(rowHeight), spacing: 0),
+                                count: rows),
                     spacing: 0
                 ) {
                     ForEach(Array(distinct.enumerated()), id: \.element.id) { index, song in
@@ -775,7 +880,7 @@ struct ChartShelfFull: View {
             }
             .scrollTargetBehavior(.viewAligned)
         }
-        .frame(height: OTTheme.listItemHeight * 4)
+        .frame(height: rowHeight * CGFloat(rows))
     }
 
     private var distinct: [SongItem] {
@@ -900,7 +1005,7 @@ struct HomeFullView: View {
                         offlineCard
                     }
 
-                    Color.clear.frame(height: 24)
+                    Color.clear.frame(height: 8)
                 }
             }
             .refreshable { await refresh() }
@@ -949,9 +1054,11 @@ struct HomeFullView: View {
                 .font(.poppins(16, weight: .semibold)).foregroundStyle(.white)
             Text("Home feed needs internet, but your downloaded songs, local playlists, and offline voice commands still work.")
                 .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Retry") { Task { await refresh() } }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .tint(OTTheme.accent)
             }
         }
@@ -1293,7 +1400,7 @@ struct ExploreFullView: View {
                         EmptyPlaceholder(icon: "wifi.slash", title: "Couldn't load",
                                          message: error)
                         Button("Retry") { Task { await load() } }
-                            .buttonStyle(.borderedProminent).tint(OTTheme.accent)
+                            .buttonStyle(.borderedProminent).controlSize(.large).tint(OTTheme.accent)
                             .frame(maxWidth: .infinity)
                     } else {
                         ForEach(chartSections.filter { $0.title != "Top music videos" }) { section in
@@ -1325,7 +1432,7 @@ struct ExploreFullView: View {
                             moodGrid
                         }
                     }
-                    Color.clear.frame(height: 24)
+                    Color.clear.frame(height: 8)
                 }
             }
             .refreshable { await load() }
@@ -1334,11 +1441,18 @@ struct ExploreFullView: View {
         .task { if chartSections.isEmpty { await load() } }
     }
 
-    /// Explore mood grid: 4 rows, 180-wide buttons, 6 padding.
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @ScaledMetric private var moodHeight: CGFloat = 108
+
+    /// Explore mood grid: 4 rows portrait (2 landscape-compact), 180-wide
+    /// buttons (200 landscape-regular), 6 padding.
     private var moodGrid: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let rows = verticalSizeClass == .compact ? 2 : 4
+        return ScrollView(.horizontal, showsIndicators: false) {
             LazyHGrid(
-                rows: Array(repeating: GridItem(.fixed(108), spacing: 12), count: 4),
+                rows: Array(repeating: GridItem(.fixed(moodHeight), spacing: 12),
+                            count: rows),
                 spacing: 12
             ) {
                 ForEach(moodItems) { item in
@@ -1347,14 +1461,14 @@ struct ExploreFullView: View {
                                        title: item.title)
                     } label: {
                         MoodAndGenresFullButton(item: item)
-                            .frame(width: 180)
+                            .frame(width: horizontalSizeClass == .regular ? 200 : 180)
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(6)
         }
-        .frame(height: (108 + 12) * 4 + 12)
+        .frame(height: (moodHeight + 12) * CGFloat(rows) + 12)
     }
 
     private func songs(in section: HomeSection) -> [SongItem] {
@@ -1426,7 +1540,7 @@ struct ChartsFullView: View {
                         EmptyPlaceholder(icon: "wifi.slash", title: "Couldn't load charts",
                                          message: error)
                         Button("Retry") { Task { await loadCharts() } }
-                            .buttonStyle(.borderedProminent).tint(OTTheme.accent)
+                            .buttonStyle(.borderedProminent).controlSize(.large).tint(OTTheme.accent)
                             .frame(maxWidth: .infinity)
                     } else {
                         ForEach(sections.filter { $0.title != "Top music videos" }) { section in
@@ -1446,11 +1560,11 @@ struct ChartsFullView: View {
                                 if isLoading { ProgressView() }
                                 else { Text("Load more").font(.poppins(14, weight: .medium)) }
                             }
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .padding(.vertical, 16)
                         }
                     }
-                    Color.clear.frame(height: 24)
+                    Color.clear.frame(height: 8)
                 }
             }
             .refreshable { await loadCharts() }
@@ -1497,6 +1611,7 @@ enum OTGridPosition { case left, right, single }
 struct MoodAndGenresFullButton: View {
     var item: MoodGenreItem
     var position: OTGridPosition = .single
+    @ScaledMetric private var height: CGFloat = 108
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -1534,10 +1649,12 @@ struct MoodAndGenresFullButton: View {
                 .font(.poppins(16, weight: .heavy))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
-                .lineLimit(2)
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16).padding(.vertical, 14)
         }
-        .frame(height: 108)
+        .frame(minHeight: height)
         .clipShape(shape)
         .overlay(shape.stroke(OTTheme.outline.opacity(0.35), lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
@@ -1577,6 +1694,7 @@ struct MoodAndGenresFullButton: View {
 }
 
 struct MoodAndGenresFullView: View {
+    @ScaledMetric private var moodHeight: CGFloat = 108
     @State private var sections: [MoodGenreSection] = []
     @State private var isLoading = true
     @State private var error: String?
@@ -1589,11 +1707,11 @@ struct MoodAndGenresFullView: View {
                     OTSectionTitle(title: "Moods & genres")
                     if isLoading && sections.isEmpty {
                         LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 180), spacing: 8)],
+                            columns: [GridItem(.adaptive(minimum: 160, maximum: 230), spacing: 8)],
                             spacing: 8
                         ) {
                             ForEach(0..<12, id: \.self) { _ in
-                                OTShimmerBlock(height: 108, cornerRadius: 32)
+                                OTShimmerBlock(height: moodHeight, cornerRadius: 32)
                             }
                         }
                         .padding(.horizontal, 8)
@@ -1601,7 +1719,7 @@ struct MoodAndGenresFullView: View {
                         EmptyPlaceholder(icon: "wifi.slash", title: "Couldn't load",
                                          message: error)
                         Button("Retry") { Task { await load() } }
-                            .buttonStyle(.borderedProminent).tint(OTTheme.accent)
+                            .buttonStyle(.borderedProminent).controlSize(.large).tint(OTTheme.accent)
                             .frame(maxWidth: .infinity)
                     } else {
                         ForEach(sections) { section in
@@ -1609,7 +1727,7 @@ struct MoodAndGenresFullView: View {
                                 OTSectionTitle(title: section.title)
                             }
                             LazyVGrid(
-                                columns: [GridItem(.adaptive(minimum: 180), spacing: 8)],
+                                columns: [GridItem(.adaptive(minimum: 160, maximum: 230), spacing: 8)],
                                 spacing: 8
                             ) {
                                 ForEach(Array(section.items.enumerated()),
@@ -1630,7 +1748,7 @@ struct MoodAndGenresFullView: View {
                             .padding(.horizontal, 8)
                         }
                     }
-                    Color.clear.frame(height: 24)
+                    Color.clear.frame(height: 8)
                 }
             }
             .refreshable { await load() }
@@ -1673,7 +1791,7 @@ struct BrowseFullView: View {
             ScrollView {
                 if isLoading && items.isEmpty {
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: OTTheme.gridThumbnailHeight + 24),
+                        columns: [GridItem(.adaptive(minimum: 140, maximum: 200),
                                            spacing: 12)],
                         spacing: 16
                     ) {
@@ -1690,15 +1808,17 @@ struct BrowseFullView: View {
                     EmptyPlaceholder(icon: "wifi.slash", title: "Couldn't load",
                                      message: error)
                     Button("Retry") { Task { await load() } }
-                        .buttonStyle(.borderedProminent).tint(OTTheme.accent)
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .tint(OTTheme.accent)
+                        .frame(maxWidth: .infinity)
                 } else {
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: OTTheme.gridThumbnailHeight + 24),
+                        columns: [GridItem(.adaptive(minimum: 140, maximum: 200),
                                            spacing: 12)],
                         spacing: 16
                     ) {
                         ForEach(distinct) { item in
-                            OTGridItemFull(item: item).otItemTap(item)
+                            OTGridItemFull(item: item, width: nil).otItemTap(item)
                         }
                     }
                     .padding(16)
@@ -1750,7 +1870,7 @@ struct NewReleaseFullView: View {
                         EmptyPlaceholder(icon: "exclamationmark.triangle",
                                          title: "Something went wrong", message: error)
                         Button("Retry") { Task { await load() } }
-                            .buttonStyle(.borderedProminent).tint(OTTheme.accent)
+                            .buttonStyle(.borderedProminent).controlSize(.large).tint(OTTheme.accent)
                             .frame(maxWidth: .infinity)
                     } else {
                         if !albums.isEmpty {
@@ -1758,8 +1878,11 @@ struct NewReleaseFullView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(alignment: .top, spacing: 12) {
                                     ForEach(albums) { album in
-                                        OTGridItemFull(item: .album(album), width: 148)
+                                        OTGridItemFull(item: .album(album), width: nil)
                                             .otItemTap(.album(album))
+                                            .containerRelativeFrame(.horizontal) { length, _ in
+                                                min(160, max(128, length * 0.38))
+                                            }
                                     }
                                 }
                                 .padding(.horizontal, 16)
@@ -1770,7 +1893,7 @@ struct NewReleaseFullView: View {
                             HomeSectionRowFull(items: section.items)
                         }
                     }
-                    Color.clear.frame(height: 24)
+                    Color.clear.frame(height: 8)
                 }
             }
             .refreshable { await load() }
@@ -1810,6 +1933,9 @@ struct OTPlaylistHeaderFull: View {
     var thumbnails: [URL]
     var onPlay: () -> Void
     var onShuffle: () -> Void
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// 220 portrait (Android); 160 in landscape-compact height.
+    private var artworkSize: CGFloat { verticalSizeClass == .compact ? 160 : 220 }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -1817,19 +1943,19 @@ struct OTPlaylistHeaderFull: View {
                 if thumbnails.count >= 4 {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
-                            ArtworkView(url: thumbnails[0], size: 110, cornerRadius: 0)
-                            ArtworkView(url: thumbnails[1], size: 110, cornerRadius: 0)
+                            ArtworkView(url: thumbnails[0], size: artworkSize / 2, cornerRadius: 0)
+                            ArtworkView(url: thumbnails[1], size: artworkSize / 2, cornerRadius: 0)
                         }
                         HStack(spacing: 0) {
-                            ArtworkView(url: thumbnails[2], size: 110, cornerRadius: 0)
-                            ArtworkView(url: thumbnails[3], size: 110, cornerRadius: 0)
+                            ArtworkView(url: thumbnails[2], size: artworkSize / 2, cornerRadius: 0)
+                            ArtworkView(url: thumbnails[3], size: artworkSize / 2, cornerRadius: 0)
                         }
                     }
                 } else {
-                    ArtworkView(url: thumbnails.first, size: 220, cornerRadius: 0)
+                    ArtworkView(url: thumbnails.first, size: artworkSize, cornerRadius: 0)
                 }
             }
-            .frame(width: 220, height: 220)
+            .frame(width: artworkSize, height: artworkSize)
             .background(OTTheme.surfaceContainerHigh)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
@@ -1837,22 +1963,29 @@ struct OTPlaylistHeaderFull: View {
             VStack(spacing: 4) {
                 Text(title).font(.poppins(22, weight: .bold))
                     .foregroundStyle(.white).multilineTextAlignment(.center)
+                    .lineLimit(3).minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle).font(.poppins(13))
                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 16)
 
             HStack(spacing: 12) {
                 Button(action: onPlay) {
                     Label("Play", systemImage: "play.fill")
                         .font(.poppins(15, weight: .semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(OTTheme.accent).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 24))
                 }
                 Button(action: onShuffle) {
                     Label("Shuffle", systemImage: "shuffle")
                         .font(.poppins(15, weight: .semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(OTTheme.surfaceContainerHigh)
                         .foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -1860,7 +1993,9 @@ struct OTPlaylistHeaderFull: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
+            .frame(maxWidth: 560)
         }
+        .frame(maxWidth: .infinity)
         .padding(.top, 16)
         .padding(.bottom, 8)
     }
@@ -1895,17 +2030,20 @@ struct OTSortSearchHeaderFull: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(sort.rawValue).font(.poppins(13, weight: .medium))
+                            .lineLimit(1).minimumScaleFactor(0.8)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.system(size: 10))
                     }
                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                    .otMinTapTarget()
                 }
                 Button { descending.toggle() } label: {
                     Image(systemName: descending ? "arrow.down" : "arrow.up")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(OTTheme.onSurfaceVariant)
+                        .otMinTapTarget()
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
@@ -1914,14 +2052,18 @@ struct OTSortSearchHeaderFull: View {
                     .font(.poppins(14))
                     .foregroundStyle(.white)
                     .autocorrectionDisabled()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
                 if !query.isEmpty {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(OTTheme.onSurfaceVariant)
+                            .otMinTapTarget()
                     }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 9)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
             .background(OTTheme.surfaceContainerHigh)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
@@ -2014,13 +2156,14 @@ struct TopPlaylistFullView: View {
                                                     ? OTTheme.accent
                                                     : OTTheme.surfaceContainerHigh)
                                         .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        .otMinTapTarget()
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                         .padding(.horizontal, 16)
                     }
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 2)
 
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
@@ -2028,8 +2171,10 @@ struct TopPlaylistFullView: View {
                         TextField("Search", text: $query)
                             .font(.poppins(14)).foregroundStyle(.white)
                             .autocorrectionDisabled()
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
                     .background(OTTheme.surfaceContainerHigh)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .padding(.horizontal, 16)
@@ -2047,7 +2192,7 @@ struct TopPlaylistFullView: View {
                                 }
                             }
                     }
-                    Color.clear.frame(height: 24)
+                    Color.clear.frame(height: 8)
                 }
             }
         }
@@ -2126,7 +2271,7 @@ struct AutoPlaylistFullView: View {
                                 }
                             }
                     }
-                    Color.clear.frame(height: 24)
+                    Color.clear.frame(height: 8)
                 }
             }
             .refreshable { await refresh() }
@@ -2217,7 +2362,7 @@ struct CachePlaylistFullView: View {
                                 }
                             }
                     }
-                    Color.clear.frame(height: 24)
+                    Color.clear.frame(height: 8)
                 }
             }
         }
@@ -2272,8 +2417,9 @@ struct PlaylistSuggestionsFullSection: View {
                             Image(systemName: "text.badge.plus")
                                 .font(.system(size: 17))
                                 .foregroundStyle(OTTheme.accent)
-                                .padding(.trailing, 16)
+                                .otMinTapTarget()
                         }
+                        .padding(.trailing, 8)
                     }
                     .onTapGesture {
                         let player = PlayerEngine.shared
@@ -2295,6 +2441,8 @@ struct PlaylistSuggestionsFullSection: View {
                             Label("Refresh suggestions", systemImage: "arrow.triangle.2.circlepath")
                                 .font(.poppins(14, weight: .medium))
                                 .foregroundStyle(OTTheme.accent)
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                                .frame(minHeight: 44)
                         }
                     }
                     Spacer()
@@ -2305,6 +2453,8 @@ struct PlaylistSuggestionsFullSection: View {
                 Text(toast)
                     .font(.poppins(13))
                     .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(OTTheme.surfaceContainerHigh)
                     .clipShape(RoundedRectangle(cornerRadius: 10))

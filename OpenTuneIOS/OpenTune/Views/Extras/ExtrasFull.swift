@@ -34,11 +34,25 @@ private struct OTExtraRow: View {
     var label: String
     var value: String
     var body: some View {
-        HStack(alignment: .top) {
-            Text(label).font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
-            Spacer()
-            Text(value).font(.poppins(13, weight: .medium))
-                .foregroundStyle(.white).multilineTextAlignment(.trailing)
+        // Side-by-side when it fits; stacked (label over value) when a long
+        // value / large Dynamic Type would squeeze either side on 375pt.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(label).font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(value).font(.poppins(13, weight: .medium))
+                    .foregroundStyle(.white).multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(value).font(.poppins(13, weight: .medium))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -63,7 +77,13 @@ struct OnboardingFullView: View {
     @AppStorage(PrefKey.onboardingCompleted) private var completed = false
     @AppStorage(PrefKey.darkMode) private var darkMode = "AUTO"
     @AppStorage(PrefKey.pureBlack) private var pureBlack = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var page = 0
+
+    // Compact height = landscape phone: shrink hero + chrome so the page
+    // (incl. last-page setup controls) fits / scrolls instead of clipping.
+    private var isCompactHeight: Bool { verticalSizeClass == .compact }
+    private var heroSize: CGFloat { isCompactHeight ? 104 : 148 }
 
     // Same order/titles/bodies as strings.xml onboarding_page_*.
     private let pages: [(icon: String, title: String, body: String)] = [
@@ -92,9 +112,11 @@ struct OnboardingFullView: View {
             Circle().fill(OTTheme.accent.opacity(0.28))
                 .frame(width: 340, height: 340).blur(radius: 90)
                 .offset(x: -120, y: -260)
+                .accessibilityHidden(true)
             Circle().fill(Color.purple.opacity(0.22))
                 .frame(width: 300, height: 300).blur(radius: 90)
                 .offset(x: 140, y: 280)
+                .accessibilityHidden(true)
 
             VStack(spacing: 0) {
                 HStack {
@@ -102,36 +124,52 @@ struct OnboardingFullView: View {
                         Text("OpenTune").font(.poppins(22, weight: .bold)).foregroundStyle(.white)
                         Text("Your music, beautifully yours.")
                             .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
+                    Spacer(minLength: 12)
                     if page < pages.count - 1 {
                         Button("Skip") { completed = true }
                             .font(.poppins(14, weight: .medium))
                             .foregroundStyle(OTTheme.onSurfaceVariant)
+                            .frame(minWidth: 44, minHeight: 44) // tap target
+                            .contentShape(Rectangle())
                     }
                 }
-                .padding(.horizontal, 24).padding(.top, 16)
+                .padding(.horizontal, 24).padding(.top, isCompactHeight ? 4 : 16)
 
                 TabView(selection: $page) {
                     ForEach(Array(pages.enumerated()), id: \.offset) { index, item in
-                        VStack(spacing: 20) {
-                            Spacer()
+                        // Scrollable page: landscape / small height / large
+                        // Dynamic Type (esp. last page + setup controls)
+                        // scrolls instead of clipping. Centred when it fits.
+                        GeometryReader { geo in
+                        ScrollView {
+                        VStack(spacing: isCompactHeight ? 12 : 20) {
                             ZStack {
                                 Circle().fill(OTTheme.surfaceContainerHigh)
-                                    .frame(width: 148, height: 148)
+                                    .frame(width: heroSize, height: heroSize)
                                 Circle().stroke(OTTheme.accent.opacity(0.5), lineWidth: 1)
-                                    .frame(width: 148, height: 148)
+                                    .frame(width: heroSize, height: heroSize)
                                 Image(systemName: item.icon)
-                                    .font(.system(size: 58)).foregroundStyle(OTTheme.accent)
+                                    .font(.system(size: isCompactHeight ? 40 : 58))
+                                    .foregroundStyle(OTTheme.accent)
                             }
                             Text(item.title).font(.poppins(30, weight: .bold))
                                 .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 24)
                             Text(item.body).font(.poppins(15))
                                 .foregroundStyle(OTTheme.onSurfaceVariant)
                                 .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: 560) // readable in landscape
                                 .padding(.horizontal, 36)
                             if index == pages.count - 1 { setupControls }
-                            Spacer()
+                        }
+                        .padding(.vertical, 16)
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                        }
                         }
                         .tag(index)
                     }
@@ -146,7 +184,8 @@ struct OnboardingFullView: View {
                             .animation(.spring(response: 0.35), value: page)
                     }
                 }
-                .padding(.bottom, 20)
+                .padding(.bottom, isCompactHeight ? 10 : 20)
+                .accessibilityHidden(true)
 
                 Button {
                     if page == pages.count - 1 { completed = true }
@@ -154,11 +193,11 @@ struct OnboardingFullView: View {
                 } label: {
                     Text(page == pages.count - 1 ? "Start listening" : "Continue")
                         .font(.poppins(16, weight: .semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).frame(height: 54)
+                        .frame(maxWidth: .infinity).frame(minHeight: 54)
                         .background(OTTheme.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
-                .padding(.horizontal, 24).padding(.bottom, 28)
+                .padding(.horizontal, 24).padding(.bottom, isCompactHeight ? 12 : 28)
             }
         }
     }
@@ -175,13 +214,15 @@ struct OnboardingFullView: View {
                 .font(.poppins(14)).foregroundStyle(.white).tint(OTTheme.accent)
             HStack(spacing: 10) {
                 Text("Accent color").font(.poppins(14)).foregroundStyle(.white)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Circle().fill(OTTheme.accent).frame(width: 26, height: 26)
                     .overlay(Circle().stroke(.white, lineWidth: 2))
                 Text("#ED5564").font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
             }
         }
         .padding(16)
+        .frame(maxWidth: 560) // readable measure in landscape
         .background(OTTheme.surfaceContainer.opacity(0.85))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 24)
@@ -277,8 +318,11 @@ struct DebugFullView: View {
                 }
             }
             .padding(16)
+            .frame(maxWidth: 700) // readable measure in landscape
+            .frame(maxWidth: .infinity)
         }
         .otBackground()
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Debug")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -334,6 +378,7 @@ struct PoTokenFullView: View {
         }
         .scrollContentBackground(.hidden)
         .background(OTTheme.background)
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("PO Token")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -358,9 +403,11 @@ struct OTChangelogView: View {
                 } else {
                     ForEach(releases) { release in
                         OTExtraCard {
-                            HStack {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(release.name).font(.poppins(16, weight: .semibold))
                                     .foregroundStyle(.white)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .layoutPriority(1)
                                 if release.isPrerelease {
                                     Text("PRE").font(.poppins(10, weight: .bold))
                                         .padding(.horizontal, 6).padding(.vertical, 2)
@@ -368,10 +415,11 @@ struct OTChangelogView: View {
                                         .foregroundStyle(OTTheme.accent)
                                         .clipShape(Capsule())
                                 }
-                                Spacer()
+                                Spacer(minLength: 8)
                                 if let date = release.publishedAt {
                                     Text(date, style: .date).font(.poppins(12))
                                         .foregroundStyle(OTTheme.onSurfaceVariant)
+                                        .lineLimit(1).fixedSize()
                                 }
                             }
                             if release.notes.isEmpty {
@@ -387,14 +435,18 @@ struct OTChangelogView: View {
                             if let url = release.htmlURL {
                                 Link("Open on GitHub", destination: url)
                                     .font(.poppins(13, weight: .medium))
+                                    .frame(minHeight: 44) // tap target
                             }
                         }
                     }
                 }
             }
             .padding(16)
+            .frame(maxWidth: 700) // readable measure in landscape
+            .frame(maxWidth: .infinity)
         }
         .otBackground()
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Changelog")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -412,13 +464,20 @@ struct OTChangelogView: View {
 // MARK: - About (settings/AboutScreen.kt -> OTAboutView)
 
 struct OTAboutView: View {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 76
+
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 VStack(spacing: 10) {
                     Image(systemName: "music.note.circle.fill")
-                        .font(.system(size: 76)).foregroundStyle(OTTheme.accent)
+                        .font(.system(size: verticalSizeClass == .compact
+                                      ? min(iconSize, 52) : iconSize))
+                        .foregroundStyle(OTTheme.accent)
                     Text("OpenTune PC").font(.poppins(26, weight: .bold)).foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("Version \(OTUpdater.currentVersion) (iOS port)")
                         .font(.poppins(14)).foregroundStyle(OTTheme.onSurfaceVariant)
                     Text("Your music, beautifully yours.")
@@ -435,8 +494,11 @@ struct OTAboutView: View {
                 OTExtraCard {
                     Text("Links").font(.poppins(16, weight: .semibold)).foregroundStyle(.white)
                     Link("Source code (GitHub)", destination: URL(string: OTUpdater.repoURL)!)
+                        .frame(minHeight: 44) // tap target
                     Link("Upstream OpenTune", destination: URL(string: "https://github.com/Arturo254/OpenTune")!)
+                        .frame(minHeight: 44) // tap target
                     Link("YouTube Music", destination: URL(string: "https://music.youtube.com")!)
+                        .frame(minHeight: 44) // tap target
                 }
 
                 OTExtraCard {
@@ -450,6 +512,7 @@ struct OTAboutView: View {
                     Text("GPL-3.0. This app is free software: you can redistribute and modify it under the GNU General Public License v3. It comes with absolutely no warranty. Bundled Poppins font is under the SIL Open Font License 1.1. Not affiliated with YouTube or Google.")
                         .font(.poppins(13)).foregroundStyle(OTTheme.onSurfaceVariant)
                     Link("GPL-3.0 license", destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
+                        .frame(minHeight: 44) // tap target
                 }
 
                 NavigationLink { OTChangelogView() } label: {
@@ -465,8 +528,11 @@ struct OTAboutView: View {
                 }
             }
             .padding(16)
+            .frame(maxWidth: 700) // readable measure in landscape
+            .frame(maxWidth: .infinity)
         }
         .otBackground()
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -501,7 +567,7 @@ struct UpdateFullView: View {
                         Label(checking ? "Checking…" : "Check for updates",
                               systemImage: "arrow.triangle.2.circlepath")
                             .font(.poppins(15, weight: .semibold)).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity).frame(height: 48)
+                            .frame(maxWidth: .infinity).frame(minHeight: 48)
                             .background(OTTheme.accent)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
@@ -509,6 +575,7 @@ struct UpdateFullView: View {
                     if let info, info.isUpdateAvailable, let url = info.release?.htmlURL {
                         Link("Open release page", destination: url)
                             .font(.poppins(14, weight: .medium))
+                            .frame(minHeight: 44) // tap target
                     }
                     Text("Android downloads and installs the APK in-app. iOS cannot install IPAs from inside an app — update via AltStore/Sideloadly, TestFlight, or the App Store, then come back here to verify the version.")
                         .font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
@@ -543,8 +610,11 @@ struct UpdateFullView: View {
                 }
             }
             .padding(16)
+            .frame(maxWidth: 700) // readable measure in landscape
+            .frame(maxWidth: .infinity)
         }
         .otBackground()
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
         .task { await check() }
@@ -585,6 +655,7 @@ struct MusicVideoView: View {
                     TextField("Search another music video…", text: $query)
                         .font(.poppins(15)).foregroundStyle(.white)
                         .autocorrectionDisabled()
+                        .frame(minHeight: 44) // tap target
                         .onSubmit { Task { await search() } }
                     if loading { ProgressView() }
                 }
@@ -594,39 +665,34 @@ struct MusicVideoView: View {
 
                 if let selected {
                     VStack(spacing: 10) {
-                        ZStack {
-                            ArtworkView(url: selected.thumbnailURL, size: 320, cornerRadius: 16)
-                                .frame(maxWidth: .infinity)
-                            if let avPlayer {
-                                VideoPlayer(player: avPlayer)
-                                    .frame(height: 200)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                        GeometryReader { geo in
+                            let side = min(geo.size.width, 340)
+                            ZStack {
+                                ArtworkView(url: selected.thumbnailURL, size: side,
+                                            cornerRadius: 16)
+                                if let avPlayer {
+                                    VideoPlayer(player: avPlayer)
+                                        .frame(width: side, height: side * 9 / 16)
+                                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                                }
                             }
+                            .frame(maxWidth: .infinity)
                         }
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(maxWidth: 340)
                         Text(selected.title).font(.poppins(17, weight: .semibold))
                             .foregroundStyle(.white).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(selected.artistNames).font(.poppins(14))
                             .foregroundStyle(OTTheme.onSurfaceVariant)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("Audio-only stream on iOS: YouTube video formats are signature-ciphered / VP9-webm, which AVPlayer cannot play. The official video opens in YouTube below.")
                             .font(.poppins(12)).foregroundStyle(OTTheme.onSurfaceVariant)
                             .multilineTextAlignment(.center)
-                        HStack(spacing: 12) {
-                            Button {
-                                Task { await playAudio(selected) }
-                            } label: {
-                                Label("Play audio", systemImage: "play.fill")
-                                    .font(.poppins(14, weight: .semibold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 18).frame(height: 44)
-                                    .background(OTTheme.accent)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
-                            Link(destination: URL(string: "https://www.youtube.com/watch?v=\(selected.id)")!) {
-                                Label("Watch on YouTube", systemImage: "play.rectangle")
-                                    .font(.poppins(14, weight: .medium))
-                                    .padding(.horizontal, 18).frame(height: 44)
-                                    .background(OTTheme.surfaceContainerHigh)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { videoActions(selected, fullWidth: false) }
+                            VStack(spacing: 10) { videoActions(selected, fullWidth: true) }
                         }
                     }
                     .padding(16)
@@ -654,10 +720,11 @@ struct MusicVideoView: View {
                                 Text(song.artistNames).font(.poppins(12))
                                     .foregroundStyle(OTTheme.onSurfaceVariant).lineLimit(1)
                             }
-                            Spacer()
+                            Spacer(minLength: 8)
                             if !song.durationText.isEmpty {
                                 Text(song.durationText).font(.poppins(12))
                                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                                    .lineLimit(1).fixedSize()
                             }
                         }
                         .padding(10)
@@ -668,8 +735,11 @@ struct MusicVideoView: View {
                 }
             }
             .padding(16)
+            .frame(maxWidth: 700) // readable measure in landscape
+            .frame(maxWidth: .infinity)
         }
         .otBackground()
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Official Music Video")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -683,6 +753,28 @@ struct MusicVideoView: View {
             await search()
         }
         .onDisappear { avPlayer?.pause() }
+    }
+
+    @ViewBuilder
+    private func videoActions(_ selected: SongItem, fullWidth: Bool) -> some View {
+        Button {
+            Task { await playAudio(selected) }
+        } label: {
+            Label("Play audio", systemImage: "play.fill")
+                .font(.poppins(14, weight: .semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44) // tap target
+                .background(OTTheme.accent)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        Link(destination: URL(string: "https://www.youtube.com/watch?v=\(selected.id)")!) {
+            Label("Watch on YouTube", systemImage: "play.rectangle")
+                .font(.poppins(14, weight: .medium))
+                .padding(.horizontal, 18)
+                .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44)
+                .background(OTTheme.surfaceContainerHigh)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
     }
 
     private func search() async {
@@ -747,7 +839,10 @@ struct FloatingVoiceOverlayView: View {
                             Button { expanded = false } label: {
                                 Image(systemName: "xmark")
                                     .foregroundStyle(OTTheme.onSurfaceVariant)
+                                    .frame(width: 44, height: 44) // tap target
+                                    .contentShape(Rectangle())
                             }
+                            .accessibilityLabel("Close")
                         }
                         if assistant.isListening {
                             Text(assistant.partialTranscript.isEmpty
@@ -762,7 +857,9 @@ struct FloatingVoiceOverlayView: View {
                             .font(.poppins(11)).foregroundStyle(OTTheme.onSurfaceVariant)
                     }
                     .padding(16)
-                    .frame(width: 300, alignment: .leading)
+                    // Capped, not fixed: shrinks on SE instead of
+                    // running to the leading edge.
+                    .frame(maxWidth: 340, alignment: .leading)
                     .background(.ultraThinMaterial)
                     .background(OTTheme.surfaceContainer.opacity(0.85))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
@@ -789,8 +886,10 @@ struct FloatingVoiceOverlayView: View {
                 .shadow(color: .black.opacity(0.45), radius: 14, y: 5)
                 .accessibilityLabel("Voice assistant")
             }
-            .padding(.trailing, 18)
-            .padding(.bottom, 110)   // above mini player + floating toolbar
+            .padding(.horizontal, 18)
+            // 168 = root inset with mini player (64) + toolbar (72) +
+            // spacing; 110 overlapped the mini player when a song played.
+            .padding(.bottom, 176)
         }
     }
 }
