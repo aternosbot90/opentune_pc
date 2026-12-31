@@ -78,12 +78,21 @@ struct SearchView: View {
                 }
             }
         }
-        // Breathing room below last row; root safeAreaInset already clears
-        // the floating toolbar (96) / + mini player (168).
+        .otBackground()
+        .scrollDismissesKeyboard(.immediately)
         .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle("Search")
-        .searchable(text: $query, prompt: "Songs, albums, artists…")
-        .onSubmit(of: .search) { Task { await search() } }
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(
+            text: $query,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Songs, albums, artists…"
+        )
+        .onSubmit(of: .search) {
+            dismissKeyboard()
+            Task { await search() }
+        }
+        .onDisappear { dismissKeyboard() }
         .onChange(of: query) { _, newValue in
             suggestionTask?.cancel()
             if newValue.isEmpty { suggestions = []; sections = []; return }
@@ -119,7 +128,15 @@ struct SearchView: View {
         }
     }
 
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil, from: nil, for: nil
+        )
+    }
+
     private func search() async {
+        dismissKeyboard()
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
         searching = true; error = nil; suggestions = []

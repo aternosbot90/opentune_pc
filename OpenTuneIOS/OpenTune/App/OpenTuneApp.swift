@@ -59,6 +59,12 @@ struct OpenTuneApp: App {
         .tint(accent)
         .foregroundStyle(darkMode == "OFF" ? Color.primary : Color.white)
         .font(.poppins(15))
+        .onChange(of: selectedTab) { _, _ in
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder),
+                to: nil, from: nil, for: nil
+            )
+        }
     }
 
     @ViewBuilder
