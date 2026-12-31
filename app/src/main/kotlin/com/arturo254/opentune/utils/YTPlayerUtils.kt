@@ -87,10 +87,10 @@ object YTPlayerUtils {
      * Clients used for fallback streams in case the streams of the main client do not work.
      */
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
-        ANDROID_VR_NO_AUTH,
-        IOS,
         ANDROID_VR_1_61_48,
+        IOS,
         VISIONOS,
+        ANDROID_VR_NO_AUTH,
         ANDROID_MUSIC,
         IOS_MUSIC,
         TVHTML5_SIMPLY_EMBEDDED_PLAYER,
@@ -270,7 +270,7 @@ object YTPlayerUtils {
 
         val preferredYouTubeClient =
             when (preferredStreamClient) {
-                PlayerStreamClient.ANDROID_VR -> ANDROID_VR_NO_AUTH
+                PlayerStreamClient.ANDROID_VR -> ANDROID_VR_1_61_48
                 PlayerStreamClient.WEB_REMIX -> WEB_REMIX
                 PlayerStreamClient.IOS -> IOS
                 PlayerStreamClient.TVHTML5 -> TVHTML5
@@ -301,7 +301,7 @@ object YTPlayerUtils {
             }
             val d3 = this.async {
                 if (!forceNoAuth && YouTube.cookie != null) {
-                    YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, null, setLogin = false, authState = noAuthState).getOrNull()
+                    YouTube.player(videoId, playlistId, ANDROID_VR_1_61_48, null, setLogin = false, authState = noAuthState).getOrNull()
                 } else null
             }
             Triple(d1.await(), d2.await(), d3.await())
@@ -310,9 +310,9 @@ object YTPlayerUtils {
             ?: iosResp
             ?: noAuthVrResp
             ?: if (forceNoAuth) {
-                YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
+                YouTube.player(videoId, playlistId, ANDROID_VR_1_61_48, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
             } else {
-                YouTube.player(videoId, playlistId, ANDROID_VR_NO_AUTH, signatureTimestamp).getOrNull()
+                YouTube.player(videoId, playlistId, ANDROID_VR_1_61_48, signatureTimestamp).getOrNull()
             }
         val audioConfig = metadataPlayerResponse?.playerConfig?.audioConfig
         val videoDetails = metadataPlayerResponse?.videoDetails
@@ -325,7 +325,7 @@ object YTPlayerUtils {
                 addAll(orderedFallbackClients)
                 if (preferredYouTubeClient != MAIN_CLIENT) add(MAIN_CLIENT)
             }.distinct().filterNot { client ->
-                if (forceNoAuth && client == ANDROID_VR_NO_AUTH) {
+                if (forceNoAuth && (client == ANDROID_VR_1_61_48 || client == ANDROID_VR_NO_AUTH)) {
                     false
                 } else {
                     val blocked = isStreamClientTemporarilyBlocked(videoId, client.clientName)
@@ -359,7 +359,7 @@ object YTPlayerUtils {
 
             val candidateResponses: List<Pair<PlayerResponse, Boolean>> =
                 when {
-                    client == ANDROID_VR_NO_AUTH -> buildList {
+                    client == ANDROID_VR_1_61_48 -> buildList {
                         if (client == metadataClient && primaryResp != null) add(primaryResp to forceNoAuth)
                         if (noAuthVrResp != null) add(noAuthVrResp to true)
                         if (isEmpty()) {

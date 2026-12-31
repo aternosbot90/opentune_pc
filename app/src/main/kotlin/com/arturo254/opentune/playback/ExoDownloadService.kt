@@ -60,6 +60,28 @@ class ExoDownloadService : DownloadService(
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_ADD_DOWNLOAD) {
+            val req = androidx.core.content.IntentCompat.getParcelableExtra(
+                intent,
+                KEY_DOWNLOAD_REQUEST,
+                androidx.media3.exoplayer.offline.DownloadRequest::class.java,
+            )
+            if (req != null) {
+                val existing = downloadUtil.downloads.value[req.id]
+                    ?: runCatching { downloadManager.downloadIndex.getDownload(req.id) }.getOrNull()
+                if (existing != null && (
+                        existing.state == Download.STATE_COMPLETED ||
+                            existing.state == Download.STATE_DOWNLOADING ||
+                            existing.state == Download.STATE_QUEUED
+                        )
+                ) {
+                    if (downloadManager.isIdle) {
+                        stopSelfResult(startId)
+                    }
+                    return START_NOT_STICKY
+                }
+            }
+        }
         when (intent?.action) {
             REMOVE_ALL_PENDING_DOWNLOADS -> {
                 val nonCompletedIds = (

@@ -89,8 +89,8 @@ constructor(
             .proxy(YouTube.streamProxy)
             .dispatcher(dispatcher)
             .connectionPool(pool)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -146,18 +146,22 @@ constructor(
             for (attempt in 0..2) {
                 playbackDataResult = runBlocking(Dispatchers.IO) {
                     val networkMeteredPref = context.dataStore.get(NetworkMeteredKey, true)
-                    YTPlayerUtils.playerResponseForPlayback(
-                        mediaId,
-                        audioQuality = audioQuality,
-                        preferredStreamClient = preferredStreamClient,
-                        connectivityManager = connectivityManager,
-                        networkMetered = networkMeteredPref,
-                        avoidCodecs = avoidStreamCodecs,
-                    )
+                    kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                        YTPlayerUtils.playerResponseForPlayback(
+                            mediaId,
+                            audioQuality = audioQuality,
+                            preferredStreamClient = preferredStreamClient,
+                            connectivityManager = connectivityManager,
+                            networkMetered = networkMeteredPref,
+                            avoidCodecs = avoidStreamCodecs,
+                        )
+                    } ?: Result.failure(java.net.SocketTimeoutException("Download stream resolution timed out"))
                 }
                 if (playbackDataResult.isSuccess) break
+                YTPlayerUtils.invalidateCachedStreamUrls(mediaId)
+                songUrlCache.remove(mediaId)
                 if (attempt < 2) {
-                    Thread.sleep(600L * (attempt + 1))
+                    Thread.sleep(300L * (attempt + 1))
                 }
             }
             val playbackData = playbackDataResult?.getOrThrow() ?: error("No playback data for $mediaId")
@@ -266,12 +270,13 @@ constructor(
                                 syncOfflineAssets(download.request.id)
                             }
                             Download.STATE_FAILED -> {
+                                YTPlayerUtils.invalidateCachedStreamUrls(download.request.id)
                                 songUrlCache.remove(download.request.id)
                                 if (isCancelled(download.request.id)) return
                                 retryJobs.remove(download.request.id)?.cancel()
                                 retryJobs[download.request.id] = CoroutineScope(Dispatchers.IO).launch {
                                     val retries = downloadRetryCount.getOrDefault(download.request.id, 0)
-                                    val delayMs = ((retries + 1) * 2000L).coerceAtMost(30_000L)
+                                    val delayMs = ((retries + 1) * 1500L).coerceAtMost(20_000L)
                                     downloadRetryCount[download.request.id] = retries + 1
                                     delay(delayMs)
                                     if (isCancelled(download.request.id) || downloads.value[download.request.id] == null) {
@@ -330,6 +335,7 @@ constructor(
                 if (failed.isNotEmpty()) {
                     failed.forEach { dl ->
                         try {
+                            YTPlayerUtils.invalidateCachedStreamUrls(dl.request.id)
                             songUrlCache.remove(dl.request.id)
                             DownloadService.sendAddDownload(
                                 context,
@@ -351,6 +357,7 @@ constructor(
             val failed = downloads.value.values.filter { it.state == Download.STATE_FAILED && !isCancelled(it.request.id) }
             failed.forEach { dl ->
                 try {
+                    YTPlayerUtils.invalidateCachedStreamUrls(dl.request.id)
                     songUrlCache.remove(dl.request.id)
                     DownloadService.sendAddDownload(
                         context,
@@ -445,6 +452,15 @@ constructor(
     }
 
     fun autoDownloadSong(songId: String, title: String) {
+        val existing = downloads.value[songId]
+        if (existing != null && (
+                existing.state == Download.STATE_COMPLETED ||
+                    existing.state == Download.STATE_DOWNLOADING ||
+                    existing.state == Download.STATE_QUEUED
+                )
+        ) {
+            return
+        }
         val downloadRequest =
             androidx.media3.exoplayer.offline.DownloadRequest.Builder(songId, songId.toUri())
                 .setCustomCacheKey(songId)
