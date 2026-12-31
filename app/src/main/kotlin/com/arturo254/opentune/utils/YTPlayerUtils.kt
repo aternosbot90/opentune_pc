@@ -93,17 +93,8 @@ object YTPlayerUtils {
         VISIONOS,
         ANDROID_MUSIC,
         IOS_MUSIC,
-        ANDROID_VR_1_43_32,
-        TVHTML5,
         TVHTML5_SIMPLY_EMBEDDED_PLAYER,
-        WEB_REMIX,
-        WEB,
-        MOBILE,
-        ANDROID_CREATOR,
-        ANDROID_TESTSUITE,
-        ANDROID_UNPLUGGED,
-        IPADOS,
-        WEB_CREATOR
+        WEB_REMIX
     )
     private data class CachedStreamUrl(
         val url: String,
@@ -190,8 +181,6 @@ object YTPlayerUtils {
             preferredStreamClient,
             PlayerStreamClient.ANDROID_VR,
             PlayerStreamClient.IOS,
-            PlayerStreamClient.ANDROID_MUSIC,
-            PlayerStreamClient.TVHTML5,
         ).distinct()
 
         var lastError: Throwable? = null
@@ -336,11 +325,15 @@ object YTPlayerUtils {
                 addAll(orderedFallbackClients)
                 if (preferredYouTubeClient != MAIN_CLIENT) add(MAIN_CLIENT)
             }.distinct().filterNot { client ->
-                val blocked = isStreamClientTemporarilyBlocked(videoId, client.clientName)
-                if (blocked) {
-                    Timber.tag(logTag).w("Temporarily blocked stream client for $videoId: ${client.clientName}")
+                if (forceNoAuth && client == ANDROID_VR_NO_AUTH) {
+                    false
+                } else {
+                    val blocked = isStreamClientTemporarilyBlocked(videoId, client.clientName)
+                    if (blocked) {
+                        Timber.tag(logTag).w("Temporarily blocked stream client for $videoId: ${client.clientName}")
+                    }
+                    blocked
                 }
-                blocked
             }
 
         val botDetectedClients = mutableSetOf<String>()
@@ -364,95 +357,121 @@ object YTPlayerUtils {
                 continue
             }
 
-            streamPlayerResponse =
+            val candidateResponses: List<Pair<PlayerResponse, Boolean>> =
                 when {
-                    client == metadataClient && primaryResp != null -> primaryResp
-                    client == IOS && iosResp != null -> iosResp
-                    client == ANDROID_VR_NO_AUTH && noAuthVrResp != null -> noAuthVrResp
+                    client == ANDROID_VR_NO_AUTH -> buildList {
+                        if (client == metadataClient && primaryResp != null) add(primaryResp to forceNoAuth)
+                        if (noAuthVrResp != null) add(noAuthVrResp to true)
+                        if (isEmpty()) {
+                            val fetched = if (forceNoAuth) {
+                                YouTube.player(videoId, playlistId, client, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
+                            } else {
+                                YouTube.player(videoId, playlistId, client, signatureTimestamp).getOrNull()
+                            }
+                            if (fetched != null) add(fetched to forceNoAuth)
+                        }
+                    }
+                    client == metadataClient && primaryResp != null -> listOf(primaryResp to forceNoAuth)
+                    client == IOS && iosResp != null -> listOf(iosResp to forceNoAuth)
                     else -> {
                         Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
-                        if (forceNoAuth) {
+                        val fetched = if (forceNoAuth) {
                             YouTube.player(videoId, playlistId, client, signatureTimestamp, setLogin = false, authState = noAuthState).getOrNull()
                         } else {
                             YouTube.player(videoId, playlistId, client, signatureTimestamp).getOrNull()
                         }
+                        listOfNotNull(fetched?.let { it to forceNoAuth })
                     }
                 }
 
-            if (streamPlayerResponse == null) continue
+            if (candidateResponses.isEmpty()) continue
 
-            if (streamPlayerResponse.playabilityStatus.status != "OK") {
-                val reason = streamPlayerResponse.playabilityStatus.reason.orEmpty()
-                val isLoginRecovery = isLoginRecoveryError(reason)
-                val isBotDetection = isBotDetectionError(reason)
-                Timber.tag(logTag).w(
-                    "Player response status not OK: ${streamPlayerResponse.playabilityStatus.status}, reason: $reason, loginRecovery: $isLoginRecovery, botDetection: $isBotDetection"
-                )
-                if (isLoginRecovery) {
-                    gateFailure = PlaybackGateFailure(
-                        clientName = client.clientName,
-                        status = streamPlayerResponse.playabilityStatus.status,
-                        reason = streamPlayerResponse.playabilityStatus.reason,
+            for ((respCandidate, candidateNoAuth) in candidateResponses) {
+                streamPlayerResponse = respCandidate
+                if (respCandidate.playabilityStatus.status != "OK") {
+                    val reason = respCandidate.playabilityStatus.reason.orEmpty()
+                    val isLoginRecovery = isLoginRecoveryError(reason)
+                    val isBotDetection = isBotDetectionError(reason)
+                    Timber.tag(logTag).w(
+                        "Player response status not OK: ${respCandidate.playabilityStatus.status}, reason: $reason, loginRecovery: $isLoginRecovery, botDetection: $isBotDetection"
                     )
-                } else if (isBotDetection) {
-                    botDetectedClients.add(client.clientName)
+                    if (isLoginRecovery) {
+                        gateFailure = PlaybackGateFailure(
+                            clientName = client.clientName,
+                            status = respCandidate.playabilityStatus.status,
+                            reason = respCandidate.playabilityStatus.reason,
+                        )
+                    } else if (isBotDetection) {
+                        botDetectedClients.add(client.clientName)
+                    }
+                    streamPlayerResponse = null
+                    continue
                 }
+
+                val isMetered = networkMetered ?: connectivityManager.isActiveNetworkMetered
+                val candidates =
+                    selectAudioFormatCandidates(
+                        respCandidate,
+                        audioQuality,
+                        isMetered,
+                        avoidCodecs = avoidCodecs,
+                    )
+
+                if (candidates.isEmpty()) {
+                    streamPlayerResponse = null
+                    continue
+                }
+
+                var selectedFormat: PlayerResponse.StreamingData.Format? = null
+                var selectedUrl: String? = null
+                val effectiveAuthState = if (candidateNoAuth) noAuthState else YouTube.currentPlaybackAuthState()
+
+                for (candidate in candidates.asSequence().take(6)) {
+                    if (!candidateNoAuth && isLoggedIn && expectedDurationMs != null && isLikelyPreview(candidate, expectedDurationMs)) continue
+                    if (shouldSkipCipheredWebCandidate(client, candidate)) continue
+                    val cacheKey = buildCacheKey(videoId, candidate.itag)
+                    val cached = streamUrlCache[cacheKey]
+                    val candidateUrl =
+                        if (cached != null && cached.expiresAtMs > System.currentTimeMillis()) {
+                            cached.url
+                        } else {
+                            findUrlOrNull(candidate, videoId, client, effectiveAuthState)
+                        } ?: continue
+                    selectedFormat = candidate
+                    selectedUrl = candidateUrl
+                    break
+                }
+
+                if (selectedFormat == null || selectedUrl == null) {
+                    streamPlayerResponse = null
+                    continue
+                }
+
+                val candidateExpires = respCandidate.streamingData?.expiresInSeconds
+                if (candidateExpires == null) {
+                    streamPlayerResponse = null
+                    continue
+                }
+
+                Timber.tag(logTag).i("Format found: ${selectedFormat.mimeType}, bitrate: ${selectedFormat.bitrate}")
+                Timber.tag(logTag).v("Stream expires in: $candidateExpires seconds")
+
+                val valid = validateStatus(selectedUrl, client.userAgent)
+                if (valid) {
+                    format = selectedFormat
+                    streamUrl = selectedUrl
+                    streamExpiresInSeconds = candidateExpires
+                    Timber.tag(logTag).i("Stream validated successfully with client: ${client.clientName} (noAuth=$candidateNoAuth)")
+                    break
+                }
+
+                Timber.tag(logTag).w("Stream validation failed with client: ${client.clientName} (noAuth=$candidateNoAuth), trying next fallback")
                 streamPlayerResponse = null
-                continue
             }
 
-            val isMetered = networkMetered ?: connectivityManager.isActiveNetworkMetered
-            val candidates =
-                selectAudioFormatCandidates(
-                    streamPlayerResponse,
-                    audioQuality,
-                    isMetered,
-                    avoidCodecs = avoidCodecs,
-                )
-
-            if (candidates.isEmpty()) continue
-
-            var selectedFormat: PlayerResponse.StreamingData.Format? = null
-            var selectedUrl: String? = null
-
-            for (candidate in candidates.asSequence().take(10)) {
-                if (isLoggedIn && expectedDurationMs != null && isLikelyPreview(candidate, expectedDurationMs)) continue
-                if (shouldSkipCipheredWebCandidate(client, candidate)) continue
-                val cacheKey = buildCacheKey(videoId, candidate.itag)
-                val cached = streamUrlCache[cacheKey]
-                val candidateUrl =
-                    if (cached != null && cached.expiresAtMs > System.currentTimeMillis()) {
-                        cached.url
-                    } else {
-                        findUrlOrNull(candidate, videoId, client)
-                    } ?: continue
-                selectedFormat = candidate
-                selectedUrl = candidateUrl
+            if (streamPlayerResponse != null && format != null && streamUrl != null) {
                 break
             }
-
-            if (selectedFormat == null || selectedUrl == null) continue
-
-            format = selectedFormat
-            streamUrl = selectedUrl
-            streamExpiresInSeconds = streamPlayerResponse.streamingData?.expiresInSeconds
-
-            if (streamExpiresInSeconds == null) continue
-
-            Timber.tag(logTag).i("Format found: ${format.mimeType}, bitrate: ${format.bitrate}")
-            Timber.tag(logTag).v("Stream expires in: $streamExpiresInSeconds seconds")
-
-            val valid = validateStatus(streamUrl, client.userAgent)
-            if (valid) {
-                Timber.tag(logTag).i("Stream validated successfully with client: ${client.clientName}")
-                break
-            }
-
-            Timber.tag(logTag).w("Stream validation failed with client: ${client.clientName}, trying next fallback")
-            format = null
-            streamUrl = null
-            streamExpiresInSeconds = null
-            streamPlayerResponse = null
         }
 
         if (streamPlayerResponse == null) {
@@ -735,9 +754,10 @@ object YTPlayerUtils {
         format: PlayerResponse.StreamingData.Format,
         videoId: String,
         client: YouTubeClient? = null,
+        authState: com.arturo254.opentune.innertube.PlaybackAuthState = YouTube.currentPlaybackAuthState(),
     ): String? {
         Timber.tag(logTag).i("Finding stream URL for format: ${format.mimeType}, videoId: $videoId")
-        var url = NewPipeUtils.getStreamUrl(format, videoId, client)
+        var url = NewPipeUtils.getStreamUrl(format, videoId, client, authState)
             .onSuccess { Timber.tag(logTag).i("Stream URL obtained successfully") }
             .onFailure {
                 Timber.tag(logTag).e(it, "Failed to get stream URL")
