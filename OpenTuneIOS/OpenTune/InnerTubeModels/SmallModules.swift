@@ -1199,10 +1199,10 @@ enum OTTtmlParser {
         }
 
         let agentAttr = pElement.getAttribute("ttm:agent")
-        let agent: String? = !agentAttr.isEmpty ? agentAttr : pElement.attributes
+        let fallbackAgentAttr = pElement.attributes
             .first { $0.name.lowercased().hasSuffix("agent") }?
             .value
-            .flatMap { $0.isEmpty ? nil : $0 }
+        let agent: String? = !agentAttr.isEmpty ? agentAttr : (fallbackAgentAttr?.isEmpty == false ? fallbackAgentAttr : nil)
         let lineKey = readAttributeBySuffix(pElement, suffix: "key")
         let transliteration = lineKey.flatMap { transliterations[$0] }
         let translation = lineKey.flatMap { translations[$0] }

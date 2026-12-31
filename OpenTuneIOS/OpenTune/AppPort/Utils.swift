@@ -3674,7 +3674,7 @@ final class OTUtilSyncManager {
                     let timestamp = Self.likedSongTimestamp(
                         baseTimestamp: baseTimestamp, index: index)
                     group.addTask { @MainActor [weak self] in
-                        guard let self, isSyncStillEnabled(gen: gen) else { return }
+                        guard let self, self.isSyncStillEnabled(gen: gen) else { return }
                         await dbWriteSemaphore.withPermit {
                             await MainActor.run {
                                 guard self.isSyncStillEnabled(gen: gen) else { return }
@@ -3737,7 +3737,7 @@ final class OTUtilSyncManager {
             await withTaskGroup(of: Void.self) { group in
                 for song in remoteSongs {
                     group.addTask { @MainActor [weak self] in
-                        guard let self, isSyncStillEnabled(gen: gen) else { return }
+                        guard let self, self.isSyncStillEnabled(gen: gen) else { return }
                         await dbWriteSemaphore.withPermit {
                             await MainActor.run {
                                 guard self.isSyncStillEnabled(gen: gen) else { return }
@@ -3798,7 +3798,7 @@ final class OTUtilSyncManager {
             await withTaskGroup(of: Void.self) { group in
                 for album in remoteAlbums {
                     group.addTask { @MainActor [weak self] in
-                        guard let self, isSyncStillEnabled(gen: gen) else { return }
+                        guard let self, self.isSyncStillEnabled(gen: gen) else { return }
                         await dbWriteSemaphore.withPermit {
                             let dbAlbum = await MainActor.run { self.database.album(id: album.id) }
                             // YouTube.album(album.browseId)
@@ -3902,7 +3902,7 @@ final class OTUtilSyncManager {
             await withTaskGroup(of: Void.self) { group in
                 for artist in remoteArtists {
                     group.addTask { @MainActor [weak self] in
-                        guard let self, isSyncStillEnabled(gen: gen) else { return }
+                        guard let self, self.isSyncStillEnabled(gen: gen) else { return }
                         await dbWriteSemaphore.withPermit {
                             await MainActor.run {
                                 guard self.isSyncStillEnabled(gen: gen) else { return }
@@ -3953,12 +3953,12 @@ final class OTUtilSyncManager {
                 return
             case .success(let items):
                 if !isSyncStillEnabled(gen: gen) { return }
-                let remotePlaylists = items.compactMap { item -> OTPagePlaylistItem? in
+                let remotePlaylists = Array(items.compactMap { item -> OTPagePlaylistItem? in
                     if case .playlist(let playlist) = item { return playlist }
                     return nil
                 }
                 .filter { $0.id != "LM" && $0.id != "SE" }
-                .reversed()
+                .reversed())
 
                 if remotePlaylists.isEmpty {
                     // Timber.w("syncSavedPlaylists: No playlists found")
@@ -4067,7 +4067,7 @@ final class OTUtilSyncManager {
         await withTaskGroup(of: Void.self) { group in
             for playlist in autoSyncPlaylists {
                 group.addTask { @MainActor [weak self] in
-                    guard let self, isSyncStillEnabled(gen: gen) else { return }
+                    guard let self, self.isSyncStillEnabled(gen: gen) else { return }
                     await dbWriteSemaphore.withPermit {
                         guard let browseId = playlist.playlist.browseId else {
                             // Timber.w("syncAutoSyncPlaylists: browseId is null ...")

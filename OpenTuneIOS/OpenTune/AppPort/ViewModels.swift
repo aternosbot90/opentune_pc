@@ -5567,7 +5567,7 @@ final class OTOnlinePlaylistViewModel: ObservableObject {
                             if case .success(let info) = await OTYouTube
                                 .getMediaInfo(videoId: videoId),
                                let count = info.viewCount, count >= 0 {
-                                viewCounts[videoId] = count
+                                self.viewCounts[videoId] = count
                             }
                         }
                         viewCountsInFlight.remove(videoId)

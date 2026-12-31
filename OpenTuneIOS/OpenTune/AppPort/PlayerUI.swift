@@ -5219,10 +5219,13 @@ struct OTQQueueScreen: View {
         let isActive = window.uid == currentPlayingUid
         let isDragging = draggingUid == window.uid
         // Finger-follow offset: translation minus slots already moved live.
-        let dragOffsetY = isDragging
+        let dragOffsetY: CGFloat = isDragging
             ? dragTranslationY - CGFloat(index - dragStartIndex) * OTTheme.listItemHeight
             : 0
         let isSelectedRow: Bool = selection && selectedSongs.contains(where: { $0.id == window.id })
+        let rowDragGesture: AnyGesture<DragGesture.Value>? = effectiveLocked
+            ? nil
+            : dragGesture(index: index, window: window, proxy: proxy)
         OTQQueueRow(song: window,
                     isSelected: isSelectedRow,
                     isActive: isActive,
@@ -5231,8 +5234,7 @@ struct OTQQueueScreen: View {
                     backgroundColor: config.backgroundColor,
                     showDragHandle: !effectiveLocked,
                     onMenuClick: { config.onRowMenu(window) },
-                    dragHandleGesture: effectiveLocked ? nil
-                        : AnyGesture(dragGesture(index: index, window: window, proxy: proxy)))
+                    dragHandleGesture: rowDragGesture)
             .id(window.uid)
             .offset(x: swipeUid == window.uid ? swipeOffsetX : 0, y: dragOffsetY)
             .zIndex(isDragging ? 1 : 0)
@@ -5284,8 +5286,9 @@ struct OTQQueueScreen: View {
     /// [0, lastIndex]; auto-scroll inside scrollThresholdPadding
     /// (systemBars + ListItemHeight top/bottom). Commit on drag end.
     private func dragGesture(index: Int, window: OTQSong,
-                             proxy: ScrollViewProxy) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                             proxy: ScrollViewProxy) -> AnyGesture<DragGesture.Value> {
+        AnyGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
                 if draggingUid == nil {
                     draggingUid = window.uid
@@ -5344,6 +5347,7 @@ struct OTQQueueScreen: View {
                 draggingUid = nil
                 dragTranslationY = 0
             }
+        )
     }
 
     /// SwipeToDismissBox positionalThreshold = { totalDistance -> totalDistance }
@@ -7670,11 +7674,11 @@ struct OTMPThumbnailPageView: View {
             canvasFetchInFlight = false
             return
         }
-        guard let songTitleRaw = page.metadata?.title.map({ String($0) }).flatMap({
-                  $0.isBlankOTMP ? nil : $0 }) ?? page.fallbackTitle
+        let rawTitle = page.metadata?.title
+        guard let songTitleRaw = (rawTitle?.isBlankOTMP == false ? rawTitle : nil) ?? page.fallbackTitle
         else { return }
-        let artistNameRaw = page.metadata?.artists.first?.name.flatMap({
-            $0.isBlankOTMP ? nil : $0 }) ?? page.fallbackArtist ?? ""
+        let rawArtist = page.metadata?.artists.first?.name
+        let artistNameRaw = (rawArtist?.isBlankOTMP == false ? rawArtist : nil) ?? page.fallbackArtist ?? ""
         // ✅ CORREGIDO: álbum desde metadata, luego mediaMetadata.albumTitle.
         let albumName = page.metadata?.albumTitle ?? page.fallbackAlbum
         // storefront computed in Kotlin (Locale country, lowercase, else

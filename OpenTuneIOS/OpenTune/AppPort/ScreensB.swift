@@ -3264,7 +3264,7 @@ struct OTSBTourStage: View {
 
             GeometryReader { geo in
                 HStack(spacing: 0) {
-                    ForEach(Array(config.pages.indices), id: \.self) { pageIndex in
+                    ForEach(0..<config.pages.count, id: \.self) { pageIndex in
                         let page = config.pages[pageIndex]
                         // offset = (currentPage - pageIndex) + currentPageOffsetFraction
                         let offset = Double(currentPage - pageIndex)
@@ -7030,9 +7030,9 @@ struct OTSBPlaylistShortcutGrid: View {
                         .contentShape(Rectangle())
                         .otsbCombinedClickable(onClick: { onClick(hero.route) },
                                                onLongClick: { onLongClick(hero.route) })
-                    ForEach(Array(entries.dropFirst().otsbChunked(columns).indices),
-                            id: \.self) { rowIndex in
-                        let rowEntries = entries.dropFirst().otsbChunked(columns)[rowIndex]
+                    let rows = Array(entries.dropFirst()).otsbChunked(columns)
+                    ForEach(0..<rows.count, id: \.self) { rowIndex in
+                        let rowEntries = rows[rowIndex]
                         HStack(spacing: 4) {
                             ForEach(Array(rowEntries.enumerated()), id: \.element.id) { index, entry in
                                 let position: OTSB4GridPosition =
@@ -7912,9 +7912,9 @@ struct OTSBLibraryShortcutGrid: View {
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { onClick(hero.route) }
-                ForEach(Array(entries.dropFirst().otsbChunked(2).indices),
-                        id: \.self) { rowIndex in
-                    let rowEntries = entries.dropFirst().otsbChunked(2)[rowIndex]
+                let rows = Array(entries.dropFirst()).otsbChunked(2)
+                ForEach(0..<rows.count, id: \.self) { rowIndex in
+                    let rowEntries = rows[rowIndex]
                     HStack(spacing: 4) {
                         ForEach(Array(rowEntries.enumerated()), id: \.element.id) { index, entry in
                             let position: OTSB4GridPosition =

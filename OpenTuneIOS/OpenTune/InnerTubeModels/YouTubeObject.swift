@@ -965,24 +965,16 @@ enum OTYouTube {
                     return nil
                 }
             let header = d(response, "header")
-            let thumbnail = OTPageJSON.thumbnailUrl(
-                    d(d(header, "musicImmersiveHeaderRenderer"), "thumbnail"))
-                ?? OTPageJSON.thumbnailUrl(
-                    d(d(header, "musicVisualHeaderRenderer"), "foregroundThumbnail"))
-                ?? OTPageJSON.thumbnailUrl(
-                    d(d(header, "musicDetailHeaderRenderer"), "thumbnail"))
-                ?? OTPageJSON.thumbnailUrl(
-                    d(d(d(header, "musicEditablePlaylistDetailHeaderRenderer"),
-                        "header"), "musicDetailHeaderRenderer")
-                        .flatMap { d($0, "thumbnail") })
-                ?? OTPageJSON.thumbnailUrl(
-                    d(d(d(header, "musicEditablePlaylistDetailHeaderRenderer"),
-                        "header"), "musicResponsiveHeaderRenderer")
-                        .flatMap { d($0, "thumbnail") })
-                ?? lastThumbnailUrl(d(header, "musicHeaderRenderer")?["thumbnail"])
-                ?? lastThumbnailUrl(
-                    d(header, "musicHeaderRenderer")?["straplineThumbnail"])
-                ?? browseItems.lazy.flatMap { $0.items }.compactMap { $0.thumbnail }.first
+            let editableHeader = d(d(header, "musicEditablePlaylistDetailHeaderRenderer"), "header")
+            let thumb1 = OTPageJSON.thumbnailUrl(d(d(header, "musicImmersiveHeaderRenderer"), "thumbnail"))
+            let thumb2 = OTPageJSON.thumbnailUrl(d(d(header, "musicVisualHeaderRenderer"), "foregroundThumbnail"))
+            let thumb3 = OTPageJSON.thumbnailUrl(d(d(header, "musicDetailHeaderRenderer"), "thumbnail"))
+            let thumb4 = OTPageJSON.thumbnailUrl(d(d(editableHeader, "musicDetailHeaderRenderer"), "thumbnail"))
+            let thumb5 = OTPageJSON.thumbnailUrl(d(d(editableHeader, "musicResponsiveHeaderRenderer"), "thumbnail"))
+            let thumb6 = lastThumbnailUrl(d(header, "musicHeaderRenderer")?["thumbnail"])
+            let thumb7 = lastThumbnailUrl(d(header, "musicHeaderRenderer")?["straplineThumbnail"])
+            let thumb8 = browseItems.lazy.flatMap { $0.items }.compactMap { $0.thumbnail }.first
+            let thumbnail = thumb1 ?? thumb2 ?? thumb3 ?? thumb4 ?? thumb5 ?? thumb6 ?? thumb7 ?? thumb8
             return OTBrowseResult(
                 title: OTPageJSON.firstRunText(
                     d(header, "musicHeaderRenderer")?["title"]),
@@ -1658,7 +1650,7 @@ enum OTYouTube {
             let response = try JSONDecoder().decode(
                 OTAccountMenuResponse.self, from: data)
             let accountInfo = response.actions.first?
-                .openPopupAction.popup.multiPageMenuRenderer?
+                .openPopupAction.popup.multiPageMenuRenderer
                 .header?.activeAccountHeaderRenderer
                 .toAccountInfo()
             guard let accountInfo else {
