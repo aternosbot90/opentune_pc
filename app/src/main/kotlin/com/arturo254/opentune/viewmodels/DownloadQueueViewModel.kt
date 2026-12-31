@@ -31,6 +31,9 @@ data class DownloadItem(
     val download: Download,
     val song: Song?,
     val title: String,
+    val percent: Float = download.percentDownloaded.coerceIn(0f, 100f),
+    val speedBytesPerSec: Double = 0.0,
+    val etaSeconds: Long? = null,
 )
 
 @HiltViewModel
@@ -42,18 +45,23 @@ class DownloadQueueViewModel @Inject constructor(
 
     val downloads = combine(
         downloadUtil.downloads,
+        downloadUtil.downloadStats,
         database.allSongs()
-    ) { downloadMap, allSongs ->
+    ) { downloadMap, statsMap, allSongs ->
         val songMap = allSongs.associateBy { it.id }
         downloadMap.values
             .filter { it.state != Download.STATE_COMPLETED }
             .map { download ->
+                val stats = statsMap[download.request.id]
                 DownloadItem(
                     download = download,
                     song = songMap[download.request.id],
-                    title = download.request.data?.let { Util.fromUtf8Bytes(it) } 
-                        ?: songMap[download.request.id]?.song?.title 
-                        ?: download.request.id
+                    title = download.request.data?.let { Util.fromUtf8Bytes(it) }
+                        ?: songMap[download.request.id]?.song?.title
+                        ?: download.request.id,
+                    percent = (stats?.percent ?: download.percentDownloaded).coerceIn(0f, 100f),
+                    speedBytesPerSec = stats?.speedBytesPerSec ?: 0.0,
+                    etaSeconds = stats?.etaSeconds,
                 )
             }
             .sortedBy { it.download.startTimeMs }

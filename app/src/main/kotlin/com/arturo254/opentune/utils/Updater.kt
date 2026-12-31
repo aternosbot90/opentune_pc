@@ -81,7 +81,7 @@ data class UpdateInfo(
     val publishedAt: String,
 )
 
-private const val APK_ASSET_NAME = "OpenTune-PC-3.1.67-universal-debug.apk"
+private const val APK_ASSET_NAME = "OpenTune-PC-3.1.68-universal-debug.apk"
 private const val NIGHTLY_JSON_URL = "https://pub-2218e6bbd5b948e1b5d882cf4d92086d.r2.dev/update.json"
 
 private data class ReleasesNetworkResult(

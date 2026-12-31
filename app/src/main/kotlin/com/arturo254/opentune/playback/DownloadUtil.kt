@@ -119,7 +119,23 @@ constructor(
             }.build()
     }
 
+    data class DownloadProgressStats(
+        val bytesDownloaded: Long = 0L,
+        val contentLength: Long = -1L,
+        val percent: Float = 0f,
+        val speedBytesPerSec: Double = 0.0,
+        val etaSeconds: Long? = null,
+    )
+
+    private data class SpeedSample(
+        val bytes: Long,
+        val timeMs: Long,
+        val smoothedSpeed: Double,
+    )
+
     val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
+    val downloadStats = MutableStateFlow<Map<String, DownloadProgressStats>>(emptyMap())
+    private val speedSamples = ConcurrentHashMap<String, SpeedSample>()
     private val downloadRetryCount = ConcurrentHashMap<String, Int>()
     private val MAX_DOWNLOAD_RETRIES = 4
 
@@ -263,6 +279,7 @@ constructor(
                             Download.STATE_COMPLETED -> {
                                 clearCancelled(download.request.id)
                                 downloadRetryCount.remove(download.request.id)
+                                speedSamples.remove(download.request.id)
                                 syncOfflineAssets(download.request.id)
                             }
                             Download.STATE_DOWNLOADING -> {
@@ -310,6 +327,7 @@ constructor(
                             }
                         }
                         downloadRetryCount.remove(download.request.id)
+                        speedSamples.remove(download.request.id)
                         songUrlCache.remove(download.request.id)
                     }
                 }
@@ -327,6 +345,73 @@ constructor(
             downloads.value = result
             retryFailedDownloads()
             syncLikedSongsDownloads()
+
+            // Live speed/percentage/ETA sampler for active downloads
+            launch {
+                while (isActive) {
+                    val active = downloadManager.currentDownloads
+                    if (active.isNotEmpty()) {
+                        val nowMs = System.currentTimeMillis()
+                        val updatedDownloads = downloads.value.toMutableMap()
+                        val updatedStats = mutableMapOf<String, DownloadProgressStats>()
+                        val activeIds = HashSet<String>(active.size)
+
+                        for (dl in active) {
+                            val id = dl.request.id
+                            activeIds.add(id)
+                            updatedDownloads[id] = dl
+
+                            val bytes = dl.bytesDownloaded.coerceAtLeast(0L)
+                            val total = dl.contentLength
+                            val pct = dl.percentDownloaded.coerceIn(0f, 100f)
+
+                            val prev = speedSamples[id]
+                            val smoothedSpeed = if (prev != null && nowMs - prev.timeMs >= 250L && bytes >= prev.bytes) {
+                                val dtSec = (nowMs - prev.timeMs) / 1000.0
+                                val instant = (bytes - prev.bytes) / dtSec
+                                if (prev.smoothedSpeed > 0.0) {
+                                    0.35 * instant + 0.65 * prev.smoothedSpeed
+                                } else {
+                                    instant
+                                }
+                            } else {
+                                prev?.smoothedSpeed ?: 0.0
+                            }
+                            if (prev == null || nowMs - prev.timeMs >= 250L) {
+                                speedSamples[id] = SpeedSample(bytes, nowMs, smoothedSpeed)
+                            }
+
+                            val estimatedTotal = when {
+                                total > 0L -> total
+                                pct > 1f && bytes > 0L -> ((bytes * 100.0) / pct).toLong()
+                                else -> -1L
+                            }
+                            val etaSec = if (estimatedTotal > bytes && smoothedSpeed > 512.0) {
+                                ((estimatedTotal - bytes) / smoothedSpeed).toLong().coerceAtLeast(1L)
+                            } else null
+
+                            updatedStats[id] = DownloadProgressStats(
+                                bytesDownloaded = bytes,
+                                contentLength = total,
+                                percent = pct,
+                                speedBytesPerSec = smoothedSpeed,
+                                etaSeconds = etaSec,
+                            )
+                        }
+
+                        speedSamples.keys.removeIf { it !in activeIds }
+                        downloads.value = updatedDownloads
+                        downloadStats.value = updatedStats
+                        delay(750L)
+                    } else {
+                        if (downloadStats.value.isNotEmpty()) {
+                            downloadStats.value = emptyMap()
+                        }
+                        speedSamples.clear()
+                        delay(1500L)
+                    }
+                }
+            }
 
             // Periodic auto-retry worker for any failed downloads
             while (isActive) {

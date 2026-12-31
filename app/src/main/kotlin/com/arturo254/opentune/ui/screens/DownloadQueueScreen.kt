@@ -114,7 +114,7 @@ fun DownloadQueueItem(
     item: DownloadItem,
     onRemove: () -> Unit,
 ) {
-    val progress = item.download.percentDownloaded / 100f
+    val progress = (item.percent / 100f).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(targetValue = progress, label = "DownloadProgress")
 
     Row(
@@ -144,7 +144,7 @@ fun DownloadQueueItem(
                 overflow = TextOverflow.Ellipsis
             )
 
-            val statusText = when (item.download.state) {
+            val baseStatus = when (item.download.state) {
                 Download.STATE_QUEUED -> stringResource(R.string.queued)
                 Download.STATE_DOWNLOADING -> stringResource(R.string.downloading)
                 Download.STATE_RESTARTING -> stringResource(R.string.restarting)
@@ -152,11 +152,27 @@ fun DownloadQueueItem(
                 Download.STATE_STOPPED -> stringResource(R.string.paused)
                 else -> ""
             }
+            val statusText = if (item.download.state == Download.STATE_DOWNLOADING) {
+                buildList {
+                    add(baseStatus)
+                    add("${item.percent.toInt()}%")
+                    if (item.speedBytesPerSec > 0.0) {
+                        add(formatDownloadSpeed(item.speedBytesPerSec))
+                    }
+                    item.etaSeconds?.let { add(formatEta(it)) }
+                }.joinToString(" • ")
+            } else if (item.download.state == Download.STATE_STOPPED && item.percent > 0f) {
+                "$baseStatus • ${item.percent.toInt()}%"
+            } else {
+                baseStatus
+            }
 
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -179,5 +195,25 @@ fun DownloadQueueItem(
                 modifier = Modifier.size(20.dp)
             )
         }
+    }
+}
+
+private fun formatDownloadSpeed(bytesPerSec: Double): String {
+    val kbPerSec = bytesPerSec / 1024.0
+    return if (kbPerSec >= 1024.0) {
+        String.format(java.util.Locale.US, "%.1f MB/s", kbPerSec / 1024.0)
+    } else {
+        String.format(java.util.Locale.US, "%.0f KB/s", kbPerSec.coerceAtLeast(1.0))
+    }
+}
+
+private fun formatEta(seconds: Long): String {
+    val s = seconds.coerceAtLeast(1L)
+    val mins = s / 60L
+    val remSec = s % 60L
+    return when {
+        mins >= 60L -> "${mins / 60L}h ${mins % 60L}m left"
+        mins > 0L -> "${mins}m ${remSec}s left"
+        else -> "${remSec}s left"
     }
 }
