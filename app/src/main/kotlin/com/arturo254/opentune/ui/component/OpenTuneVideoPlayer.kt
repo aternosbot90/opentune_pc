@@ -61,6 +61,7 @@ fun OpenTuneVideoPlayerBox(
     var networkSpeedBytesPerSec by remember { mutableDoubleStateOf(0.0) }
     var isDraggingSlider by remember { mutableStateOf(false) }
     var sliderDragPositionMs by remember { mutableLongStateOf(0L) }
+    var playbackErrorText by remember(stream?.videoId) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(stream?.qualityLabel) {
         if (!stream?.qualityLabel.isNullOrBlank()) {
@@ -68,15 +69,31 @@ fun OpenTuneVideoPlayerBox(
         }
     }
 
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(exoPlayer, stream) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                if (playing) playbackErrorText = null
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val qualities = stream?.availableQualities.orEmpty()
+                val curIdx = qualities.indexOfFirst { it.label == selectedQualityLabel }
+                val fallback = if (curIdx >= 0 && curIdx + 1 < qualities.size) {
+                    qualities[curIdx + 1]
+                } else null
+                if (fallback != null && onQualitySelected != null) {
+                    selectedQualityLabel = fallback.label
+                    playbackErrorText = null
+                    onQualitySelected.invoke(fallback, exoPlayer.currentPosition.coerceAtLeast(0L))
+                } else {
+                    playbackErrorText = error.cause?.message ?: error.message ?: "Video playback error (${error.errorCodeName})"
+                }
             }
         }
         exoPlayer.addListener(listener)
@@ -182,9 +199,9 @@ fun OpenTuneVideoPlayerBox(
                     fontWeight = FontWeight.Medium,
                 )
             }
-        } else if (errorMessage != null && stream == null) {
+        } else if (playbackErrorText != null || (errorMessage != null && stream == null)) {
             Text(
-                text = errorMessage,
+                text = playbackErrorText ?: errorMessage.orEmpty(),
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(16.dp),
@@ -412,7 +429,7 @@ fun prepareVideoExoPlayer(
                 .createMediaSource(MediaItem.fromUri(videoUrl))
             val aSrc = ProgressiveMediaSource.Factory(dsFactory)
                 .createMediaSource(MediaItem.fromUri(audioUrl))
-            MergingMediaSource(vSrc, aSrc)
+            MergingMediaSource(true, true, vSrc, aSrc)
         }
         videoUrl.contains(".m3u8") -> {
             HlsMediaSource.Factory(dsFactory)

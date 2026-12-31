@@ -836,7 +836,10 @@ object YTPlayerUtils {
 
     private val videoStreamCache = java.util.concurrent.ConcurrentHashMap<String, CachedVideoStreamEntry>()
 
+    @Volatile private var videoDataSourceFactory: androidx.media3.datasource.DataSource.Factory? = null
+
     fun createVideoDataSourceFactory(): androidx.media3.datasource.DataSource.Factory {
+        videoDataSourceFactory?.let { return it }
         val baseClient = currentStreamClient().newBuilder()
             .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
@@ -847,7 +850,9 @@ object YTPlayerUtils {
                 chain.proceed(builder.build())
             }
             .build()
-        return androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(baseClient)
+        return androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(baseClient).also {
+            videoDataSourceFactory = it
+        }
     }
 
     fun searchYouTubeVideos(query: String): List<com.arturo254.opentune.innertube.models.SongItem> {
@@ -1005,7 +1010,9 @@ object YTPlayerUtils {
                             val vUrl = findUrlOrNull(vFmt, targetId, client, noAuthState) ?: continue
                             qualities.add(VideoQualityOption("${h}p", h, vUrl))
                         }
-                        val validDefault = qualities.firstOrNull { validateStatus(it.videoUrl, client.userAgent) }
+                        val sortedQualities = qualities.sortedByDescending { it.height }
+                        val preferredOrder = sortedQualities.filter { it.height <= 720 } + sortedQualities.filter { it.height > 720 }
+                        val validDefault = preferredOrder.firstOrNull { validateStatus(it.videoUrl, client.userAgent) }
                         if (validDefault != null) {
                             val resolved = ResolvedVideoStream(
                                 videoId = targetId,
@@ -1013,7 +1020,7 @@ object YTPlayerUtils {
                                 audioUrl = aUrl,
                                 userAgent = client.userAgent,
                                 qualityLabel = validDefault.label,
-                                availableQualities = qualities.sortedByDescending { it.height },
+                                availableQualities = sortedQualities,
                             )
                             videoStreamCache[cacheKey] = CachedVideoStreamEntry(resolved, System.currentTimeMillis() + 45L * 60L * 1000L)
                             return@coroutineScope resolved
