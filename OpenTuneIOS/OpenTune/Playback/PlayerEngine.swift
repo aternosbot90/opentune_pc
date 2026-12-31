@@ -278,6 +278,7 @@ final class PlayerEngine: ObservableObject {
             let asset: AVURLAsset
             if let userAgent, !userAgent.isEmpty, url.isFileURL == false {
                 asset = AVURLAsset(url: url, options: [
+                    AVURLAssetHTTPUserAgentKey: userAgent,
                     "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent],
                 ])
             } else {

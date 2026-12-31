@@ -798,6 +798,7 @@ struct MusicVideoView: View {
             let asset: AVURLAsset
             if let ua = resolved.userAgent, !ua.isEmpty {
                 asset = AVURLAsset(url: resolved.url, options: [
+                    AVURLAssetHTTPUserAgentKey: ua,
                     "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": ua]
                 ])
             } else {

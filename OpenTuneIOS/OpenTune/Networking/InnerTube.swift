@@ -509,7 +509,6 @@ struct InnerTube {
                   login: true, extra: [:]),
         ]
         let quality = Prefs.string(PrefKey.audioQuality, "AUTO")
-        var fallbackStream: StreamFormat? = nil
         for client in clients {
             var clientDict: JSON = [
                 "clientName": client.name, "clientVersion": client.version,
@@ -583,10 +582,10 @@ struct InnerTube {
                 loudnessDb: loudness,
                 contentLength: cl,
                 userAgent: client.ua)
-            if fallbackStream == nil { fallbackStream = candidate }
-            // Probe past YouTube's 1 MB (~59s) unauthenticated cutoff so we
-            // don't return a stream that stops mid-song.
-            let probeRange = (cl > 0 && cl <= 1_048_576) ? "bytes=0-0" : "bytes=1048576-1048576"
+            // Probe the tail of the stream: YouTube caps unauthenticated IOS/ANDROID
+            // URLs at 1 MB (~59s) and returns 403 for the tail (causing AVPlayer
+            // "unknown error" at 0:00). Only accept URLs whose tail returns 200/206.
+            let probeRange = cl > 2048 ? "bytes=\(cl - 2048)-\(cl - 1)" : "bytes=0-0"
             if await validateStreamURL(url, userAgent: client.ua, range: probeRange) {
                 return candidate
             }
@@ -602,7 +601,6 @@ struct InnerTube {
                 contentLength: 0,
                 userAgent: extracted.userAgent)
         }
-        if let fallbackStream { return fallbackStream }
         throw InnerTubeError.noStream
     }
 
@@ -707,7 +705,7 @@ struct InnerTube {
             for fmt in muxed {
                 if let url = URL(string: JSONWalk.str(fmt["url"]) ?? "") {
                     let cl = Int64(JSONWalk.str(fmt["contentLength"]) ?? "") ?? 0
-                    let probe = (cl > 0 && cl <= 1_048_576) ? "bytes=0-0" : "bytes=1048576-1048576"
+                    let probe = cl > 2048 ? "bytes=\(cl - 2048)-\(cl - 1)" : "bytes=0-0"
                     if await validateStreamURL(url, userAgent: iosUA, range: probe) {
                         return (url, iosUA)
                     }
