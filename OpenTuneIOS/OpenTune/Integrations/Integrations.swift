@@ -228,7 +228,7 @@ enum CanvasArtwork {
             .init(name: "entity", value: "song"), .init(name: "limit", value: "1"),
         ]
         guard let (data, _) = try? await URLSession.shared.data(from: comps.url!),
-              let json = try JSONSerialization.jsonObject(with: data) as? JSON,
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON,
               let first = (json["results"] as? [Any])?.first as? JSON,
               let art = JSONWalk.str(first["artworkUrl100"]) else { return nil }
         return URL(string: art.replacingOccurrences(of: "100x100", with: "1200x1200"))

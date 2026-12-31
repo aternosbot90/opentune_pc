@@ -3531,11 +3531,13 @@ enum OTAudioDecoder {
 
         var outputChannels = 1
         var outputRate = 0
-        if let description = track.formatDescriptions.first,
-           let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(
-               description)?.pointee {
-            if asbd.mChannelsPerFrame > 0 { outputChannels = Int(asbd.mChannelsPerFrame) }
-            if asbd.mSampleRate > 0 { outputRate = Int(asbd.mSampleRate) }
+        if let rawDescription = track.formatDescriptions.first {
+            let description = rawDescription as! CMAudioFormatDescription
+            if let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(
+                description)?.pointee {
+                if asbd.mChannelsPerFrame > 0 { outputChannels = Int(asbd.mChannelsPerFrame) }
+                if asbd.mSampleRate > 0 { outputRate = Int(asbd.mSampleRate) }
+            }
         }
 
         let reader: AVAssetReader
