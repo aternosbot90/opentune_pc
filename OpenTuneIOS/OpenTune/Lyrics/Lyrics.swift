@@ -95,7 +95,7 @@ enum LyricsHelper {
 
     static func fetch(for song: SongItem) async -> [LyricsLine] {
         for provider in providers() {
-            if let raw = (try? await provider.lyrics(for: song)) ?? nil, !raw.isEmpty {
+            if let raw = try? await provider.lyrics(for: song), let raw, !raw.isEmpty {
                 return LyricsParser.parse(raw)
             }
         }

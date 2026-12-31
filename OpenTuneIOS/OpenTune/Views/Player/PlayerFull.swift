@@ -258,6 +258,7 @@ struct OTLoopingVideoView: UIViewRepresentable {
         let layer = AVPlayerLayer(player: queuePlayer)
         layer.videoGravity = .resizeAspectFill
         layer.frame = view.bounds
+        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         view.layer.addSublayer(layer)
         queuePlayer.play()
         return view

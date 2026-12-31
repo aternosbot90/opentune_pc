@@ -31,6 +31,7 @@ targets:
       - path: OpenTune/Resources/opentune-mini-v2.json
       - path: OpenTune/Resources/translator_languages.json
       - path: OpenTune/Resources/poppins.ttf
+      - path: OpenTune/Resources/Localizations
     info:
       path: OpenTune/Resources/Info.plist
       properties:

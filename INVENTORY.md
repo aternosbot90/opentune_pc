@@ -1,0 +1,793 @@
+# OpenTune Android -> iOS Inventory
+
+- App: OpenTune PC, applicationId `com.throttlekillz.opentune.pc`, versionName 3.1.29 (139), compile/target SDK 36, minSdk 26
+- Zip contents: 751 files, 168,883 lines in kt/java/cpp/xml/kts
+- Kotlin files: 401, XML: 273, C/C++: 8
+
+## CRITICAL: missing modules in zip
+
+build.gradle.kts depends on project modules NOT present in app.zip:
+
+- `:innertube`
+- `:spotify`
+- `:kugou`
+- `:lrclib`
+- `:lastfm`
+- `:betterlyrics`
+- `:kizzy`
+- `:simpmusic`
+- `:canvas`
+- `:shazamkit`
+- `:jossredconnect`
+
+Without `:innertube` (YouTube Music API client) etc. even the Android app cannot build from this zip alone. The iOS port re-implements the Innertube client surface used by the app (search/browse/next/player/suggestions) from scratch in Swift; Spotify/Discord/Shazam/Canvas integrations are ported as interface + settings + stub services pending those modules / API keys.
+
+## Android -> iOS mapping
+
+| Android | iOS |
+|---|---|
+| Jetpack Compose + Material3 | SwiftUI |
+| ExoPlayer/Media3 MusicService | AVPlayer + AVAudioSession + MPNowPlayingInfoCenter + MPRemoteCommandCenter |
+| Room (InternalDatabase, schemas v1-29) | SwiftData models mirroring entities |
+| DataStore PreferenceKeys.kt | @AppStorage / UserDefaults wrapper (same key names) |
+| Coil | AsyncImage + URLCache |
+| WorkManager downloads | URLSession background downloads |
+| Android Auto | CarPlay (entitlement required, stub) |
+| Home-screen widgets | WidgetKit (not in v1 target) |
+| Foreground service | Background audio mode |
+| Wake word / SpeechRecognizer | Speech framework + AVAudioEngine (permission-gated) |
+| C++ automix/discord bridge | Swift ports / stubs (see Playback/Automix.swift) |
+
+## All files in zip (path, lines)
+
+- `.gitignore`
+- `build.gradle.kts` — 416 lines
+- `keystore/release.keystore`
+- `libs/README.md` — 18 lines
+- `lint.xml` — 12 lines
+- `persistent-debug.keystore`
+- `proguard-rules.pro` — 146 lines
+- `schemas/com.arturo254.opentune.db.InternalDatabase/1.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/10.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/11.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/12.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/13.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/14.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/15.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/16.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/17.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/18.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/19.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/2.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/20.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/21.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/22.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/25.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/27.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/28.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/29.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/3.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/4.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/5.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/6.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/7.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/8.json`
+- `schemas/com.arturo254.opentune.db.InternalDatabase/9.json`
+- `src/debug/res/values/app_name.xml` — 4 lines
+- `src/debug/res/xml-v25/shortcuts.xml` — 23 lines
+- `src/main/AndroidManifest.xml` — 299 lines
+- `src/main/assets/opentune-mini-v2.json`
+- `src/main/assets/translator_languages.json`
+- `src/main/cpp/CMakeLists.txt`
+- `src/main/cpp/automix/CMakeLists.txt`
+- `src/main/cpp/automix/audio_analysis.cpp` — 693 lines
+- `src/main/cpp/automix/audio_analysis.h` — 152 lines
+- `src/main/cpp/automix/jni/analysis_jni.cpp` — 218 lines
+- `src/main/cpp/automix/jni/mp3_jni.c` — 101 lines
+- `src/main/cpp/automix/resampler.cpp` — 127 lines
+- `src/main/cpp/automix/resampler.h` — 65 lines
+- `src/main/cpp/automix/tempo_analysis.cpp` — 555 lines
+- `src/main/cpp/discord/CMakeLists.txt`
+- `src/main/cpp/discord/discord_bridge.cpp` — 304 lines
+- `src/main/kotlin/com/arturo254/opentune/App.kt` — 369 lines
+- `src/main/kotlin/com/arturo254/opentune/DebugActivity.kt` — 428 lines
+- `src/main/kotlin/com/arturo254/opentune/MainActivity.kt` — 2260 lines
+- `src/main/kotlin/com/arturo254/opentune/ai/GlobalWakeWordController.kt` — 1468 lines
+- `src/main/kotlin/com/arturo254/opentune/ai/MicDeviceManager.kt` — 105 lines
+- `src/main/kotlin/com/arturo254/opentune/ai/MiniIntentClassifier.kt` — 130 lines
+- `src/main/kotlin/com/arturo254/opentune/ai/OfflineSpeechModelManager.kt` — 176 lines
+- `src/main/kotlin/com/arturo254/opentune/ai/OpenTuneAiService.kt` — 884 lines
+- `src/main/kotlin/com/arturo254/opentune/constants/AndroidAutoConstants.kt` — 25 lines
+- `src/main/kotlin/com/arturo254/opentune/constants/Dimensions.kt` — 60 lines
+- `src/main/kotlin/com/arturo254/opentune/constants/HistorySource.kt` — 13 lines
+- `src/main/kotlin/com/arturo254/opentune/constants/LibraryFilter.kt` — 19 lines
+- `src/main/kotlin/com/arturo254/opentune/constants/MediaSessionConstants.kt` — 25 lines
+- `src/main/kotlin/com/arturo254/opentune/constants/PreferenceKeys.kt` — 753 lines
+- `src/main/kotlin/com/arturo254/opentune/constants/StatPeriod.kt` — 103 lines
+- `src/main/kotlin/com/arturo254/opentune/db/Converters.kt` — 28 lines
+- `src/main/kotlin/com/arturo254/opentune/db/DatabaseDao.kt` — 1671 lines
+- `src/main/kotlin/com/arturo254/opentune/db/MusicDatabase.kt` — 803 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/Album.kt` — 41 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/AlbumArtistMap.kt` — 37 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/AlbumEntity.kt` — 53 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/AlbumWithSongs.kt` — 44 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/Artist.kt` — 27 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/ArtistEntity.kt` — 58 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/Event.kt` — 35 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/EventWithSong.kt` — 25 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/FormatEntity.kt` — 26 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/LocalItem.kt` — 15 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/LyricsEntity.kt` — 22 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/PlayCountEntity.kt` — 24 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/Playlist.kt` — 48 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/PlaylistEntity.kt` — 70 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/PlaylistSong.kt` — 22 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/PlaylistSongMap.kt` — 39 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/PlaylistSongMapPreview.kt` — 22 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/RelatedSongMap.kt` — 37 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/SearchHistory.kt` — 27 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/SetVideoIdEntity.kt` — 19 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/Song.kt` — 60 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/SongAlbumMap.kt` — 37 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/SongArtistMap.kt` — 37 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/SongEntity.kt` — 80 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/SongWithStats.kt` — 20 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/SortedSongAlbumMap.kt` — 22 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/SortedSongArtistMap.kt` — 22 lines
+- `src/main/kotlin/com/arturo254/opentune/db/entities/TagEntity.kt` — 56 lines
+- `src/main/kotlin/com/arturo254/opentune/di/AppModule.kt` — 161 lines
+- `src/main/kotlin/com/arturo254/opentune/di/LyricsHelperEntryPoint.kt` — 22 lines
+- `src/main/kotlin/com/arturo254/opentune/di/NetworkModule.kt` — 29 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/ContextExt.kt` — 33 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/CoroutineExt.kt` — 35 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/ExoPlayerExtensions.kt` — 35 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/FileExt.kt` — 28 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/ListExt.kt` — 64 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/MediaItemExt.kt` — 90 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/PlayerExt.kt` — 112 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/QueueExt.kt` — 117 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/StringExt.kt` — 31 lines
+- `src/main/kotlin/com/arturo254/opentune/extensions/UtilExt.kt` — 16 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/BetterLyricsProvider.kt` — 55 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/HinglishTransliterator.kt` — 312 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/KuGouLyricsProvider.kt` — 40 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/LrcLibLyricsProvider.kt` — 40 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/LyricsEntry.kt` — 32 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/LyricsHelper.kt` — 225 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/LyricsOvhProvider.kt` — 59 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/LyricsPreloadManager.kt` — 193 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/LyricsProvider.kt` — 36 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/LyricsUtils.kt` — 443 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/MusixmatchLyricsProvider.kt` — 136 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/NetEaseLyricsProvider.kt` — 70 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/SimpMusicLyricsProvider.kt` — 42 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/YouTubeLyricsProvider.kt` — 109 lines
+- `src/main/kotlin/com/arturo254/opentune/lyrics/YouTubeSubtitleLyricsProvider.kt` — 37 lines
+- `src/main/kotlin/com/arturo254/opentune/models/ItemMetadata.kt` — 16 lines
+- `src/main/kotlin/com/arturo254/opentune/models/ItemsPage.kt` — 16 lines
+- `src/main/kotlin/com/arturo254/opentune/models/MediaMetadata.kt` — 136 lines
+- `src/main/kotlin/com/arturo254/opentune/models/PersistPlayerState.kt` — 26 lines
+- `src/main/kotlin/com/arturo254/opentune/models/PersistQueue.kt` — 73 lines
+- `src/main/kotlin/com/arturo254/opentune/models/PlaylistSuggestion.kt` — 30 lines
+- `src/main/kotlin/com/arturo254/opentune/models/SimilarRecommendation.kt` — 17 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/CrossfadeAudio.kt` — 694 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/CrossfadeAudioProcessor.kt` — 498 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/DownloadUtil.kt` — 470 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/EqualizerModels.kt` — 58 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/ExoDownloadService.kt` — 236 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/MediaLibrarySessionCallback.kt` — 928 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/MusicService.kt` — 5317 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/PlayerConnection.kt` — 232 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/SleepTimer.kt` — 75 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/AnalysisStore.kt` — 267 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/AudioDecoder.kt` — 425 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/LocalAudioSource.kt` — 127 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/MixAnalyzer.kt` — 227 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/StreamAudioSource.kt` — 95 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/TrackAnalysis.kt` — 168 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/TrackFeatures.kt` — 188 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/TransitionFilterProcessor.kt` — 292 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/TransitionPlanner.kt` — 1093 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/TransitionPolicy.kt` — 468 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/automix/VersionAligner.kt` — 80 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/queues/EmptyQueue.kt` — 22 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/queues/ListQueue.kt` — 27 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/queues/LocalAlbumRadio.kt` — 61 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/queues/LocalMixQueue.kt` — 74 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/queues/Queue.kt` — 66 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/queues/YouTubeAlbumRadio.kt` — 56 lines
+- `src/main/kotlin/com/arturo254/opentune/playback/queues/YouTubeQueue.kt` — 54 lines
+- `src/main/kotlin/com/arturo254/opentune/spotify/SpotifyAccountViewModel.kt` — 143 lines
+- `src/main/kotlin/com/arturo254/opentune/spotify/SpotifyDownloadManager.kt` — 211 lines
+- `src/main/kotlin/com/arturo254/opentune/spotify/SpotifyLibraryRepository.kt` — 345 lines
+- `src/main/kotlin/com/arturo254/opentune/spotify/SpotifyLibraryViewModel.kt` — 47 lines
+- `src/main/kotlin/com/arturo254/opentune/spotify/SpotifyPlaybackResolver.kt` — 107 lines
+- `src/main/kotlin/com/arturo254/opentune/spotify/SpotifyPlaylistQueue.kt` — 145 lines
+- `src/main/kotlin/com/arturo254/opentune/spotify/SpotifyPlaylistViewModel.kt` — 124 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherClient.kt` — 398 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherClock.kt` — 58 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherGuestPlaybackPlanner.kt` — 49 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherJson.kt` — 21 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherLink.kt` — 134 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherMessages.kt` — 217 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherModels.kt` — 103 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherOnlineApi.kt` — 192 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherOnlineEndpoint.kt` — 181 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherOnlineHost.kt` — 409 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherServer.kt` — 398 lines
+- `src/main/kotlin/com/arturo254/opentune/together/TogetherSync.kt` — 68 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/AnimatedAiBotIcon.kt` — 105 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/AppleDeviceSelector.kt` — 323 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/ArtistSeparatorsDialog.kt` — 230 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/AssignTagsDialog.kt` — 327 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/AutoResizeText.kt` — 105 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/BigSeekBar.kt` — 54 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/BottomSheet.kt` — 376 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/BottomSheetMenu.kt` — 109 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/BottomSheetPage.kt` — 185 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/ChipsRow.kt` — 224 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/CreatePlaylistDialog.kt` — 164 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/DebugPanel.kt` — 34 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/Dialog.kt` — 644 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/DragDrop.kt` — 404 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/DraggableScrollBarOverlay.kt` — 235 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/EmptyPlaceholder.kt` — 77 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/ExpressivePullToRefreshBox.kt` — 55 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/FloatingNavigationToolbar.kt` — 577 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/GridMenu.kt` — 207 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/HideOnScrollFAB.kt` — 124 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/IconButton.kt` — 120 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/Items.kt` — 2241 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/LanguageSelector.kt` — 316 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/Library.kt` — 257 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/LiquidGlass.kt` — 253 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/Lyrics.kt` — 2316 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/LyricsCardConfig.kt` — 110 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/LyricsCardLayouts.kt` — 1100 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/LyricsGlassStyle.kt` — 173 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/LyricsImageCard.kt` — 146 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/LyricsShareCarouselSheet.kt` — 636 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/LyricsV2.kt` — 1358 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/MarkdownText.kt` — 36 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/Material3SettingsGroup.kt` — 185 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/MediaHero.kt` — 310 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/NavigationTile.kt` — 71 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/NavigationTitle.kt` — 96 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/NewMenuComponents.kt` — 469 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/PlayerSlider.kt` — 247 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/PlayingIndicator.kt` — 121 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/Preference.kt` — 1655 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/ReleaseNotesCard.kt` — 137 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/SearchBar.kt` — 364 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/SortHeader.kt` — 128 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/SpotifyLibraryItems.kt` — 134 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/TagChip.kt` — 200 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/TagsManagementDialog.kt` — 382 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/ThumbnailCornerRadiusSelector.kt` — 420 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/WidgetSettings.kt` — 363 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/shimmer/ButtonPlaceholder.kt` — 29 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/shimmer/GridItemPlaceholder.kt` — 64 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/shimmer/ListItemPlaceholder.kt` — 61 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/shimmer/ShimmerHost.kt` — 72 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/component/shimmer/TextPlaceholder.kt` — 41 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/AddToPlaylistDialog.kt` — 498 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/AddToPlaylistDialogOnline.kt` — 359 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/AlbumMenu.kt` — 585 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/ArtistMenu.kt` — 209 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/ImportPlaylistDialog.kt` — 291 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/LoadingScreen.kt` — 110 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/LyricsMenu.kt` — 891 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/PlayerMenu.kt` — 1390 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/PlaylistMenu.kt` — 669 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/SelectionSongsMenu.kt` — 824 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/SongMenu.kt` — 960 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/YouTubeAlbumMenu.kt` — 539 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/YouTubeArtistMenu.kt` — 193 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/YouTubePlaylistMenu.kt` — 803 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/menu/YouTubeSongMenu.kt` — 578 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/CanvasArtworkPlayer.kt` — 232 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/CanvasArtworkResolver.kt` — 173 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/LyricsScreen.kt` — 901 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/MiniPlayer.kt` — 123 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/MiniPlayerComponents.kt` — 650 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/PlaybackError.kt` — 231 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/PlaybackErrorInfo.kt` — 99 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/Player.kt` — 2348 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/PlayerComponents.kt` — 4209 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/Queue.kt` — 1015 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/QueueComponents.kt` — 1310 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/player/Thumbnail.kt` — 895 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/AccountScreen.kt` — 208 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/AiAssistantScreen.kt` — 1513 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/AlbumScreen.kt` — 2028 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/AlwaysOnDisplayScreen.kt` — 1428 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/BrowseScreen.kt` — 152 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/CarModeScreen.kt` — 1865 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/ChartsScreen.kt` — 346 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/DownloadQueueScreen.kt` — 183 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/ExploreScreen.kt` — 441 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/FloatingVoiceOverlay.kt` — 230 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/HistoryScreen.kt` — 518 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/HomeScreen.kt` — 504 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/HomeScreenComponents.kt` — 1289 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/LoginScreen.kt` — 189 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/MoodAndGenresScreen.kt` — 377 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/MusicVideoScreen.kt` — 357 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/NavigationBuilder.kt` — 474 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/NewReleaseScreen.kt` — 1200 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/OnboardingPresentation.kt` — 1368 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/Screens.kt` — 61 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/StatsScreen.kt` — 798 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/YearInMusicScreen.kt` — 3480 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/YouTubeBrowseScreen.kt` — 289 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/artist/ArtistAlbumsScreen.kt` — 165 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/artist/ArtistItemsScreen.kt` — 345 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/artist/ArtistScreen.kt` — 1611 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/artist/ArtistSongsScreen.kt` — 219 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/FolderFilterBottomSheet.kt` — 345 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/LibraryAlbumsScreen.kt` — 351 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/LibraryArtistsScreen.kt` — 330 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/LibraryMixScreen.kt` — 1117 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/LibraryPlaylistsScreen.kt` — 557 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/LibraryScreen.kt` — 260 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/LibrarySongsScreen.kt` — 378 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/LibrarySpotifyPlaylistsScreen.kt` — 101 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/library/LocalSongsScreen.kt` — 586 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/musicrecognition/MusicRecognitionScreen.kt` — 1254 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/playlist/AutoPlaylistScreen.kt` — 919 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/playlist/CachePlaylistScreen.kt` — 777 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/playlist/LocalPlaylistScreen.kt` — 1559 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/playlist/OnlinePlaylistScreen.kt` — 1187 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/playlist/PlaylistSuggestionSection.kt` — 259 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/playlist/SpotifyPlaylistScreen.kt` — 963 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/playlist/TopPlaylistScreen.kt` — 926 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/search/LocalSearchScreen.kt` — 295 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/search/OnlineSearchResult.kt` — 381 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/search/OnlineSearchScreen.kt` — 375 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/AboutScreen.kt` — 974 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/AccountSettings.kt` — 984 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/AlwaysOnDisplaySettings.kt` — 1564 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/AndroidAutoSettings.kt` — 630 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/AppearanceSettings.kt` — 1134 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/BackupAndRestore.kt` — 1443 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/ChangelogScreen.kt` — 363 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/ContentSettings.kt` — 471 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/CustomizeBackground.kt` — 226 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/DebugSettings.kt` — 1217 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/DiscordExperimental.kt` — 351 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/DiscordLoginScreen.kt` — 221 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/DiscordPresenceManager.kt` — 570 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/DiscordSettings.kt` — 1005 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/DiscordSocialLoginScreen.kt` — 491 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/IntegrationScreen.kt` — 140 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/LastFMSettings.kt` — 533 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/ListenBrainzManager.kt` — 177 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/MusicTogetherScreen.kt` — 2352 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/PalettePickerScreen.kt` — 1704 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/PlayerSettings.kt` — 565 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/PoTokenExtractionActivity.kt` — 337 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/PoTokenScreen.kt` — 487 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/PrivacySettings.kt` — 212 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsComponents.kt` — 546 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsDataBuilders.kt` — 381 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsDimensions.kt` — 73 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsIntegrations.kt` — 116 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsLayout.kt` — 630 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsModels.kt` — 40 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsQuickActions.kt` — 151 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsScreen.kt` — 295 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/SettingsSearch.kt` — 59 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/StorageSettings.kt` — 673 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/ThemeCreatorScreen.kt` — 1457 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/screens/settings/UpdateScreen.kt` — 759 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/theme/PlayerBackgroundColorUtils.kt` — 100 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/theme/PlayerColorExtractor.kt` — 276 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/theme/PlayerSliderColors.kt` — 126 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/theme/Theme.kt` — 863 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/theme/Type.kt` — 140 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/AppBar.kt` — 135 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/FadingEdge.kt` — 149 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/ItemWrapper.kt` — 23 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/KeyUtils.kt` — 58 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/LazyGridSnapLayoutInfoProvider.kt` — 74 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/NavControllerUtils.kt` — 22 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/ResponsiveLayoutUtils.kt` — 42 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/ScrollUtils.kt` — 82 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/ShowMediaInfo.kt` — 378 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/StackBlurTransformation.kt` — 271 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/StringUtils.kt` — 64 lines
+- `src/main/kotlin/com/arturo254/opentune/ui/utils/YouTubeUtils.kt` — 75 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/AppKizzyLogger.kt` — 33 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/ArtworkStorage.kt` — 75 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/CacheModels.kt` — 34 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/CoilBitmapLoader.kt` — 115 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/ComposeDebugUtils.kt` — 107 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/ComposeToImage.kt` — 1075 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/DataStore.kt` — 176 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/DiscordImageResolver.kt` — 217 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/DiscordIntervalUtils.kt` — 40 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/DiscordRPC.kt` — 430 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/DiscordSocialSdkBridge.kt` — 268 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/DiscordSocialSdkInitCompat.kt` — 33 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/DiscordSocialSdkTokenStore.kt` — 38 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/GlobalLog.kt` — 61 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/HapticUtils.kt` — 285 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/LocalMediaScanner.kt` — 377 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/NetworkConnectivityObserver.kt` — 85 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/NetworkUtils.kt` — 28 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/PlaylistSuggestionQueryBuilder.kt` — 137 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/ResolveImages.kt` — 197 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/ScrobbleManager.kt` — 154 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/StreamClientUtils.kt` — 218 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/StringUtils.kt` — 52 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/SyncUtils.kt` — 604 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/TranslatorLanguages.kt` — 56 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/UpdateCheckWorker.kt` — 52 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/UpdateNotificationManager.kt` — 157 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/Updater.kt` — 705 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/Utils.kt` — 24 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/WebAuthSessionCleaner.kt` — 83 lines
+- `src/main/kotlin/com/arturo254/opentune/utils/YTPlayerUtils.kt` — 821 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/AboutViewModel.kt` — 129 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/AccountViewModel.kt` — 61 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/AlbumViewModel.kt` — 141 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/ArtistAlbumsViewModel.kt` — 31 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/ArtistItemsViewModel.kt` — 91 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/ArtistViewModel.kt` — 95 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/AutoPlaylistViewModel.kt` — 131 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/BackupRestoreViewModel.kt` — 931 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/BrowseViewModel.kt` — 52 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/CachePlaylistViewModel.kt` — 77 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/ChartsViewModel.kt` — 67 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/DownloadQueueViewModel.kt` — 120 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/ExploreViewModel.kt` — 84 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/FilebinUploader.kt` — 165 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/HistoryViewModel.kt` — 109 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/HomeViewModel.kt` — 570 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/LibraryViewModels.kt` — 540 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/LocalPlaylistViewModel.kt` — 558 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/LocalSearchViewModel.kt` — 103 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/LyricsMenuViewModel.kt` — 111 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/MoodAndGenresViewModel.kt` — 38 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/NewReleaseViewModel.kt` — 114 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/OnlinePlaylistViewModel.kt` — 178 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/OnlineSearchSuggestionViewModel.kt` — 108 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/OnlineSearchViewModel.kt` — 149 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/PoTokenViewModel.kt` — 55 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/StatsViewModel.kt` — 183 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/TopPlaylistViewModel.kt` — 44 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/YearInMusicViewModel.kt` — 146 lines
+- `src/main/kotlin/com/arturo254/opentune/viewmodels/YouTubeBrowseViewModel.kt` — 52 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/OpenTuneCompactWidget.kt` — 131 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/OpenTuneLargeWidget.kt` — 149 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/OpenTunePlayerWidget.kt` — 383 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/OpenTunePlayerWidgetReceiver.kt` — 14 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/OpenTuneVinylWidget.kt` — 144 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/PlayerWidgetActions.kt` — 77 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/PlayerWidgetState.kt` — 510 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/PlayerWidgetUpdater.kt` — 110 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/WidgetPreferences.kt` — 73 lines
+- `src/main/kotlin/com/arturo254/opentune/widget/WidgetPreferencesSync.kt` — 33 lines
+- `src/main/res/drawable/account.xml` — 9 lines
+- `src/main/res/drawable/add.xml` — 9 lines
+- `src/main/res/drawable/add_circle.xml` — 9 lines
+- `src/main/res/drawable/airplay.xml` — 34 lines
+- `src/main/res/drawable/album.xml` — 16 lines
+- `src/main/res/drawable/all_inclusive.xml` — 9 lines
+- `src/main/res/drawable/alternate_email.xml` — 9 lines
+- `src/main/res/drawable/android_auto.xml` — 9 lines
+- `src/main/res/drawable/android_cell.xml` — 9 lines
+- `src/main/res/drawable/animation.xml` — 9 lines
+- `src/main/res/drawable/anime_blank.png`
+- `src/main/res/drawable/arrow_back.xml` — 16 lines
+- `src/main/res/drawable/arrow_downward.xml` — 9 lines
+- `src/main/res/drawable/arrow_forward.xml` — 10 lines
+- `src/main/res/drawable/arrow_top_left.xml` — 9 lines
+- `src/main/res/drawable/arrow_upward.xml` — 9 lines
+- `src/main/res/drawable/artist.xml` — 9 lines
+- `src/main/res/drawable/auto_awesome.xml` — 9 lines
+- `src/main/res/drawable/backup.xml` — 9 lines
+- `src/main/res/drawable/bedtime.xml` — 9 lines
+- `src/main/res/drawable/block.xml` — 10 lines
+- `src/main/res/drawable/bluetooth.xml` — 9 lines
+- `src/main/res/drawable/blur_off.xml` — 9 lines
+- `src/main/res/drawable/blur_on.xml` — 9 lines
+- `src/main/res/drawable/bolt.xml` — 9 lines
+- `src/main/res/drawable/bookmark.xml` — 9 lines
+- `src/main/res/drawable/bookmark_filled.xml` — 9 lines
+- `src/main/res/drawable/build.xml` — 9 lines
+- `src/main/res/drawable/buttons.xml` — 9 lines
+- `src/main/res/drawable/cached.xml` — 9 lines
+- `src/main/res/drawable/calendar_today.xml` — 9 lines
+- `src/main/res/drawable/casino.xml` — 10 lines
+- `src/main/res/drawable/check.xml` — 9 lines
+- `src/main/res/drawable/check_box.xml` — 9 lines
+- `src/main/res/drawable/chevron_right.xml` — 9 lines
+- `src/main/res/drawable/clear_all.xml` — 9 lines
+- `src/main/res/drawable/close.xml` — 9 lines
+- `src/main/res/drawable/cloud_off.xml` — 9 lines
+- `src/main/res/drawable/cloud_upload.xml` — 9 lines
+- `src/main/res/drawable/code.xml` — 9 lines
+- `src/main/res/drawable/content_copy.xml` — 9 lines
+- `src/main/res/drawable/contrast.xml` — 9 lines
+- `src/main/res/drawable/copy.xml` — 9 lines
+- `src/main/res/drawable/dark_mode.xml` — 9 lines
+- `src/main/res/drawable/delete.xml` — 9 lines
+- `src/main/res/drawable/delete_history.xml` — 9 lines
+- `src/main/res/drawable/description.xml` — 9 lines
+- `src/main/res/drawable/deselect.xml` — 10 lines
+- `src/main/res/drawable/desktop_windows.xml` — 9 lines
+- `src/main/res/drawable/directions_car.xml` — 9 lines
+- `src/main/res/drawable/discord.xml` — 31 lines
+- `src/main/res/drawable/discover_tune.xml` — 9 lines
+- `src/main/res/drawable/done.xml` — 9 lines
+- `src/main/res/drawable/download.xml` — 9 lines
+- `src/main/res/drawable/downloading.xml` — 9 lines
+- `src/main/res/drawable/drag_handle.xml` — 9 lines
+- `src/main/res/drawable/drop_down.xml` — 9 lines
+- `src/main/res/drawable/edit.xml` — 9 lines
+- `src/main/res/drawable/equalizer.xml` — 9 lines
+- `src/main/res/drawable/error.xml` — 10 lines
+- `src/main/res/drawable/expand_less.xml` — 9 lines
+- `src/main/res/drawable/expand_more.xml` — 9 lines
+- `src/main/res/drawable/experiment.xml` — 9 lines
+- `src/main/res/drawable/explicit.xml` — 9 lines
+- `src/main/res/drawable/explore_filled.xml` — 9 lines
+- `src/main/res/drawable/explore_outlined.xml` — 16 lines
+- `src/main/res/drawable/facebook.xml` — 9 lines
+- `src/main/res/drawable/fast_forward.xml` — 9 lines
+- `src/main/res/drawable/favorite.xml` — 9 lines
+- `src/main/res/drawable/favorite_border.xml` — 9 lines
+- `src/main/res/drawable/favorite_filled.xml` — 9 lines
+- `src/main/res/drawable/favorite_outline.xml` — 9 lines
+- `src/main/res/drawable/filter_alt.xml` — 9 lines
+- `src/main/res/drawable/fire.xml` — 9 lines
+- `src/main/res/drawable/folder.xml` — 5 lines
+- `src/main/res/drawable/format_align_center.xml` — 9 lines
+- `src/main/res/drawable/format_align_left.xml` — 10 lines
+- `src/main/res/drawable/format_align_right.xml` — 9 lines
+- `src/main/res/drawable/format_paint.xml` — 9 lines
+- `src/main/res/drawable/fullscreen.xml` — 9 lines
+- `src/main/res/drawable/github.xml` — 9 lines
+- `src/main/res/drawable/google.xml` — 11 lines
+- `src/main/res/drawable/gradient.xml` — 10 lines
+- `src/main/res/drawable/graphic_eq.xml` — 9 lines
+- `src/main/res/drawable/grid_view.xml` — 9 lines
+- `src/main/res/drawable/group.xml` — 9 lines
+- `src/main/res/drawable/haptic.xml` — 9 lines
+- `src/main/res/drawable/headphones.xml` — 9 lines
+- `src/main/res/drawable/hide_image.xml` — 9 lines
+- `src/main/res/drawable/history.xml` — 9 lines
+- `src/main/res/drawable/home_filled.xml` — 9 lines
+- `src/main/res/drawable/home_outlined.xml` — 9 lines
+- `src/main/res/drawable/ic_download.xml` — 9 lines
+- `src/main/res/drawable/ic_music.xml` — 9 lines
+- `src/main/res/drawable/ic_music_placeholder.png`
+- `src/main/res/drawable/ic_pause_white.xml` — 9 lines
+- `src/main/res/drawable/ic_play_white.xml` — 9 lines
+- `src/main/res/drawable/image.xml` — 9 lines
+- `src/main/res/drawable/info.xml` — 9 lines
+- `src/main/res/drawable/input.xml` — 10 lines
+- `src/main/res/drawable/instagram.xml` — 9 lines
+- `src/main/res/drawable/integration.xml` — 9 lines
+- `src/main/res/drawable/join.xml` — 10 lines
+- `src/main/res/drawable/kick.xml` — 9 lines
+- `src/main/res/drawable/language.xml` — 9 lines
+- `src/main/res/drawable/leave.xml` — 10 lines
+- `src/main/res/drawable/library_add.xml` — 19 lines
+- `src/main/res/drawable/library_add_check.xml` — 16 lines
+- `src/main/res/drawable/library_filled.xml` — 9 lines
+- `src/main/res/drawable/library_music.xml` — 16 lines
+- `src/main/res/drawable/library_outlined.xml` — 9 lines
+- `src/main/res/drawable/link.xml` — 9 lines
+- `src/main/res/drawable/list.xml` — 10 lines
+- `src/main/res/drawable/listening.xml` — 9 lines
+- `src/main/res/drawable/location_on.xml` — 9 lines
+- `src/main/res/drawable/lock.xml` — 9 lines
+- `src/main/res/drawable/lock_open.xml` — 9 lines
+- `src/main/res/drawable/login.xml` — 10 lines
+- `src/main/res/drawable/logout.xml` — 9 lines
+- `src/main/res/drawable/lyrics.xml` — 37 lines
+- `src/main/res/drawable/lyrics_apple.xml` — 19 lines
+- `src/main/res/drawable/lyrics_preview.png`
+- `src/main/res/drawable/manage_search.xml` — 9 lines
+- `src/main/res/drawable/memory.xml` — 9 lines
+- `src/main/res/drawable/mic.xml` — 9 lines
+- `src/main/res/drawable/mix.xml` — 9 lines
+- `src/main/res/drawable/mood.xml` — 9 lines
+- `src/main/res/drawable/more_horiz.xml` — 9 lines
+- `src/main/res/drawable/more_vert.xml` — 9 lines
+- `src/main/res/drawable/motion_photos_on.xml` — 9 lines
+- `src/main/res/drawable/multi_user.xml` — 9 lines
+- `src/main/res/drawable/music_note.xml` — 9 lines
+- `src/main/res/drawable/nav_bar.xml` — 9 lines
+- `src/main/res/drawable/navigate_next.xml` — 10 lines
+- `src/main/res/drawable/new_release.xml` — 9 lines
+- `src/main/res/drawable/notifications.xml` — 9 lines
+- `src/main/res/drawable/offline.xml` — 9 lines
+- `src/main/res/drawable/opentune.xml` — 29 lines
+- `src/main/res/drawable/opentune_monochrome.xml` — 29 lines
+- `src/main/res/drawable/palette.xml` — 9 lines
+- `src/main/res/drawable/pause.xml` — 9 lines
+- `src/main/res/drawable/paypal.xml` — 11 lines
+- `src/main/res/drawable/person.xml` — 10 lines
+- `src/main/res/drawable/play.xml` — 9 lines
+- `src/main/res/drawable/player_preview.png`
+- `src/main/res/drawable/playlist_add.xml` — 9 lines
+- `src/main/res/drawable/playlist_import.xml` — 9 lines
+- `src/main/res/drawable/playlist_play.xml` — 9 lines
+- `src/main/res/drawable/policy.xml` — 9 lines
+- `src/main/res/drawable/queue_music.xml` — 10 lines
+- `src/main/res/drawable/radio.xml` — 9 lines
+- `src/main/res/drawable/radio_button_checked.xml` — 10 lines
+- `src/main/res/drawable/radio_button_unchecked.xml` — 9 lines
+- `src/main/res/drawable/remove.xml` — 9 lines
+- `src/main/res/drawable/repeat.xml` — 9 lines
+- `src/main/res/drawable/repeat_on.xml` — 9 lines
+- `src/main/res/drawable/repeat_one.xml` — 9 lines
+- `src/main/res/drawable/repeat_one_on.xml` — 9 lines
+- `src/main/res/drawable/replay.xml` — 9 lines
+- `src/main/res/drawable/resource_public.xml` — 9 lines
+- `src/main/res/drawable/restore.xml` — 9 lines
+- `src/main/res/drawable/screenshot.xml` — 9 lines
+- `src/main/res/drawable/search.xml` — 9 lines
+- `src/main/res/drawable/search_off.xml` — 9 lines
+- `src/main/res/drawable/security.xml` — 9 lines
+- `src/main/res/drawable/select.xml` — 9 lines
+- `src/main/res/drawable/select_all.xml` — 9 lines
+- `src/main/res/drawable/settings.xml` — 9 lines
+- `src/main/res/drawable/share.xml` — 5 lines
+- `src/main/res/drawable/shortcut_explore.xml` — 11 lines
+- `src/main/res/drawable/shortcut_library.xml` — 15 lines
+- `src/main/res/drawable/shortcut_search.xml` — 14 lines
+- `src/main/res/drawable/shuffle.xml` — 9 lines
+- `src/main/res/drawable/shuffle_on.xml` — 9 lines
+- `src/main/res/drawable/similar.xml` — 9 lines
+- `src/main/res/drawable/skip_next.xml` — 9 lines
+- `src/main/res/drawable/skip_previous.xml` — 9 lines
+- `src/main/res/drawable/sliders.xml` — 9 lines
+- `src/main/res/drawable/slow_motion_video.xml` — 9 lines
+- `src/main/res/drawable/small_icon.xml` — 27 lines
+- `src/main/res/drawable/speaker.xml` — 9 lines
+- `src/main/res/drawable/speed.xml` — 9 lines
+- `src/main/res/drawable/spotify_icon.png`
+- `src/main/res/drawable/star.xml` — 9 lines
+- `src/main/res/drawable/stats.xml` — 9 lines
+- `src/main/res/drawable/status.xml` — 9 lines
+- `src/main/res/drawable/storage.xml` — 9 lines
+- `src/main/res/drawable/style.xml` — 9 lines
+- `src/main/res/drawable/subscribe.xml` — 9 lines
+- `src/main/res/drawable/subscribed.xml` — 9 lines
+- `src/main/res/drawable/swap_vert.xml` — 9 lines
+- `src/main/res/drawable/swipe.xml` — 16 lines
+- `src/main/res/drawable/sync.xml` — 9 lines
+- `src/main/res/drawable/tab.xml` — 9 lines
+- `src/main/res/drawable/tag.xml` — 9 lines
+- `src/main/res/drawable/telegram.xml` — 9 lines
+- `src/main/res/drawable/text_fields.xml` — 9 lines
+- `src/main/res/drawable/thumbdown.xml` — 9 lines
+- `src/main/res/drawable/thumbup.xml` — 9 lines
+- `src/main/res/drawable/timer.xml` — 9 lines
+- `src/main/res/drawable/token.xml` — 9 lines
+- `src/main/res/drawable/translate.xml` — 9 lines
+- `src/main/res/drawable/trending_up.xml` — 10 lines
+- `src/main/res/drawable/tune.xml` — 9 lines
+- `src/main/res/drawable/uncheck_box.xml` — 9 lines
+- `src/main/res/drawable/update.xml` — 9 lines
+- `src/main/res/drawable/visibility.xml` — 9 lines
+- `src/main/res/drawable/visibility_off.xml` — 9 lines
+- `src/main/res/drawable/volume_off.xml` — 10 lines
+- `src/main/res/drawable/volume_up.xml` — 10 lines
+- `src/main/res/drawable/waves.xml` — 10 lines
+- `src/main/res/drawable/website.xml` — 9 lines
+- `src/main/res/drawable/wifi.xml` — 9 lines
+- `src/main/res/drawable/wifi_proxy.xml` — 9 lines
+- `src/main/res/font/anybody.ttf`
+- `src/main/res/font/linotte.otf`
+- `src/main/res/font/poppins.ttf`
+- `src/main/res/font/sfprodisplaybold.ttf`
+- `src/main/res/mipmap-anydpi-v26/ic_launcher.xml` — 6 lines
+- `src/main/res/mipmap-hdpi/ic_launcher.png`
+- `src/main/res/mipmap-hdpi/ic_launcher_background.png`
+- `src/main/res/mipmap-hdpi/ic_launcher_foreground.png`
+- `src/main/res/mipmap-hdpi/ic_launcher_monochrome.png`
+- `src/main/res/mipmap-mdpi/ic_launcher.png`
+- `src/main/res/mipmap-mdpi/ic_launcher_background.png`
+- `src/main/res/mipmap-mdpi/ic_launcher_foreground.png`
+- `src/main/res/mipmap-mdpi/ic_launcher_monochrome.png`
+- `src/main/res/mipmap-xhdpi/ic_launcher.png`
+- `src/main/res/mipmap-xhdpi/ic_launcher_background.png`
+- `src/main/res/mipmap-xhdpi/ic_launcher_foreground.png`
+- `src/main/res/mipmap-xhdpi/ic_launcher_monochrome.png`
+- `src/main/res/mipmap-xxhdpi/ic_launcher.png`
+- `src/main/res/mipmap-xxhdpi/ic_launcher_background.png`
+- `src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png`
+- `src/main/res/mipmap-xxhdpi/ic_launcher_monochrome.png`
+- `src/main/res/mipmap-xxxhdpi/ic_launcher.png`
+- `src/main/res/mipmap-xxxhdpi/ic_launcher_background.png`
+- `src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png`
+- `src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png`
+- `src/main/res/resources.properties`
+- `src/main/res/values/app_name.xml` — 4 lines
+- `src/main/res/values/ic_launcher_background.xml` — 4 lines
+- `src/main/res/values/opentune_strings.xml` — 797 lines
+- `src/main/res/values/strings.xml` — 866 lines
+- `src/main/res/values/styles.xml` — 14 lines
+- `src/main/res/values/values.xml` — 10 lines
+- `src/main/res/values-ar/opentune_strings.xml` — 253 lines
+- `src/main/res/values-ar/strings.xml` — 371 lines
+- `src/main/res/values-de-rDE/opentune_strings.xml` — 219 lines
+- `src/main/res/values-de-rDE/strings.xml` — 582 lines
+- `src/main/res/values-es/opentune_strings.xml` — 517 lines
+- `src/main/res/values-es/strings.xml` — 701 lines
+- `src/main/res/values-et/opentune_strings.xml` — 263 lines
+- `src/main/res/values-et/strings.xml` — 333 lines
+- `src/main/res/values-fr/opentune_strings.xml` — 277 lines
+- `src/main/res/values-fr/strings.xml` — 789 lines
+- `src/main/res/values-hi/strings.xml` — 87 lines
+- `src/main/res/values-in-rID/opentune_strings.xml` — 240 lines
+- `src/main/res/values-in-rID/strings.xml` — 611 lines
+- `src/main/res/values-it/opentune_strings.xml` — 244 lines
+- `src/main/res/values-it/strings.xml` — 630 lines
+- `src/main/res/values-iw/opentune_strings.xml` — 5 lines
+- `src/main/res/values-iw/strings.xml` — 6 lines
+- `src/main/res/values-ja/opentune_strings.xml` — 251 lines
+- `src/main/res/values-ja/strings.xml` — 726 lines
+- `src/main/res/values-ko/opentune_strings.xml` — 252 lines
+- `src/main/res/values-ko/strings.xml` — 641 lines
+- `src/main/res/values-ml/opentune_strings.xml` — 3 lines
+- `src/main/res/values-ml/strings.xml` — 3 lines
+- `src/main/res/values-ms/opentune_strings.xml` — 70 lines
+- `src/main/res/values-ms/strings.xml` — 3 lines
+- `src/main/res/values-night/styles.xml` — 14 lines
+- `src/main/res/values-nl/opentune_strings.xml` — 3 lines
+- `src/main/res/values-nl/strings.xml` — 3 lines
+- `src/main/res/values-pt-rBR/opentune_strings.xml` — 237 lines
+- `src/main/res/values-pt-rBR/strings.xml` — 555 lines
+- `src/main/res/values-ru/opentune_strings.xml` — 278 lines
+- `src/main/res/values-ru/strings.xml` — 750 lines
+- `src/main/res/values-tr/opentune_strings.xml` — 241 lines
+- `src/main/res/values-tr/strings.xml` — 621 lines
+- `src/main/res/values-uk/opentune_strings.xml` — 198 lines
+- `src/main/res/values-uk/strings.xml` — 238 lines
+- `src/main/res/values-vi/opentune_strings.xml` — 262 lines
+- `src/main/res/values-vi/strings.xml` — 747 lines
+- `src/main/res/values-zh-rCN/opentune_strings.xml` — 269 lines
+- `src/main/res/values-zh-rCN/strings.xml` — 723 lines
+- `src/main/res/xml/automotive_app_desc.xml` — 4 lines
+- `src/main/res/xml/backup_rules.xml` — 12 lines
+- `src/main/res/xml/data_extraction_rules.xml` — 29 lines
+- `src/main/res/xml/opentune_compact_widget.xml` — 14 lines
+- `src/main/res/xml/opentune_large_widget.xml` — 14 lines
+- `src/main/res/xml/opentune_player_widget.xml` — 9 lines
+- `src/main/res/xml/opentune_vinyl_widget.xml` — 14 lines
+- `src/main/res/xml/opentune_widget.xml` — 8 lines
+- `src/main/res/xml/provider_paths.xml` — 12 lines
+- `src/main/res/xml/searchable.xml` — 8 lines
+- `src/main/res/xml/shortcuts.xml` — 23 lines
+- `src/main/res/xml-v25/shortcuts.xml` — 23 lines
+- `src/main/res/xml-v31/opentune_widget.xml` — 8 lines
+- `src/test/kotlin/com/arturo254/opentune/e2e/CrossfadeE2ETest.kt` — 321 lines
+- `src/test/kotlin/com/arturo254/opentune/e2e/ExpressiveListPreferenceTest.kt` — 152 lines
+- `src/test/kotlin/com/arturo254/opentune/e2e/FrostedGlassAdversarialStressTest.kt` — 350 lines
+- `src/test/kotlin/com/arturo254/opentune/e2e/FrostedGlassThemeTest.kt` — 326 lines
+- `src/test/kotlin/com/arturo254/opentune/e2e/UITerminologyTest.kt` — 355 lines
+- `src/test/kotlin/com/arturo254/opentune/innertube/utils/CookieParsingTest.kt` — 31 lines
+- `src/test/kotlin/com/arturo254/opentune/playback/CrossfadeAdversarialStressTest.kt` — 467 lines
+- `src/test/kotlin/com/arturo254/opentune/playback/CrossfadeAudioTest.kt` — 316 lines
+- `src/test/kotlin/com/arturo254/opentune/playback/CrossfadeSettingsAndOffloadStressTest.kt` — 355 lines
+- `src/test/kotlin/com/arturo254/opentune/playback/StopMusicOnTaskClearTest.kt` — 40 lines
+- `src/test/kotlin/com/arturo254/opentune/together/TogetherCoreTest.kt` — 107 lines
+- `src/test/kotlin/com/arturo254/opentune/together/TogetherGuestPlaybackPlannerTest.kt` — 83 lines
+- `src/test/kotlin/com/arturo254/opentune/ui/layout/EmpiricalChallengerM2StressTest.kt` — 361 lines
+- `src/test/kotlin/com/arturo254/opentune/ui/layout/M2LayoutAdversarialStressTest.kt` — 309 lines
+- `src/test/kotlin/com/arturo254/opentune/ui/layout/ResponsiveLayoutAdversarialStressTest.kt` — 421 lines
+- `src/test/kotlin/com/arturo254/opentune/ui/layout/ResponsiveLayoutScalingTest.kt` — 205 lines
+- `src/test/kotlin/com/arturo254/opentune/ui/layout/TabletLayoutTest.kt` — 272 lines
+- `src/test/kotlin/com/arturo254/opentune/ui/menu/AddToPlaylistDialogFilterTest.kt` — 82 lines
+- `src/test/kotlin/com/arturo254/opentune/ui/utils/AppBarScrollBehaviorStressTest.kt` — 209 lines
+- `src/test/kotlin/com/arturo254/opentune/ui/utils/AppBarScrollBehaviorTest.kt` — 106 lines
+- `src/test/kotlin/com/arturo254/opentune/utils/SyncLikedSongsOrderingTest.kt` — 15 lines
+- `src/test/kotlin/com/arturo254/opentune/utils/UpdaterSemVerTest.kt` — 142 lines
+- `universal/release/baselineProfiles/0/app-universal-release.dm`
+- `universal/release/baselineProfiles/1/app-universal-release.dm`

@@ -3,12 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'OpenTuneIOS/**'
-      - '.github/workflows/build-ipa.yml'
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
@@ -21,9 +18,8 @@ jobs:
         run: |
           xcodebuild -project OpenTune.xcodeproj -scheme OpenTune \
             -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             build
       - name: Package IPA
         working-directory: OpenTuneIOS
